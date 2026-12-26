@@ -96,7 +96,7 @@ const engine = await createEngine(level, {
 
 engine.hour = 21;                                         // jump to dusk
 engine.timeScale = 60;                                    // one hour per minute
-engine.setLight(0, [0, 0.4, 0], [3, 1.4, 0.5], 6);        // light a fire
+engine.setLight(0, [0, 0.4, 0], [3, 1.4, 0.5], 6);        // light a fire: it casts shadows
 engine.movers.get('door')!.place(matrix);                 // move a part; the light follows
 engine.editWorld([{ min: [2.9, 0, -1], max: [3.4, 2, 0] }]); // open the light through a wall
 engine.settings.lens = 1;                                 // body-camera look

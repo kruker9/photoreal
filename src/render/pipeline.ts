@@ -169,7 +169,7 @@ void main() {
       if (c > .002) {
         vec4 q = uTorchM * vec4(p, 1.);
         vec3 s = q.xyz / q.w * .5 + .5;
-        float v = step(s.z - .0001, textureLod(uTorchSh, s.xy, 0.).r);
+        float v = step(s.z - .0001, torchDepth(s.xy));
         li += uTorchCol * c * v / (d2 + .6) * .055;
       }
     }

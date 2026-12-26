@@ -159,12 +159,16 @@ void main() {
     l /= dl;
     float at = ptFall(d2, uPtP[i].w) * barrier(vW, uPtP[i].xyz);
     if (at <= 0.) continue;
-    float t = sat(dot(N, l)), bs = 1.;
+    // light skimming a floor: the grain hides behind itself, its relief must not look embossed
+    float gz = dot(gN, l);
+    vec3 Nl = normalize(mix(gN, N, mix(.38, 1., smoothstep(0., .45, abs(gz)))));
+    float t = sat(dot(Nl, l)), bs = 1.;
+    if (t > 0. || any_ > 0.) bs = lampVis(i, l, dl, gN, gl_FragCoord.xy);
 #ifndef BODY
-    if (t > 0. && uCapN > .5 && uPtP[i].w > 0.) bs = bodyShadowT(vW, l, dl - .05);
+    if (bs > 0. && t > 0. && uCapN > .5 && uPtP[i].w > 0.) bs *= bodyShadowT(vW, l, dl - .05);
 #endif
 
-    direct += pc * at * bs * (dif / PI * t + brdfSpec(N, V, l, F0, max(s.ro, mix(.12, .05, s.wet))) * t
+    direct += pc * at * bs * (dif / PI * t + brdfSpec(Nl, V, l, F0, max(s.ro, mix(.12, .05, s.wet))) * t
       +(any_ > 0. ? s.tr : vec3(0.)) / PI * max(-dot(N, l), 0.) * .6);
     ind += dif * pc * at * .05;
   }

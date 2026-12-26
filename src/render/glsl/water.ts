@@ -104,7 +104,11 @@ void main() {
     vec3 pc = uPtC[i];
     if (pc.r <= 0. || uPtP[i].w < 0. || uPtP[i].y < uWaterY) continue;
     float k = ball(R, uPtP[i].xyz - vW, .05, wR);
-    if (k > 0.) sp += pc * k * uGlint.y * barrier(vW, uPtP[i].xyz);
+    if (k > 0.) {
+      vec3 l = uPtP[i].xyz - vW;
+      float dl = length(l);
+      sp += pc * k * uGlint.y * barrier(vW, uPtP[i].xyz) * lampVis1(i, l / dl, dl);
+    }
   }
   sp += waterGlints(R, wR);
   sp *= F;

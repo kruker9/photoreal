@@ -35,16 +35,20 @@ export class Mover {
   constructor(
     readonly piece: MovingPart,
     private batches: { o: T.InstancedMesh; e: Draw }[],
-    private center: T.Vector3,
+    private middle: T.Vector3,
     private notify: (m: Mover) => void,
   ) {}
+  /** Middle of the part at its current placement. */
+  get center() {
+    return this.middle.clone().applyMatrix4(this.matrix);
+  }
   /** Moves the part; shadows, light and reflections follow. */
   place(m: T.Matrix4) {
     this.matrix.copy(m);
     for (const { o, e } of this.batches) {
       o.setMatrixAt(0, m);
       o.instanceMatrix.needsUpdate = true;
-      e.center.copy(this.center).applyMatrix4(m);
+      e.center.copy(this.center);
     }
     this.notify(this);
   }

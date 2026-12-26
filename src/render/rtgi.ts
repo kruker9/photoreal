@@ -528,8 +528,9 @@ void main() {
         if (pc.r <= 0.) continue;
         vec3 l = uPtP[i].xyz - P;
         float d2 = dot(l, l);
-        if (d2 > uPtP[i].w * uPtP[i].w) continue;
-        E += pc * (ptFall(d2, uPtP[i].w) * barrier(P, uPtP[i].xyz) * max(dot(n, l) * inversesqrt(d2), 0.) / PI);
+        float dl = sqrt(d2), nl = dot(n, l) / dl;
+        if (dl > abs(uPtP[i].w) || nl <= 0.) continue;
+        E += pc * (ptFall(d2, uPtP[i].w) * barrier(P, uPtP[i].xyz) * lampVis1(i, l / dl, dl) * nl / PI);
       }
       if (uBounceCol.r > 0.) {
         vec3 b = uBouncePos - P;

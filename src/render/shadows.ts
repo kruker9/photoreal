@@ -1,20 +1,21 @@
 import * as T from 'three';
 import type { Level, Uniforms } from '../level';
 import type { Stage, Draw } from './stage';
+import { Lamps } from './lamps';
 import { blit, FSV } from './textures';
 
-const depthMap = (t: number) => {
-  const rt = new T.WebGLRenderTarget(t, t, {
+const depthMap = (t: number, w = t) => {
+  const rt = new T.WebGLRenderTarget(w, t, {
     format: T.RedFormat,
     type: T.UnsignedByteType,
     minFilter: T.NearestFilter,
     magFilter: T.NearestFilter,
   });
-  rt.depthTexture = new T.DepthTexture(t, t, T.FloatType);
+  rt.depthTexture = new T.DepthTexture(w, t, T.FloatType);
   return rt;
 };
 
-/** Three shadow maps: the sun on the level, the sun on the player, the flashlight. */
+/** Shadow maps: the sun on the level, the sun on the player, the flashlight and the point lights. */
 export class Shadows {
   private sunRT: T.WebGLRenderTarget;
   private small: T.WebGLRenderTarget;
@@ -23,6 +24,7 @@ export class Shadows {
   private copy: T.ShaderMaterial;
   private sunCam = new T.OrthographicCamera();
   private bodyCam = new T.OrthographicCamera(-1.45, 1.45, 1.45, -1.45, 0, 60);
+  readonly lamps: Lamps;
   readonly torchCam = new T.PerspectiveCamera(74, 1, 0.06, 40);
   private last = new T.Vector3(9, 9, 9);
   private size: number;
@@ -35,7 +37,13 @@ export class Shadows {
     this.size = test ? 2048 : 4096;
     this.sunRT = depthMap(this.size);
     this.bodyRT = depthMap(test ? 512 : 1536);
-    this.torchRT = depthMap(test ? 1024 : 2048);
+    // left half: the flashlight; right half: the point lights. One texture, as a shader can only read sixteen
+    const side = test ? 1024 : 2048;
+    this.torchRT = depthMap(side, side * 2);
+    this.torchRT.scissorTest = true;
+    this.torchRT.viewport.set(0, 0, side, side);
+    this.torchRT.scissor.set(0, 0, side, side);
+    this.lamps = new Lamps(r, this.torchRT, G, side / 2);
     // lighter map for the air and the dust
     this.small = new T.WebGLRenderTarget(1024, 1024, {
       format: T.RedFormat,
@@ -64,9 +72,10 @@ export class Shadows {
       uBodyOn: { value: 0 },
     });
   }
-  /** The world has changed: the sun map will be redone on the next frame. */
-  invalidate() {
+  /** The world has changed, at a given place or everywhere: the maps it touches will be redone. */
+  invalidate(place?: T.Vector3) {
     this.last.set(9, 9, 9);
+    this.lamps.invalidate(place);
   }
   private fill(stage: Stage, rt: T.WebGLRenderTarget, cam: T.Camera, filter: (d: Draw) => boolean) {
     stage.depth(true);

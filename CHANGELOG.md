@@ -10,6 +10,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Ladders: `level.ladders`.
 - `sun.moon` chooses where the moon rises.
 - `engine.photograph(width, height)`: a picture of the current view at any size, free of noise.
+- Point lights cast shadows, soft with distance: `setLight` needs nothing more. `clearance` leaves out the body of the lantern itself.
 
 ### Changed
 
@@ -24,6 +25,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Plain walls and floors no longer show diagonal stripes: occlusion and light shafts read the depth of the image pixel by pixel.
 - Doors and other moving parts no longer leave a trail behind them.
 - A small patch of sun in a plain room no longer leaves blotches on the walls, nor sharp glints on rough surfaces.
+- A floor lit by a lamp laid on it no longer looks embossed.
 
 ## [0.1.0] - 2026-12-26
 

@@ -176,6 +176,7 @@ export class Engine<L extends Level = Level> {
     if (!this.probes) return;
     this.shadows.sun(this.stage);
     this.probes.full(5);
+    this.shadows.lamps.update(this.stage, true);
   }
   /** Camera cut: the image is not blended with the previous one. */
   cutCamera() {
@@ -202,7 +203,7 @@ export class Engine<L extends Level = Level> {
   }
   /** Called when a moving part moves. */
   moverChanged(m: Mover) {
-    if (m.piece.shadow !== false) this.shadows.invalidate();
+    if (m.piece.shadow !== false) this.shadows.invalidate(m.center);
     if (m.piece.box) {
       this.player.mob = this.pieces();
       this.retracePending = true;
@@ -214,9 +215,11 @@ export class Engine<L extends Level = Level> {
   }
   /**
    * Point light (fire, lantern, bulb), 8 at most. Range in metres; negative: a fill light, with no halo, no body
-   * shadow and no glint on the water. Zero colour: off.
+   * shadow and no glint on the water. Zero colour: off. The level casts shadows from it; clearance: nothing blocks it
+   * nearer than this distance, such as the glass of a lantern.
    */
-  setLight(i: number, p: V3, color: V3, range: number) {
+  setLight(i: number, p: V3, color: V3, range: number, clearance = 0.03) {
+    this.shadows.lamps.clearance[i] = clearance;
     this.uniforms.uPtP.value[i].set(...p, range);
     this.uniforms.uPtC.value[i].set(...color);
   }
@@ -304,6 +307,7 @@ export class Engine<L extends Level = Level> {
     }
     this.shadows.sun(stage);
     this.indirect();
+    this.shadows.lamps.update(stage, image.reset > 0);
     this.ambience(dt);
 
     cam.aspect = w / h;

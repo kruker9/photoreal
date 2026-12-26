@@ -29,7 +29,7 @@ Run `check` and `format` before every commit.
 | `src/render/rtgi.ts` | real-time indirect light: probe grid, ray tracing in fragment shaders |
 | `src/render/pipeline.ts` | screen passes, from raw scene to final image; `Settings` |
 | `src/render/stage.ts` | everything that gets drawn: zones, batches, movers, water, panes |
-| `src/render/{shadows,reflections,hour,celestial,landscape,dust,crowd}.ts` | one subject each |
+| `src/render/{shadows,lamps,reflections,hour,celestial,landscape,dust,crowd}.ts` | one subject each |
 | `src/render/glsl/` | shared GLSL: `library` (light, sky, shadows, water), `hooks` (what the level supplies), `material`, `vertex`, `water` |
 | `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader) |
 | `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |

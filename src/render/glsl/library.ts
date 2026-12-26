@@ -1,4 +1,5 @@
 import type { Hooks } from '../../level';
+import { LAMPS } from '../lamps';
 import { hooks, type Constants } from './hooks';
 
 /**
@@ -315,7 +316,7 @@ float ptFall(float d2, float r) {
   q = sat(1. - q * q);
   return q * q / (d2 + .045);
 }
-
+${LAMPS}
 float ggx(float nh, float a) {
   float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.;
   return a2 / (PI * d * d);
@@ -340,6 +341,9 @@ vec3 envBRDF(vec3 F0, float ro, float nv) {
 }
 
 // ---- flashlight ----
+float torchDepth(vec2 u) {
+  return textureLod(uTorchSh, vec2(min(u.x, .9995) * .5, u.y), 0.).r;
+}
 float torchShadow(vec3 p, vec2 px) {
   vec4 q = uTorchM * vec4(p, 1.);
   if (q.w <= 0.) return 0.;
@@ -350,7 +354,7 @@ float torchShadow(vec3 p, vec2 px) {
   for (int i = 0; i < 6; i++) {
     float f = (float(i) + .5) / 6.;
     float t = a + float(i) * 2.399963;
-    v += step(z, textureLod(uTorchSh, s.xy + vec2(cos(t), sin(t)) * sqrt(f) * .0025, 0.).r);
+    v += step(z, torchDepth(s.xy + vec2(cos(t), sin(t)) * sqrt(f) * .0025));
   }
   return v / 6.;
 }
