@@ -1,24 +1,103 @@
 {
   "versions": [
     {
+      "version": {
+        "fr": "Bientôt 0.2",
+        "en": "Next, 0.2"
+      },
+      "date": "2026-12-26",
+      "etat": {
+        "fr": "Déjà dans le dépôt",
+        "en": "Already in the repository"
+      },
+      "lignes": [
+        {
+          "type": "nouveau",
+          "fr": "Affiches, fresques et panneaux collés aux murs, qui s’usent avec leur support.",
+          "en": "Posters, murals and signs laid on walls, worn with their support."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Échelles : le joueur marche vers elles pour y grimper.",
+          "en": "Ladders: the player walks towards one to climb it."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Vous choisissez où la lune se lève.",
+          "en": "You choose where the moon rises."
+        },
+        {
+          "type": "mieux",
+          "fr": "Premier chargement plus court dans Chrome sous Windows.",
+          "en": "Shorter first load in Chrome on Windows."
+        },
+        {
+          "type": "mieux",
+          "fr": "Vitraux plus lumineux.",
+          "en": "Brighter stained glass."
+        },
+        {
+          "type": "corrige",
+          "fr": "Une lumière d’appoint ne pose plus d’éclat sur l’eau.",
+          "en": "A fill light no longer draws a glint on the water."
+        }
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-12-26",
-      "titre": { "fr": "Le moteur devient autonome", "en": "The engine stands on its own" },
+      "titre": {
+        "fr": "Le moteur devient autonome",
+        "en": "The engine stands on its own"
+      },
       "lignes": [
-        { "type": "nouveau", "fr": "PhotoReal Engine est séparé d’AfterDusk. Son premier lieu tourne sur le moteur, avec les mêmes images qu’avant.", "en": "PhotoReal Engine is separate from AfterDusk. The game’s first place runs on the engine, with the same pictures as before." },
-        { "type": "nouveau", "fr": "Lumière indirecte calculée en direct, à toute heure du jour et de la nuit.", "en": "Indirect light computed live, at any hour of the day or night." },
-        { "type": "nouveau", "fr": "Un lieu tient dans un seul objet : géométrie, matières, eau, départ du joueur.", "en": "A place fits in a single object: geometry, materials, water, player start." },
-        { "type": "nouveau", "fr": "Code et documentation en anglais, avec un guide pour les assistants de code.", "en": "Code and documentation in English, with a guide for coding assistants." },
-        { "type": "mieux", "fr": "Chargement plus court et image plus fluide dans Chrome sous Windows.", "en": "Shorter loading and smoother picture in Chrome on Windows." }
+        {
+          "type": "nouveau",
+          "fr": "PhotoReal Engine est séparé d’AfterDusk. Deux lieux du jeu tournent déjà dessus, avec les mêmes images qu’avant.",
+          "en": "PhotoReal Engine is separate from AfterDusk. Two of the game’s places already run on it, with the same pictures as before."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Lumière indirecte calculée en direct, à toute heure du jour et de la nuit.",
+          "en": "Indirect light computed live, at any hour of the day or night."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Un lieu tient dans un seul objet : géométrie, matières, eau, départ du joueur.",
+          "en": "A place fits in a single object: geometry, materials, water, player start."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Code et documentation en anglais, avec un guide pour les assistants de code.",
+          "en": "Code and documentation in English, with a guide for coding assistants."
+        }
       ]
     }
   ],
   "manque": [
-    { "fr": "Un seul lieu chargé à la fois.", "en": "Only one place loaded at a time." },
-    { "fr": "Huit lumières ponctuelles au plus, sans vraies ombres portées.", "en": "Eight point lights at most, without true cast shadows." },
-    { "fr": "Pas de physique au-delà des collisions du joueur.", "en": "No physics beyond player collisions." },
-    { "fr": "Pas de personnages animés autres que le joueur.", "en": "No animated characters other than the player." },
-    { "fr": "Pas d’éditeur visuel : un lieu s’écrit en code.", "en": "No visual editor: a place is written in code." },
-    { "fr": "Rien n’a encore été essayé sur téléphone.", "en": "Nothing has been tried on phones yet." }
+    {
+      "fr": "Un seul lieu chargé à la fois.",
+      "en": "Only one place loaded at a time."
+    },
+    {
+      "fr": "Huit lumières ponctuelles au plus, sans vraies ombres portées.",
+      "en": "Eight point lights at most, without true cast shadows."
+    },
+    {
+      "fr": "Pas de physique au-delà des collisions du joueur.",
+      "en": "No physics beyond player collisions."
+    },
+    {
+      "fr": "Pas de personnages animés autres que le joueur.",
+      "en": "No animated characters other than the player."
+    },
+    {
+      "fr": "Pas d’éditeur visuel : un lieu s’écrit en code.",
+      "en": "No visual editor: a place is written in code."
+    },
+    {
+      "fr": "Rien n’a encore été essayé sur téléphone.",
+      "en": "Nothing has been tried on phones yet."
+    }
   ]
 }

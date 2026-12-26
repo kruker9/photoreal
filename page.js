@@ -52,18 +52,26 @@ const placeDe = (h) => { let a = 0; while (a < N - 1 && H[a + 1] < h) a++; retur
 const moment = (h) => h < 6.6 ? 'aube' : h < 11.5 ? 'matin' : h < 16.2 ? 'jour' : h < 19.62 ? 'soir' : h < 20.62 ? 'couchant' : 'nuit';
 const dire = (h) => { const m = Math.round(h * 60), a = m / 60 | 0, b = String(m % 60).padStart(2, '0'); return langue === 'fr' ? `${a}\u00a0h\u00a0${b}` : `${(a + 11) % 12 + 1}:${b} ${a < 12 ? 'am' : 'pm'}`; };
 
-const vue = $('#vue'), toile = $('#jour'), cx = toile.getContext('2d'), s1 = $('#soleil'), s2 = $('#soleil2');
+const vue = $('#vue'), toile = $('#jour'), cx = toile.getContext('2d', { alpha: false }), s1 = $('#soleil'), s2 = $('#soleil2');
 const petit = matchMedia('(max-width: 820px)').matches && devicePixelRatio * innerWidth < 1300;
 const nom = (k) => `jour/${petit ? 'm/' : ''}${String(Math.round(H[k] * 100)).padStart(4, '0')}.webp`;
 const images = []; let but = OUVRE, ici = OUVRE, anime = 0, touche = false;
 
+/* à l'arrêt, sur un grand écran, les deux images voisines passent en 4K */
+const grandes = new Map(); let repos = 0;
+function affiner() {
+  clearTimeout(repos); if (!('grandes' in root.dataset) || petit || navigator.connection?.saveData || vue.clientWidth * Math.min(devicePixelRatio, 2) < 2000) return;
+  repos = setTimeout(() => { for (const k of new Set([Math.floor(but), Math.ceil(but)])) {
+    if (grandes.has(k)) continue; grandes.set(k, null); for (const j of grandes.keys()) if (grandes.size > 4 && Math.abs(j - but) >= 1) grandes.delete(j);
+    const im = new Image(); im.src = nom(k).replace('jour/', 'jour/g/'); im.decode().then(() => { if (!grandes.has(k)) return; grandes.set(k, im); if (Math.abs(k - ici) < 1) peindre(); }, () => {}); } }, 350);
+}
 const pres = (k, sens) => { for (let j = k; j >= 0 && j <= N; j += sens) if (images[j]) return j; return -1; };
 function peindre() {
   const w = Math.round(vue.clientWidth * Math.min(devicePixelRatio, 2)), h = Math.round(vue.clientHeight * Math.min(devicePixelRatio, 2));
   let a = pres(Math.floor(ici), -1), b = pres(Math.ceil(ici), 1); if (a < 0) a = b; if (b < 0) b = a; if (a < 0 || !w) return;
-  if (toile.width !== w || toile.height !== h) { toile.width = w; toile.height = h; }
+  if (toile.width !== w || toile.height !== h) { toile.width = w; toile.height = h; cx.imageSmoothingQuality = 'high'; }
   const [px, py] = getComputedStyle(toile).objectPosition.split(' ').map((v) => parseFloat(v) / 100);
-  const poser = (k, o) => { const im = images[k], e = Math.max(w / im.width, h / im.height); cx.globalAlpha = o; cx.drawImage(im, (w - im.width * e) * px, (h - im.height * e) * py, im.width * e, im.height * e); };
+  const poser = (k, o) => { const im = grandes.get(k) ?? images[k], e = Math.max(w / im.width, h / im.height); cx.globalAlpha = o; cx.drawImage(im, (w - im.width * e) * px, (h - im.height * e) * py, im.width * e, im.height * e); };
   const t = a === b ? 0 : (ici - a) / (b - a);
   poser(a, 1); if (t > .004) poser(b, t * t * (3 - 2 * t)); toile.classList.add('on');
 }
@@ -75,6 +83,7 @@ function regler(i, net) {
   const c = s1.parentElement.style; c.setProperty('--x', p * 100 + '%'); c.setProperty('--k', p); s2.style.setProperty('--p', p * 100 + '%');
   $('#heure').textContent = txt; $('#nombre').textContent = h.toFixed(2);
   if (net || calme) { ici = but; peindre(); } else if (!anime) anime = requestAnimationFrame(boucle);
+  affiner();
 }
 for (const s of [s1, s2]) s.addEventListener('input', () => { touche = true; regler(+s.value); });
 for (const s of [s1, s2]) s.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[e.key]; if (d) { e.preventDefault(); touche = true; regler(but + d * .5); } });
@@ -82,7 +91,7 @@ for (const s of [s1, s2]) s.addEventListener('keydown', (e) => { const d = { Arr
   vue.addEventListener('pointerdown', (e) => { if (e.button) return; x0 = e.clientX; b0 = but; touche = true; vue.setPointerCapture(e.pointerId); });
   vue.addEventListener('pointermove', (e) => { if (x0 !== null) regler(b0 + (e.clientX - x0) / vue.clientWidth * N); });
   for (const t of ['pointerup', 'pointercancel']) vue.addEventListener(t, () => { x0 = null; }); }
-new ResizeObserver(() => { if (toile.classList.contains('on')) peindre(); }).observe(vue);
+new ResizeObserver(() => { if (toile.classList.contains('on')) peindre(); affiner(); }).observe(vue);
 
 const charger = (k) => new Promise((r) => { const im = new Image(); im.onload = () => { const f = () => { images[k] = im; r(); if (Math.abs(k - ici) < 5) peindre(); }; im.decode().then(f, f); }; im.onerror = r; im.src = nom(k); });
 (async () => { // l'heure d'ouverture, puis une image sur quatre, puis les autres
@@ -106,7 +115,7 @@ function ecrireJournal() {
   if (!journal) return; const en = +(langue === 'en'), L = (o) => o[langue] ?? o.fr;
   $('#versions').replaceChildren(...journal.versions.map((v) => {
     const [y, m, d] = v.date.split('-').map(Number), quand = el('time', new Date(y, m - 1, d).toLocaleDateString(langue === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })); quand.dateTime = v.date;
-    const gauche = el('div', '', [el('h3', v.version), quand]); if (v.etat) gauche.append(el('p', L(v.etat)));
+    const gauche = el('div', '', [el('h3', typeof v.version === 'string' ? v.version : L(v.version)), quand]); if (v.etat) gauche.append(el('p', L(v.etat)));
     const droite = el('div'); if (v.image) { const im = el('img'); im.src = v.image; im.alt = v.alt ? L(v.alt) : ''; im.loading = 'lazy'; droite.append(im); }
     if (v.titre) droite.append(el('h4', L(v.titre))); droite.append(el('ul', '', v.lignes.map((l) => el('li', '', [el('b', TYPE[l.type][en]), el('span', L(l))]))));
     const a = el('article', '', [gauche, droite]); a.className = 'version'; return a; }));
