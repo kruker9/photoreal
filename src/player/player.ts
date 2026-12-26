@@ -1,11 +1,12 @@
 import * as T from 'three';
-import type { Box } from '../level';
+import type { Box, Ladder } from '../level';
 
 export type Terrain = {
   /** Floor height, without props. */
   floor(x: number, z: number, y: number): number;
   /** Depth of water at the feet. */
   wadeDepth?(x: number, z: number, y: number): number;
+  ladders?: Ladder[];
 };
 export type StepEvent = { x: number; y: number; z: number; run: boolean; land: number };
 /** First-person movement: collisions, stairs, ladders, body and living camera. */
@@ -103,6 +104,29 @@ export class Player {
         }
       }
   }
+  /** Climbs the ladder the player is walking towards. dx, dz: direction of the walk. */
+  private climb(dt: number, dx: number, dz: number) {
+    const p = this.pos;
+    this.ladder = false;
+    for (const { position: q, facing: d, top } of this.terrain.ladders ?? []) {
+      const x = p.x - q[0],
+        z = p.z - q[1];
+      if (p.y > top - 0.02 || dx * d[0] + dz * d[1] < 0.35) continue;
+      if (Math.abs(x * d[0] + z * d[1]) > 0.75 || Math.abs(x * d[1] - z * d[0]) > 0.45) continue;
+      this.ladder = true;
+      p.y += 1.5 * dt;
+      this.vel.y = 0;
+      if (p.y > top - 0.06) {
+        // over the edge: one step onto the landing
+        p.y = top + 0.02;
+        p.x += d[0] * (0.42 - x * d[0] - z * d[1]);
+        p.z += d[1] * (0.42 - x * d[0] - z * d[1]);
+        this.vel.x += d[0] * 1.2;
+        this.vel.z += d[1] * 1.2;
+      }
+      return;
+    }
+  }
   update(dt: number, cam: T.PerspectiveCamera) {
     dt = Math.min(dt, 0.05);
     this.t += dt;
@@ -141,7 +165,7 @@ export class Player {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     this.push(0.27);
-    this.ladder = false;
+    this.climb(dt, -sy * f + cy * r, -cy * f - sy * r);
     const g = this.ground(this.pos.x, this.pos.z, this.pos.y);
     if (!this.ladder) {
       this.vel.y -= 14 * dt;

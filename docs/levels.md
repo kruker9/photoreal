@@ -15,6 +15,7 @@ A `Level` holds everything a game tells the engine. The full type, with a commen
 - `world.decals`: posters, murals and signs. They share one `texture`; each item gives its centre, size, rotation, the `rect` it uses in the texture, and what it is laid `on`: `plaster` (it flakes with the wall), `tiles` or its own `panel`.
 - `world.meshes`: meshes with their own shaders. `landscape()` returns a valley and its forest.
 - `world.collisions`: axis-aligned boxes that stop the player. `floor(x, z, y)` gives the ground height.
+- `ladders`: the foot, the direction the climber faces and the height of the landing. Walking towards a ladder climbs it.
 
 ## Indirect light
 

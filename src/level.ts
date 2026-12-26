@@ -147,6 +147,16 @@ export interface Decal {
   on?: 'plaster' | 'tiles' | 'panel';
 }
 
+/** A ladder: walking towards it climbs it. */
+export interface Ladder {
+  /** Foot of the ladder: [x, z]. */
+  position: readonly [number, number];
+  /** Direction the climber faces, unit vector: [x, z]. */
+  facing: readonly [number, number];
+  /** Height of the landing. */
+  top: number;
+}
+
 /** Mesh supplied ready-made by the level (distant landscape). d: material of the depth pass. */
 export interface CustomMesh {
   o: T.Mesh;
@@ -245,6 +255,7 @@ export interface Level {
   floor(x: number, z: number, y: number): number;
   /** Depth of water at the player's feet. */
   wadeDepth?(x: number, z: number, y: number): number;
+  ladders?: Ladder[];
   /** Sound of footsteps here. */
   footstep?(x: number, z: number, y: number): 'tile' | 'gravel' | 'water' | 'puddle' | 'metal';
   /**
