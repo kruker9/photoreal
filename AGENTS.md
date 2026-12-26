@@ -1,0 +1,76 @@
+# Guide for coding assistants
+
+PhotoReal Engine is a photorealistic first-person rendering engine for the browser (TypeScript, three.js, WebGL 2). This file is for any assistant, whatever the model, and for people who want the short version.
+
+## Two different jobs
+
+**You are making a game with the engine.** Do not edit the engine. Write a `Level`, call `createEngine`, and keep rules, story and interface in the game. Read [docs/getting-started.md](docs/getting-started.md), then [docs/levels.md](docs/levels.md) and [docs/materials.md](docs/materials.md). Start from `examples/room/main.ts` and look at `examples/sundial/level.ts` for custom materials, a moving door and a game rule.
+
+**You are changing the engine.** Read the rest of this file.
+
+## Commands
+
+```sh
+npm install
+npm run dev      # examples, with hot reload
+npm run check    # types
+npm run format   # prettier
+npm run build    # examples into dist/
+```
+
+Run `check` and `format` before every commit.
+
+## Map
+
+| Path | Role |
+|---|---|
+| `src/level.ts` | the contract between a game and the engine; start here |
+| `src/engine.ts` | `createEngine` and the `Engine` class: loading, frame loop, public controls |
+| `src/render/rtgi.ts` | real-time indirect light: probe grid, ray tracing in fragment shaders |
+| `src/render/pipeline.ts` | screen passes, from raw scene to final image; `Settings` |
+| `src/render/stage.ts` | everything that gets drawn: zones, batches, movers, water, panes |
+| `src/render/{shadows,reflections,hour,celestial,landscape,dust,crowd}.ts` | one subject each |
+| `src/render/glsl/` | shared GLSL: `library` (light, sky, shadows, water), `hooks` (what the level supplies), `material`, `vertex`, `water` |
+| `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader) |
+| `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |
+| `src/player/`, `src/sound/` | movement, body, flashlight, controls; synthesised sound |
+| `tools/vite.js` | plugin that serves and copies `assets` |
+
+## Rules
+
+1. **The engine knows no game.** No place, story or rule in `src`. If a level needs something special, add a hook, a setting or a recipe with a neutral default. A place-specific constant in `src` is a bug.
+2. **There are no three.js lights.** A `PointLight` or a `MeshStandardMaterial` will not be lit. Light comes from shared uniforms, and every surface goes through `src/render/glsl/material.ts`.
+3. **Every light source must reach the indirect light** (`rtgi.ts`) as well as surfaces, water and air.
+4. **Defaults keep existing levels unchanged.** Adding an option must not alter an image that does not use it.
+5. **English** names and comments. Comments say why, with units. No dead code, no unused option.
+6. **Measure before claiming.** Compare images before and after with `test: true`, and speed with `runBenchmark()` on a real GPU.
+
+## Traps
+
+- GLSL lives in template strings: no backticks in shader comments.
+- `S_<scan>` in a recipe is replaced by a layer number, and makes the engine load that scan.
+- The uniforms of all materials are shared objects. Change `.value`, never replace the entry.
+- A software renderer (`--use-angle=swiftshader`) has an 8192-pixel texture limit and is slow: pass `rays: 48`.
+- With `test: true`, random draws are not seeded for you. Replace `Math.random` in the page if you need images identical to the pixel.
+- Shader errors are silent by default. Pass `checkShaders: true` (implied by `test`).
+
+## Checking an image without a GPU
+
+`createEngine(level, { test: true })` creates the engine without a loop or sound. Then drive it from the page:
+
+```js
+engine.hour = 18;
+engine.player.pos.set(1.8, 0, 3);
+engine.player.setLook(0.45, -0.05);
+engine.player.update(0.0005, engine.camera);
+engine.cutCamera();
+for (let i = 0; i < 8; i++) engine.render(1 / 60, 640, 360); // temporal smoothing needs a few frames
+```
+
+Lighting is flat by default in this mode. Pass `lighting: 'realtime'` to include the indirect light.
+
+## Commits, versions, changelog
+
+- [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `perf:`, `docs:`, `refactor:`, `chore:`. One subject per commit.
+- Each visible change adds a line under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), written for someone who makes a game.
+- [Semantic versioning](https://semver.org). Before 1.0, a breaking change raises the minor version and the changelog says how to adapt.
