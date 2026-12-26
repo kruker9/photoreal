@@ -53,7 +53,7 @@ const dire = (h) => { const m = Math.round(h * 60), a = m / 60 | 0, b = String(m
 
 const vue = $('#vue'), toile = $('#jour'), cx = toile.getContext('2d', { alpha: false }), s1 = $('#soleil'), s2 = $('#soleil2');
 const petit = matchMedia('(max-width: 820px)').matches && devicePixelRatio * innerWidth < 1300;
-const nom = (k) => `jour/${petit ? 'm/' : ''}${String(Math.round(H[k] * 100)).padStart(4, '0')}.webp`;
+const nom = (k) => `jour/${petit ? 'm/' : ''}${String(Math.round(H[k] * 100)).padStart(4, '0')}.webp${root.dataset.images ? '?v=' + root.dataset.images : ''}`; // data-images : version posée par publier.sh
 const images = []; let but = OUVRE, ici = OUVRE, anime = 0, touche = false;
 
 /* à l'arrêt, sur un grand écran, les deux images voisines passent en 4K */
@@ -120,7 +120,7 @@ function ecrireJournal() {
     const a = el('article', '', [gauche, droite]); a.className = 'version'; return a; }));
   $('#manques').replaceChildren(...journal.manque.map((l) => el('li', L(l))));
 }
-fetch('journal.json').then((r) => r.json()).then((j) => { journal = j; ecrireJournal(); }).catch(() => { $('#versions').textContent = langue === 'fr' ? 'Le journal ne s’est pas chargé. Rechargez la page.' : 'The changelog did not load. Reload the page.'; });
+fetch('journal.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { journal = j; ecrireJournal(); }).catch(() => { $('#versions').textContent = langue === 'fr' ? 'Le journal ne s’est pas chargé. Rechargez la page.' : 'The changelog did not load. Reload the page.'; });
 
 /* ---- langue ---- */
 function parler(l) {
