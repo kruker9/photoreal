@@ -27,6 +27,11 @@
           "en": "You choose where the moon rises."
         },
         {
+          "type": "nouveau",
+          "fr": "engine.photograph(largeur, hauteur) prend une photo nette de la vue, à la taille voulue.",
+          "en": "engine.photograph(width, height) takes a clean picture of the view, at any size."
+        },
+        {
           "type": "mieux",
           "fr": "Premier chargement plus court dans Chrome sous Windows.",
           "en": "Shorter first load in Chrome on Windows."
@@ -37,9 +42,34 @@
           "en": "Brighter stained glass."
         },
         {
+          "type": "mieux",
+          "fr": "Tons par défaut plus sombres et plus proches d’une photo : ombres profondes, moins de bleu, aucun halo autour des taches de soleil.",
+          "en": "Default tones are darker and closer to a photograph: deep shadows, less blue, no halo around patches of sun."
+        },
+        {
+          "type": "mieux",
+          "fr": "Reflets plus nets sur l’eau et les sols mouillés.",
+          "en": "Sharper reflections on water and wet floors."
+        },
+        {
           "type": "corrige",
           "fr": "Une lumière d’appoint ne pose plus d’éclat sur l’eau.",
           "en": "A fill light no longer draws a glint on the water."
+        },
+        {
+          "type": "corrige",
+          "fr": "Les murs et les sols unis n’ont plus de rayures en diagonale.",
+          "en": "Plain walls and floors no longer show diagonal stripes."
+        },
+        {
+          "type": "corrige",
+          "fr": "Les surfaces rugueuses n’ont plus d’éclats parasites.",
+          "en": "Rough surfaces no longer show stray glints."
+        },
+        {
+          "type": "corrige",
+          "fr": "Les portes et les pièces mobiles ne laissent plus de traînée.",
+          "en": "Doors and moving parts no longer leave a trail."
         }
       ]
     },
