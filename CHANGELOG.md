@@ -11,6 +11,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `sun.moon` chooses where the moon rises.
 - `engine.photograph(width, height)`: a picture of the current view at any size, free of noise.
 - Point lights cast shadows, soft with distance: `setLight` needs nothing more. `clearance` leaves out the body of the lantern itself.
+- `look.dampness`: wet floors, darker and glossier, with wider puddles.
 
 ### Changed
 

@@ -602,7 +602,7 @@ export async function createEngine<L extends Level>(
     uRefl: f(0),
     uClipY: f(-99),
     uWaterY: f(level.water?.y ?? -999),
-    uWet: f(0),
+    uWet: f(level.look?.dampness ?? 0),
     uRes: { value: new T.Vector2() },
     uSunDir: v3(0, 1, 0),
     uSunCol: v3(),

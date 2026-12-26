@@ -294,6 +294,8 @@ export interface Level {
     viewDistance?: number;
   };
   grading?(m: TimeOfDay): Grading;
+    /** Wet floors, 0 to 1: darker, glossier, and the puddles spread. */
+    dampness?: number;
   /** Dripping points: [x, z]. */
   leaks?: [number, number][];
   tour?: TourStop[];
