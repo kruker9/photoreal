@@ -17,8 +17,8 @@ const mass = (s: number, el: number) => 1 / (Math.max(s, 0.01) + 0.15 * Math.pow
 export const grading = ({ hour, elevation }: TimeOfDay): Grading => {
   const evening = smoothstep(16.6, 18.6, hour);
   return {
-    tint: 0.35 + 0.25 * evening,
-    exposure: 1.2 - 0.2 * evening,
+    tint: 0.2 + 0.13 * evening,
+    exposure: 0.78 - 0.12 * evening,
     highlights: (1 - 0.9 * evening) * smoothstep(-2, 6, elevation),
   };
 };

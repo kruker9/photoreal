@@ -437,9 +437,9 @@ float fus(vec2 uv, float l, float k_) {
   my /= ws;
   m2 /= ws;
   mc /= ws;
-  float e = 2e-4, k = my / max(mx, .004), A = clamp((mc - mx * my + e * k) / (max(m2 - mx * mx, 0.) + e), .25 * k,
-    1.6 * k);
+  float e = 2e-4, k = my / max(mx, .004), A = clamp((mc - mx * my + e * k) / (max(m2 - mx * mx, 0.) + e), .25 * k, k);
   float y = clamp(A * (y0 - mx) + my, .35 * k * y0, .985);
+  y = max(y, y0 * mix(.95, .45, smoothstep(.10, .36, y0))); // the shadows keep their depth
   y = mix(y0, y, min(1., k_ * (1. + .45 * smoothstep(.0, .08, y0 - y))) * smoothstep(0., .03, y0));
   return inv(y) / max(l, 1e-5);
 }
@@ -638,7 +638,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reflections: true,
   lens: 0,
   blur: 1,
-  sharpness: 0.95,
+  sharpness: 0.75,
   grain: 1,
   exposure: 0,
   mist: 1,
@@ -674,7 +674,7 @@ export class Pipeline {
   /** Adaptation of the eye. */
   ad = { value: new T.Vector2(0.9, 1) };
   /** Local blending of the exposures. */
-  fu = { value: new T.Vector4(5.2, 0.8, 0.82, 25) };
+  fu = { value: new T.Vector4(5.2, 0.8, 0.6, 25) };
   expo = [0, 1].map(() => rt(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.FloatType }));
   refl!: T.WebGLRenderTarget[];
   g2 = { value: new T.Vector4(1.2, 1, 1, 0) };
