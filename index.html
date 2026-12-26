@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr" data-t="soir">
+<head>
+<meta charset="utf-8">
+<title>PhotoReal Engine</title>
+<meta name="description" content="Un moteur de jeu photoréaliste pour le navigateur. Soleil, rebonds, eau et ombres calculés en direct, à toute heure.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="canonical" href="https://photorealengine.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://photorealengine.com/">
+<meta property="og:title" content="PhotoReal Engine">
+<meta property="og:description" content="Un moteur de jeu photoréaliste pour le navigateur. Soleil, rebonds, eau et ombres calculés en direct, à toute heure.">
+<meta property="og:image" content="https://photorealengine.com/vues/partage.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="polices/special-gothic-expanded-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="polices/special-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero" id="haut">
+  <nav aria-label="Sections" data-i-label="nav">
+    <a class="marque" href="#haut" aria-label="PhotoReal Engine">
+      <svg viewBox="0 0 28 34" width="28" height="34" aria-hidden="true"><path d="M1.5 32.5V9.5Q14-4 26.5 9.5v23z" fill="#17111a"/><path d="M4 30V18h9v12z" fill="#2a6f9c"/><path d="M15 30V18h9v12z" fill="#e0607a"/><path d="M4 16v-5.4Q8 6.300 13 5.200V16z" fill="#f2bf4b"/><path d="M15 16V5.200Q20 6.300 24 10.600V16z" fill="#8fc7c2"/></svg>
+    </a>
+    <a href="#rendu" data-i="n1">Ce qu’il fait</a>
+    <a href="#commencer" data-i="n2">Commencer</a>
+    <a href="#journal" data-i="n3">Journal</a>
+    <a class="depot" href="https://github.com/kruker9/photoreal">GitHub</a>
+    <button id="langue" type="button" lang="en">English</button>
+  </nav>
+
+  <div class="vue" id="vue">
+    <picture><source media="(max-width:820px)" srcset="jour/m/1830.webp"><img id="premiere" src="jour/1830.webp" width="1892" height="1052" alt="Un hangar à bateaux en brique et en bois. Le soleil du soir traverse des vitraux et pose de longues taches de couleur sur le sol, près d’une barque bleue." data-i-alt="heroalt"></picture>
+    <canvas id="jour" aria-hidden="true"></canvas>
+  </div>
+
+  <div class="course">
+    <output id="heure" for="soleil">18 h 18</output>
+    <input id="soleil" type="range" min="0" max="33" step="any" value="21" aria-label="Heure du jour" data-i-label="slider">
+    <div class="reperes" id="reperes" aria-hidden="true"></div>
+  </div>
+
+  <div class="titre">
+    <h1>PhotoReal <span>Engine</span></h1>
+    <p class="chapeau" data-i="lead">Un moteur de jeu photoréaliste, dans le navigateur. Faites glisser le soleil : chaque heure que vous voyez a été calculée par le moteur.</p>
+    <p class="actions"><a class="bouton" href="#commencer" data-i="cta">Créer mon jeu</a><a href="#rendu" data-i="cta2">Voir ce qu’il fait</a></p>
+  </div>
+</header>
+
+<main>
+<section class="rebonds" id="rendu">
+  <div class="texte">
+    <h2 data-i="h_reb">Aucune lumière n’est peinte d’avance</h2>
+    <p data-i="p_reb">Le soleil entre, touche le sol, et le sol éclaire le toit. Le moteur calcule ces rebonds pendant la partie. Changez l’heure, ouvrez une porte : la lumière suit.</p>
+  </div>
+  <div class="compare" id="compare">
+    <img src="vues/avec.webp" width="1892" height="1052" loading="lazy" alt="Le même hangar avec la lumière indirecte : on voit le toit, les briques et le bateau dans l’ombre." data-i-alt="a_avec">
+    <img class="sans" src="vues/sans.webp" width="1892" height="1052" loading="lazy" alt="Le hangar éclairé par le soleil seul : tout ce qui est à l’ombre est noir." data-i-alt="a_sans">
+    <b class="g" data-i="c_sans">Soleil seul</b><b class="d" data-i="c_avec">Avec les rebonds</b>
+    <i aria-hidden="true"><svg viewBox="0 0 52 52" width="52" height="52"><path d="M19 17l-9 9 9 9M33 17l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3.500"/></svg></i>
+    <input id="volet" type="range" min="0" max="100" step="any" value="46" aria-label="Comparer sans et avec les rebonds" data-i-label="volet">
+  </div>
+</section>
+
+<section class="verriere" aria-labelledby="h_ver">
+  <h2 id="h_ver" data-i="h_ver">Tout ce que la lumière touche</h2>
+  <div class="arche">
+    <figure class="lac"><img src="vues/lac.webp" width="1892" height="800" loading="lazy" alt="Coucher de soleil sur un lac, avec le clocher d’une église noyée et la forêt sur l’autre rive." data-i-alt="a_lac"><figcaption><h3 data-i="t_lac">Ciel et lointain</h3><p data-i="p_lac">Des nuages éclairés selon l’heure, une vallée, sa forêt et leur reflet entourent le lieu.</p></figcaption></figure>
+    <figure class="verre"><img src="vues/verre.webp" width="1200" height="1000" loading="lazy" alt="Un vitrail vu de près, avec un poisson orange, et ses couleurs projetées sur l’appui de la fenêtre." data-i-alt="a_verre"><figcaption><h3 data-i="t_verre">Soleil à travers le verre</h3><p data-i="p_verre">Chaque carreau colore le rayon, sur le sol, dans l’eau et dans l’air. Votre jeu décrit le verre en une petite fonction, le moteur l’applique partout.</p></figcaption></figure>
+    <figure class="eau"><img src="vues/eau.webp" width="1600" height="1000" loading="lazy" alt="Un voilier miniature flotte dans un bassin. On voit les rails et les pavés sous l’eau." data-i-alt="a_eau"><figcaption><h3 data-i="t_eau">Eau</h3><p data-i="p_eau">Elle ondule, reflète la salle et s’assombrit avec la profondeur. On voit le fond quand elle est calme.</p></figcaption></figure>
+    <figure class="nuit"><img src="vues/nuit.webp" width="1600" height="1000" loading="lazy" alt="Le hangar la nuit, éclairé par une lampe torche." data-i-alt="a_nuit"><figcaption><h3 data-i="t_nuit">Nuit et lampe torche</h3><p data-i="p_nuit">La lune entre par les vitraux. La lampe porte de vraies ombres, et ce qu’elle éclaire renvoie sa lumière autour.</p></figcaption></figure>
+    <figure class="matiere"><img src="vues/matiere.webp" width="1200" height="1000" loading="lazy" alt="Des pavés, une pierre de quai et un rail rouillé, vus à hauteur d’homme." data-i-alt="a_mat"><figcaption><h3 data-i="t_mat">Matières usées</h3><p data-i="p_mat">Brique, bois, pierre, rouille. Vous réglez l’humidité, la mousse, la poussière et l’usure, zone par zone.</p></figcaption></figure>
+    <p class="aussi" data-i="aussi">Il fournit aussi le corps du joueur et son ombre, la brume et la poussière dans l’air, les pièces qui bougent, les sons d’ambiance avec l’écho de la salle, et une mesure de fluidité.</p>
+  </div>
+</section>
+
+<section class="univers">
+  <div class="texte">
+    <h2 data-i="h_uni">Deux jeux, deux univers</h2>
+    <p data-i="p_uni">Le moteur ne connaît ni l’époque, ni le décor, ni les règles : tout cela reste dans votre jeu.</p>
+  </div>
+  <figure class="grand"><img src="vues/jeu.webp" width="1892" height="1052" loading="lazy" alt="Le hangar vu vers la grande porte ouverte sur le lac, le sol couvert de lumière colorée." data-i-alt="a_jeu"><figcaption><h3>AfterDusk</h3><p data-i="p_jeu">Un jeu de survie, encore en construction. Son premier lieu, La cale aux vitraux, illustre le haut de cette page. Quand il a besoin d’une nouveauté de rendu, elle entre dans le moteur, et votre jeu en profite.</p></figcaption></figure>
+  <div class="trio">
+    <figure><img src="vues/sundial-sphere.webp" width="946" height="526" loading="lazy" alt="Une sphère de bronze sur un socle, dans une salle de béton dont la porte s’ouvre sur l’extérieur." data-i-alt="a_s1"></figure>
+    <figure><img src="vues/sundial-salle.webp" width="946" height="526" loading="lazy" alt="Un rayon de soleil tombe d’une ouverture ronde sur le sol de béton." data-i-alt="a_s2"></figure>
+    <figure><img src="vues/sundial-patio.webp" width="946" height="526" loading="lazy" alt="Un patio de béton avec un bassin turquoise et trois hautes stèles de métal rouillé." data-i-alt="a_s3"></figure>
+    <figcaption><h3>Sundial</h3><p data-i="p_sun">Un petit musée de béton. Le joueur fait avancer le soleil jusqu’à ce que le rayon touche la sphère de bronze, et la porte du patio s’ouvre. C’est l’exemple fourni avec le moteur.</p></figcaption>
+  </div>
+</section>
+
+<section class="commencer" id="commencer">
+  <div class="texte">
+    <h2 data-i="h_com">Décrivez un lieu, il l’éclaire</h2>
+    <p data-i="p_com">Vous fournissez la géométrie, les matières, l’eau et le point de départ. C’est du TypeScript, au-dessus de three.js.</p>
+  </div>
+  <div class="code">
+    <pre class="installer" tabindex="0"><code>npm install github:kruker9/photoreal three</code></pre>
+    <pre tabindex="0"><code>import { createEngine } from 'photoreal-engine';
+
+const engine = await createEngine(level, { canvas });
+engine.start();
+engine.hour = <mark id="nombre">18.30</mark>;</code></pre>
+    <label for="soleil2"><span data-i="essai">Essayez : cette page suit la même heure.</span><input id="soleil2" type="range" min="0" max="33" step="any" value="21"></label>
+  </div>
+  <div class="assistant">
+    <h3 data-i="t_ass">Ou demandez-le en une phrase</h3>
+    <blockquote id="phrase" data-i="phrase">Utilise PhotoReal Engine (https://github.com/kruker9/photoreal, lis AGENTS.md). Fais-moi une chapelle au bord d’un lac, à 7 h du matin, avec une porte qui s’ouvre.</blockquote>
+    <button id="copier" class="bouton" type="button" data-i="copier">Copier la phrase</button>
+    <p data-i="p_ass">Claude, ChatGPT ou un autre : le dépôt contient un guide écrit pour eux, AGENTS.md, et le code est du TypeScript ordinaire.</p>
+  </div>
+  <details>
+    <summary data-i="lieu">Voir le code d’un lieu complet</summary>
+    <pre tabindex="0"><code>import { Builder, createEngine, type Level } from 'photoreal-engine';
+
+// a 6 × 8 m room with one window, in metres
+const B = new Builder();
+B.box('floor', [-3, -0.2, -4], [3, 0, 4]);
+B.box('ceiling', [-3.3, 3, -4.3], [3.3, 3.2, 4.3]);
+B.box('wall', [-3.3, 0, -4.3], [3.3, 3, -4], { solid: true });
+B.box('wall', [-3.3, 0, 4], [3.3, 3, 4.3], { solid: true });
+B.box('wall', [3, 0, -4], [3.3, 3, 4], { solid: true });
+// the window wall: below, above and on both sides of the opening
+B.box('wall', [-3.3, 0, -4], [-3, 0.9, 4], { solid: true });
+B.box('wall', [-3.3, 2.4, -4], [-3, 3, 4]);
+B.box('wall', [-3.3, 0.9, -4], [-3, 2.4, -1.2]);
+B.box('wall', [-3.3, 0.9, 1.2], [-3, 2.4, 4]);
+B.box('table', [0.4, 0.7, -2.4], [1.9, 0.75, -1.5], { bevel: 0.006, solid: true });
+for (const [x, z] of [[0.5, -2.3], [1.8, -2.3], [0.5, -1.6], [1.8, -1.6]])
+  B.box('table', [x - 0.03, 0, z - 0.03], [x + 0.03, 0.7, z + 0.03]);
+
+const level: Level = {
+  name: 'Room',
+  spawn: { position: [1.8, 0, 3], yaw: 0.45, pitch: -0.05 },
+  hour: 18,
+  sun: { bearing: 0 },
+  world: { geos: B.build(), collisions: B.colliders },
+  materials: {
+    floor: { recipe: 'concrete_floor', albedo: [0.16, 0.13, 0.1] },
+    ceiling: { recipe: 'concrete', albedo: [0.34, 0.3, 0.23] },
+    wall: { recipe: 'peeling_wall', albedo: [0.33, 0.28, 0.2] },
+    table: { recipe: 'wood', layer: 'brown_planks', albedo: [0.2, 0.15, 0.11] },
+  },
+  // indirect light is computed in this volume, here one probe every 50 cm
+  probes: { min: [-3.75, 0.25, -4.75], cell: 0.5, n: [16, 7, 20] },
+  shadow: { min: [-4, -0.5, -5], max: [4, 3.5, 5] },
+  rooms: [{ min: [-3, 0, -4], max: [3, 3, 4] }],
+  reflectionProbe: [0, 1.6, 0],
+  floor: () =&gt; 0,
+};
+
+const engine = await createEngine(level, {
+  canvas: document.querySelector('canvas')!,
+});
+engine.start();
+document.body.onclick = () =&gt; engine.controls.enter();</code></pre>
+  </details>
+  <p class="actions portes"><a class="bouton" href="https://github.com/kruker9/photoreal" data-i="l_dep">Ouvrir le dépôt GitHub</a><a href="https://github.com/kruker9/photoreal/blob/main/docs/getting-started.md" data-i="l_gui">Suivre le guide de démarrage</a><a href="https://github.com/kruker9/photoreal/blob/main/AGENTS.md" data-i="l_age">Lire le guide des assistants</a></p>
+  <p class="etat" data-i="etat">La version 0.1.0 est publiée. Licence GPL 3 : le moteur est gratuit et ouvert, et un jeu distribué avec lui publie son code sous la même licence.</p>
+</section>
+
+<section class="journal" id="journal">
+  <div class="texte">
+    <h2 data-i="h_jou">Journal</h2>
+    <p data-i="p_jou">Chaque version, avec ce qu’elle change.</p>
+  </div>
+  <div id="versions"></div>
+  <div class="manque">
+    <h3 data-i="t_man">Ce qui manque encore</h3>
+    <ul id="manques"></ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <a class="gros" href="#haut">PhotoReal <span>Engine</span></a>
+  <p><span data-i="pied">Images calculées par le moteur, sans retouche.</span> <span data-i="heberge">Site hébergé par GitHub Pages, sans cookie ni mesure d’audience.</span></p>
+</footer>
+
+<script src="page.js"></script>
+</body>
+</html>
