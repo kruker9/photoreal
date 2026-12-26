@@ -18,6 +18,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 ### Fixed
 
 - A fill light (negative range) no longer draws a glint on the water.
+- Plain walls and floors no longer show diagonal stripes: occlusion and light shafts read the depth of the image pixel by pixel.
 
 ## [0.1.0] - 2026-12-26
 

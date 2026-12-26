@@ -29,6 +29,17 @@ vec3 vpos(vec2 u, float d) {
   vec4 q = uIP * vec4(vec3(u, d) * 2. - 1., 1.);
   return q.xyz / q.w;
 }
+// half-resolution passes: the centre of their pixel falls exactly between four pixels of the image. Integers always pick
+// the same one; rounding would alternate and draw stripes
+ivec2 pixelAt(vec2 u) {
+  return ivec2(u * vec2(textureSize(tDep, 0)) + .01);
+}
+vec2 centreOf(ivec2 c) {
+  return (vec2(c) + .5) / vec2(textureSize(tDep, 0));
+}
+float depthAt(ivec2 c) {
+  return texelFetch(tDep, clamp(c, ivec2(0), textureSize(tDep, 0) - 1), 0).r;
+}
 `;
 /** Linear depth at half and eighth resolution: occlusion reads far without thrashing the cache. */
 const LINZ = /* glsl */ `
@@ -37,38 +48,37 @@ uniform float uFirst;
 void main() {
   float z;
   if (uFirst > .5) {
-    float d = dep(vUv);
-    z = d >= 1. ? 500. : -vpos(vUv, d).z;
-  } else z = textureLod(tZ1, vUv, 0.).r;
+    ivec2 c = pixelAt(vUv);
+    float d = depthAt(c);
+    z = d >= 1. ? 500. : -vpos(centreOf(c), d).z;
+  } else z = texelFetch(tZ1, ivec2(vUv * vec2(textureSize(tZ1, 0)) + .01), 0).r;
   gl_FragColor = vec4(z, 0., 0., 1.);
 }
 `;
 const AO = /* glsl */ `
 uniform sampler2D tZ1, tZ2;
 // normal of the visible surface, in view space. Depth is linear across a plane on screen: on each axis, the side that extends best is the one that belongs to the same surface
-vec3 normalAt(vec2 u) {
-  ivec2 i = ivec2(u / uPix), m = ivec2(1. / uPix + .5) - 1;
-#define D(x, y) texelFetch(tDep, clamp(i + ivec2(x, y), ivec2(0), m), 0).r
-#define V(x, y, d) vpos((vec2(i + ivec2(x, y)) + .5) * uPix, d)
-  float d = D(0, 0), l = D(-1, 0), r = D(1, 0), b = D(0, -1), t = D(0, 1);
-  vec3 p = V(0, 0, d);
-  vec3 dx = abs(2. * l - D(-2, 0) - d) < abs(2. * r - D(2, 0) - d) ? p - V(-1, 0, l) : V(1, 0, r) - p;
-  vec3 dy = abs(2. * b - D(0, -2) - d) < abs(2. * t - D(0, 2) - d) ? p - V(0, -1, b) : V(0, 1, t) - p;
-#undef D
-#undef V
+vec3 normalAt(ivec2 c, float d, vec3 p) {
+  const ivec2 x = ivec2(1, 0), y = ivec2(0, 1);
+  vec4 h = vec4(depthAt(c - x), depthAt(c + x), depthAt(c - 2 * x), depthAt(c + 2 * x)),
+    v = vec4(depthAt(c - y), depthAt(c + y), depthAt(c - 2 * y), depthAt(c + 2 * y));
+  vec2 a = abs(2. * h.xy - h.zw - d), b = abs(2. * v.xy - v.zw - d);
+  vec3 dx = a.x < a.y ? p - vpos(centreOf(c - x), h.x) : vpos(centreOf(c + x), h.y) - p,
+    dy = b.x < b.y ? p - vpos(centreOf(c - y), v.x) : vpos(centreOf(c + y), v.y) - p;
   return normalize(cross(dx, dy));
 }
 vec3 vp(vec2 u, float z) {
   return vec3((u * 2. - 1. + vec2(uP[2][0], uP[2][1])) / vec2(uP[0][0], uP[1][1]), -1.) * z;
 }
 void main() {
-  float d = dep(vUv);
+  ivec2 c = pixelAt(vUv);
+  float d = depthAt(c);
   if (d >= 1.) {
     gl_FragColor = vec4(1., 1., 0., 0.);
     return;
   }
-  vec3 P = vpos(vUv, d), V = normalize(-P);
-  vec3 N = normalAt(vUv);
+  vec2 uv = centreOf(c);
+  vec3 P = vpos(uv, d), V = normalize(-P), N = normalAt(c, d, P);
   float R = 1.15, pr = clamp(R * uP[1][1] * .5 / max(-P.z, .05), .006, .28);
   float n0 = ign(gl_FragCoord.xy), n1 = fract(n0 * 7.13 + .37);
   float asp = uPix.y / uPix.x;
@@ -85,7 +95,7 @@ void main() {
     for (int i = 0; i < 6; i++) {
       float t = (float(i) + n1) / 6.;
       t = t * t + .012;
-      vec2 w = o * vec2(asp, 1.) * t * pr, u0 = vUv - w, u1 = vUv + w;
+      vec2 w = o * vec2(asp, 1.) * t * pr, u0 = uv - w, u1 = uv + w;
       float z0, z1;
       if (t * pr > .03) {
         z0 = textureLod(tZ2, u0, 0.).r;
@@ -116,8 +126,9 @@ uniform float uFog, uAir;
 uniform vec4 uBr, uBn;
 uniform vec2 uBg;
 void main() {
-  float d = dep(vUv);
-  vec3 W = wpos(vUv, min(d, .99999));
+  ivec2 c = pixelAt(vUv);
+  float d = depthAt(c);
+  vec3 W = wpos(centreOf(c), min(d, .99999));
   vec3 D = W - uCam;
   float L = length(D);
   D /= L;
