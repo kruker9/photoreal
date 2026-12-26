@@ -327,7 +327,7 @@ const EXPO = /* glsl */ `
 uniform sampler2D tLow, tPrev;
 uniform vec2 uSunUv;
 uniform float uDt, uBias, uReset;
-uniform vec3 uAd;
+uniform vec2 uAd;
 void main() {
   float s = 0., w = 0., h1 = 0., h2 = 0.;
   for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) {
@@ -343,7 +343,7 @@ void main() {
   }
   float a = s / w;
   float ev = clamp(-a * mix(uAd.x, .6, uNight) - mix(uAd.y, uTorchCol.r > 1. ? 0. : .3, uNight), -3.2,
-    mix(uAd.z, 5.2, uNight));
+    mix(4.4, 5.2, uNight));
   if (uTorchCol.r > 1.) ev = min(ev, mix(9., log2(.46 * h1 / max(h2, 1e-5)), uNight));
   float f = 0.;
   if (uSunUv.x > -.1 && uSunUv.x < 1.1 && uSunUv.y > -.1 && uSunUv.y < 1.1) {
@@ -448,8 +448,8 @@ uniform sampler2D tBloom, tExpo, tLow, tVel;
 uniform vec2 uSunUv, uOut, uOs;
 uniform float uBias, uLens, uBlur, uFade;
 uniform vec4 uGr, uG2;
-// after sunset: shoulder of the highlights, black point, sleepiness of the cones
-uniform vec3 uG3;
+// after sunset: shoulder of the highlights, black point, sleepiness of the cones, how far the sun is down
+uniform vec4 uG3;
 vec3 film(vec3 x) {
   x *= .62;
   return sat((x * (2.62 * x + .018)) / (x * (2.43 * x + .60) + .125));
@@ -535,7 +535,7 @@ void main() {
     if (k > 0.) c *= fus(uv, lum(c), k);
   }
   float L = lum(c);
-  c = mix(c * mix(mix(vec3(1.), vec3(.76, .97, 1.72), uGr.x),
+  c = mix(c * mix(mix(mix(vec3(1.), vec3(.76, .97, 1.72), uGr.x), vec3(.85, 1., 1.22), uG3.w),
     mix(vec3(.72, .98, 1.42), vec3(.9, 1., 1.14), step(1., uTorchCol.r)), uNight)
     +mix(vec3(0., .00025, .0009), vec3(.0010, .0024, .0050), uTorchCol.r > 1. ? uNight * .25 : uNight),
     c * mix(vec3(1.08, .985, .92), vec3(.88, 1., 1.12), uNight), smoothstep(.02, mix(.8, .5, uNight), L));
@@ -544,7 +544,7 @@ void main() {
   // at night, a source too bright for the sensor whitens instead of turning pure yellow
   {
     float m = max(c.r, max(c.g, c.b));
-    c = mix(c, vec3(m), uNight * .4 * smoothstep(1.2, 6., m));
+    c = mix(c, vec3(m), uNight * .4 * smoothstep(2.5, 14., m));
   }
   {
     float l = lum(c);
@@ -553,7 +553,7 @@ void main() {
     c /= 1. + uG2.w * max(0., l - .8) * .42;
     c /= 1. + uG3.x * max(0., l - .4) * (1. - uNight);
     l = lum(c);
-    c /= 1. + max(0., l - mix(1.9, 1., uNight)) * mix(.4, .8, uNight);
+    c /= 1. + max(0., l - mix(1.9, .6, uNight)) * mix(.4, .8, uNight);
   } // a sun patch seen from the shade keeps its texture and colour. Display curve: per colour (soft) mixed with the luminance curve, which keeps the golden tint of sun patches
   {
     float l = lum(c), f = film(vec3(l)).x;
@@ -676,8 +676,8 @@ export class Pipeline {
   fuW!: T.WebGLRenderTarget;
   fuA!: T.WebGLRenderTarget[];
   hu = { value: 0.8 };
-  /** Adaptation of the eye: slope, offset, and how far it opens in the dark. */
-  ad = { value: new T.Vector3(0.9, 1, 4.4) };
+  /** Adaptation of the eye. */
+  ad = { value: new T.Vector2(0.9, 1) };
   /** Local blending of the exposures. */
   fu = { value: new T.Vector4(5.2, 0.8, 0.6, 25) };
   expo = [0, 1].map(() => rt(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.FloatType }));
@@ -710,7 +710,7 @@ export class Pipeline {
         depthTest: false,
         depthWrite: false,
       });
-    if (o.eyeAdaptation) this.ad.value.set(...o.eyeAdaptation, 4.4);
+    if (o.eyeAdaptation) this.ad.value.set(...o.eyeAdaptation);
     if (o.fusion) this.fu.value.set(...o.fusion);
     const n = () => ({ value: null as any });
     this.m = {
@@ -747,7 +747,7 @@ export class Pipeline {
         uFade: { value: 1 },
         uGr: { value: new T.Vector4(0.6, 0.4, 2.18, 0.995) },
         uG2: this.g2,
-        uG3: { value: new T.Vector3(0, 1, 0) },
+        uG3: { value: new T.Vector4(0, 1, 0, 0) },
       }),
     };
     this.m.outp = new T.ShaderMaterial({

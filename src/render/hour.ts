@@ -32,24 +32,16 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
  * Once the sun is down, the eye opens: the contrast softens, the windows keep their colour, the sky fills the shadows
  * and the cones begin to tire. Night then has its own tones, in the last pass. share: 0 keeps the daytime response.
  */
-export function openEye(
-  G: Uniforms,
-  image: Pipeline,
-  look: Level['look'],
-  { elevation, night }: TimeOfDay,
-  grade: Grading,
-): Grading {
-  const down = (1 - smoothstep(-2.5, 2, elevation)) * (grade.evening ?? 1),
+export function openEye(G: Uniforms, image: Pipeline, look: Level['look'], { elevation, night }: TimeOfDay, share = 1) {
+  const down = (1 - smoothstep(-2.5, 2, elevation)) * share,
     [slope, offset] = look?.eyeAdaptation ?? [0.9, 1],
     [dark, light, amount, spread] = look?.fusion ?? [5.2, 0.8, 0.6, 25],
     end = image.m.end.uniforms;
-  image.ad.value.set(mix(slope, 0.8, down), mix(offset, 0.05, down), mix(4.4, 4.6, down));
+  image.ad.value.set(mix(slope, 0.8, down), mix(offset, 0.05, down));
   image.fu.value.set(mix(dark, 3.2, down), light, amount && mix(amount, 0.66, down), spread);
   end.uGr.value.y = mix(0.4, 0.16, down);
-  end.uG3.value.set(1.1 * down, mix(1, 0.35, down), 0.3 * down);
+  end.uG3.value.set(1.1 * down, mix(1, 0.35, down), 0.45 * down, down);
   G.uGIK.value = AMBIENT * (1 + 1.1 * down * (1 - night));
-  // the sky is already blue enough: the shadows no longer need a tint
-  return { ...grade, tint: mix(grade.tint, Math.min(grade.tint, 0.3), down) };
 }
 
 /** Sets the sun, the moon, the sky and the mist for a given hour. */

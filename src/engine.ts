@@ -168,7 +168,8 @@ export class Engine<L extends Level = Level> {
   private updateSky() {
     const { level } = this,
       m = applyHour(this.uniforms, this.celestial, this._hour, level.look?.mist ?? 1, this.clouds);
-    this.grade = openEye(this.uniforms, this.image, level.look, m, (level.grading ?? grading)(m));
+    this.grade = (level.grading ?? grading)(m);
+    openEye(this.uniforms, this.image, level.look, m, this.grade.evening);
     this.sound.night = m.night;
     this.live = 120;
   }
