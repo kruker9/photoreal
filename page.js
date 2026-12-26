@@ -11,12 +11,12 @@ const EN = {
   p_reb: 'Sunlight comes in, hits the floor, and the floor lights the roof. The engine computes those bounces while you play. Change the hour, open a door: the light follows.',
   c_sans: 'Sun only', c_avec: 'With the bounces',
   h_ver: 'Everything light touches',
-  t_lac: 'Sky and distance', p_lac: 'Clouds lit for the hour, a valley, its forest and their reflection surround the place.',
-  t_verre: 'Sun through glass', p_verre: 'Each pane tints the ray, on the floor, in the water and in the air. Your game describes the glass in one small function, the engine applies it everywhere.',
+  t_fond: 'Sun and dust', p_fond: 'Each window draws its ray in the air. The tiles send it back, and the hall lights itself.',
+  t_flaque: 'Puddles and reflections', p_flaque: 'Wet ground mirrors the actual room, from the exact spot where you stand.',
   t_eau: 'Water', p_eau: 'It ripples, mirrors the room and darkens with depth. When it is calm, you see the bottom.',
-  t_nuit: 'Night and flashlight', p_nuit: 'The moon comes in through the stained glass. The flashlight casts real shadows, and what it lights sends light back around it.',
-  t_mat: 'Worn materials', p_mat: 'Brick, wood, stone, rust. You set damp, moss, dust and wear, area by area.',
-  aussi: 'It also provides the player’s body and its shadow, mist and dust in the air, moving parts, ambient sound with the room’s echo, and a frame-rate benchmark.',
+  t_nuit: 'Moon, string lights and lantern', p_nuit: 'At night, the moon comes in through the windows. Small lights take over, and the player has a flashlight.',
+  t_mat: 'Worn materials', p_mat: 'Peeling paint, tiles, concrete, rust. You set damp, moss, dust and wear, area by area.',
+  aussi: 'It also provides stained glass that tints the light, a sky and a landscape on the horizon, the player’s body and its shadow, moving parts, ambient sound with the room’s echo, and a frame-rate benchmark.',
   h_com: 'Describe a place, it lights it',
   p_com: 'You provide the geometry, the materials, the water and the starting point. It is TypeScript, on top of three.js.',
   essai: 'Try it: this page follows the same hour.',
@@ -26,18 +26,17 @@ const EN = {
   p_ass: 'Claude, ChatGPT or another: the repository includes a guide written for them, AGENTS.md, and the code is ordinary TypeScript.',
   l_dep: 'Open the GitHub repository', l_gui: 'Follow the getting started guide', l_age: 'Read the assistants’ guide',
   etat: 'Version 0.1.0 is out. GPL 3 license: the engine is free and open, and a game distributed with it publishes its code under the same license.',
-  h_uni: 'Two games, two worlds', p_uni: 'The engine knows nothing of the era, the setting or the rules: all of that stays in your game.',
-  p_jeu: 'A survival game, still being built. Its first place, The Stained-Glass Boathouse, illustrates the top of this page. When it needs something new in its rendering, it goes into the engine, and your game gets it too.',
-  p_sun: 'A small concrete museum. The player moves the sun until its ray touches the bronze sphere, and the door to the courtyard opens. It is the example that ships with the engine.',
-  a_s1: 'A bronze sphere on a plinth, in a concrete room whose door opens to the outside.', a_s2: 'A ray of sun falls from a round opening onto the concrete floor.', a_s3: 'A concrete courtyard with a turquoise pool and three tall slabs of rusty metal.',
+  h_uni: 'Born from a game, ready for yours', p_uni: 'The engine knows nothing of the era, the setting or the rules: all of that stays in your game.',
+  p_jeu: 'A survival game, still being built. Its abandoned pool illustrates this whole page. When it needs something new in its rendering, it goes into the engine, and your game gets it too.',
+  p_sun: 'The small game that ships with the engine, yours to open and change: in a concrete museum, the player moves the sun until its ray opens the door.',
   lieu: 'See the code of a complete place',
   h_jou: 'Changelog', p_jou: 'Each version, with what it changes.', t_man: 'Still missing',
   pied: 'Pictures computed by the engine, not retouched.', heberge: 'Site hosted by GitHub Pages, with no cookies and no analytics.',
   nav: 'Sections', slider: 'Time of day', volet: 'Compare without and with the bounces',
-  heroalt: 'A brick and timber boathouse. Evening sun shines through stained glass and lays long patches of colour on the floor, next to a blue boat.',
-  a_avec: 'The boathouse with indirect light: the roof, the bricks and the boat can be seen in the shade.', a_sans: 'The boathouse lit by the sun only: everything in the shade is black.',
-  a_lac: 'Sunset over a lake, with the bell tower of a drowned church and the forest on the far shore.', a_verre: 'Stained glass seen up close, with an orange fish, and its colours cast on the window sill.',
-  a_eau: 'A toy sailing ship floats in a basin. Rails and cobbles show under the water.', a_nuit: 'The boathouse at night, lit by a flashlight.', a_mat: 'Cobbles, stone and a rusty rail seen from standing height.', a_jeu: 'The boathouse seen towards the large door open on the lake, its floor covered in coloured light.',
+  heroalt: 'An abandoned swimming pool. Evening sun comes through tall arched windows and its golden rays cross the empty basin.',
+  a_avec: 'The arcades of the pool with indirect light: walls, doors and roof can be seen in the shade.', a_sans: 'The arcades lit by the sun only: everything in the shade is black.',
+  a_fond: 'The bottom of an empty pool at sunset. Broken tiles shine, a puddle mirrors the glass roof.', a_flaque: 'A puddle on broken tiles, mirroring the glass roof.',
+  a_eau: 'Green pool water with sunlight passing through it. The tiles show at the bottom.', a_gal: 'The pool gallery: arcades, rusty lockers, an infirmary sign and the sun coming in at an angle.', a_mat: 'Rusty lockers and peeling paint seen up close.', a_nuit: 'The pool at night, blue under the moon, with string lights and a golden glow by the water.',
 };
 const FR = {}, attrs = { 'data-i': null, 'data-i-alt': 'alt', 'data-i-label': 'aria-label' };
 let langue = 'fr';
@@ -45,8 +44,8 @@ const chaque = (f) => { for (const [d, a] of Object.entries(attrs)) for (const e
 chaque((e, k, a) => { FR[k] = a ? e.getAttribute(a) : e.textContent; });
 
 /* ---- heures : une image du moteur par repère, toutes prises du même point ---- */
-const H = [5, 5.5, 6, 7, 8, 9, 10, 11, 12, 12.75, 13.5, 14, 14.5, 15, 15.5, 16, 16.4, 16.8, 17.2, 17.6, 17.95, 18.3, 18.65, 19, 19.25, 19.5, 19.75, 20, 20.25, 20.5, 20.75, 21.25, 22, 23];
-const N = H.length - 1, OUVRE = H.indexOf(18.3);
+const H = [5, 5.5, 6, 6.5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15.6, 16.1, 16.6, 17, 17.4, 17.8, 18.15, 18.5, 18.8, 19.1, 19.4, 19.65, 19.9, 20.15, 20.4, 20.65, 20.9, 21.25, 21.75, 22.4, 23.2];
+const N = H.length - 1, OUVRE = H.indexOf(19.4);
 const heureDe = (i) => { const a = Math.min(N - 1, Math.floor(i)); return H[a] + (H[a + 1] - H[a]) * (i - a); };
 const placeDe = (h) => { let a = 0; while (a < N - 1 && H[a + 1] < h) a++; return a + (h - H[a]) / (H[a + 1] - H[a]); };
 const moment = (h) => h < 6.6 ? 'aube' : h < 11.5 ? 'matin' : h < 16.2 ? 'jour' : h < 19.62 ? 'soir' : h < 20.62 ? 'couchant' : 'nuit';
