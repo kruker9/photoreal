@@ -136,6 +136,19 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * a;
 }
 `;
+/** The same for a rigid part: uNow places it now, uBefore placed it in the previous image. */
+export const SOLID_VELOCITY_VERT = /* glsl */ `
+precision highp float;
+uniform mat4 uNow, uBefore, uVP, uVP0;
+varying vec4 vA, vB;
+invariant gl_Position;
+void main() {
+  vec4 p = vec4(position, 1.), a = uNow * p;
+  vA = uVP * a;
+  vB = uVP0 * (uBefore * p);
+  gl_Position = projectionMatrix * viewMatrix * a;
+}
+`;
 export const VELOCITY = /* glsl */ `
 precision highp float;
 uniform sampler2D tDep;

@@ -17,6 +17,7 @@ import { Shadows } from './render/shadows';
 import { Character } from './render/character';
 import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
 import { jitter } from './render/jitter';
+import { Motion } from './render/motion';
 import { Reflections } from './render/reflections';
 import { RTGI } from './render/rtgi';
 import { type Noise, loadLayers, loadScans, createNoise } from './render/textures';
@@ -97,6 +98,7 @@ export class Engine<L extends Level = Level> {
   private celestial: Celestial;
   private last = 0;
 
+  private motion: Motion;
   /** @internal Use createEngine(). */
   constructor(
     readonly o: Options,
@@ -121,6 +123,7 @@ export class Engine<L extends Level = Level> {
     this.pacer = new FramePacer(r);
     this.sound = new Sound(level.ambience);
     this.sound.drop = level.leaks?.length ? () => this.drip() : null;
+    this.motion = new Motion(stage.movers.values());
     this.controls = new Controls(o.canvas, player, {
       onPlayingChange: (b) => {
         if (b) this.sound.start();
@@ -352,10 +355,10 @@ export class Engine<L extends Level = Level> {
     r.setRenderTarget(image.vel);
     r.setClearColor(0, 0);
     r.clear();
-    if (character) {
-      const vp = new T.Matrix4().multiplyMatrices(right, cam.matrixWorldInverse);
-      character.velocities(r, cam, image.depth, image.reset ? vp : image.pvp, vp);
-    }
+    const now = new T.Matrix4().multiplyMatrices(right, cam.matrixWorldInverse),
+      before = image.reset ? now : image.pvp;
+    character?.velocities(r, cam, image.depth, before, now);
+    this.motion.render(r, cam, image.depth, before, now, image.reset > 0);
     cam.projectionMatrix.copy(right);
     cam.projectionMatrixInverse.copy(right).invert();
     image.post(cam, jittered, dt, w, h, output);
