@@ -44,7 +44,6 @@ vec3 outdoorE(vec3 n) {
 `;
 export const SKY_FRAG = /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec3 vW;
 uniform sampler2D uClouds;
 uniform vec3 uNua;
@@ -67,7 +66,6 @@ void main() {
     c = mix(c, am + so, a);
   }
   oCol = vec4(c * uOutdoorExposure, 0.);
-  oNrm = vec4(.5, 1., .5, 1.);
 }
 `;
 
@@ -116,7 +114,6 @@ const TREE_FRAG =
   MIST +
   /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec2 vU;
 in vec3 vW, vI;
 flat in vec2 vX;
@@ -136,7 +133,6 @@ void main() {
     * (max(-nl, 0.) * .35 + .55 * pow(ds, 5.)) * q.z);
   col = mist(col, vW);
   oCol = vec4(col * uOutdoorExposure, 0.);
-  oNrm = vec4(n * .5 + .5, .9);
 }
 `;
 const VAL_VERT = /* glsl */ `
@@ -154,7 +150,6 @@ const VAL_FRAG =
   MIST +
   /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec3 vW, vN;
 in float vD;
 float treetops(vec2 p) {
@@ -191,7 +186,6 @@ void main() {
   float nl = max(dot(n, uSunDir), 0.) * smoothstep(-.06, .10, dot(N, uSunDir) + .03);
   vec3 col = a * (outdoorE(n) * ao + uSunCol / PI * (nl * ao + .10 * bo * pow(max(dot(-V, uSunDir), 0.), 4.)));
   oCol = vec4(mist(col, vW) * uOutdoorExposure, 0.);
-  oNrm = vec4(n * .5 + .5, 1.);
 }
 `;
 /** Species in the engine's atlas: x, y, width, height in pixels out of 2048, then width and height in metres. */

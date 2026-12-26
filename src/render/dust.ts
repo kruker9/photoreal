@@ -32,7 +32,6 @@ void main() {
 const POINT = /* glsl */ `
 precision highp float;
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec3 vL;
 in float vA;
 uniform float uRefl;
@@ -40,7 +39,6 @@ void main() {
   if (uRefl > .5) discard;
   float a = smoothstep(.5, .1, length(gl_PointCoord - .5)) * vA;
   oCol = vec4(vL * a, 0.);
-  oNrm = vec4(0.);
 }
 `;
 /** Dust motes floating around the player, visible in the sun and in the flashlight. */

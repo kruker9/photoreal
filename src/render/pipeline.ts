@@ -14,8 +14,8 @@ type U = Record<string, { value: any }>;
 /** Header of the passes that read the scene back: positions recovered from depth. */
 const HEAD = /* glsl */ `
 varying vec2 vUv;
-uniform sampler2D tCol, tNrm, tDep;
-uniform mat4 uIVP, uPVP, uV, uP, uIP;
+uniform sampler2D tCol, tDep;
+uniform mat4 uIVP, uPVP, uP, uIP;
 uniform vec3 uCam;
 uniform vec2 uPix;
 float dep(vec2 u) {
@@ -45,6 +45,19 @@ void main() {
 `;
 const AO = /* glsl */ `
 uniform sampler2D tZ1, tZ2;
+// normal of the visible surface, in view space. Depth is linear across a plane on screen: on each axis, the side that extends best is the one that belongs to the same surface
+vec3 normalAt(vec2 u) {
+  ivec2 i = ivec2(u / uPix), m = ivec2(1. / uPix + .5) - 1;
+#define D(x, y) texelFetch(tDep, clamp(i + ivec2(x, y), ivec2(0), m), 0).r
+#define V(x, y, d) vpos((vec2(i + ivec2(x, y)) + .5) * uPix, d)
+  float d = D(0, 0), l = D(-1, 0), r = D(1, 0), b = D(0, -1), t = D(0, 1);
+  vec3 p = V(0, 0, d);
+  vec3 dx = abs(2. * l - D(-2, 0) - d) < abs(2. * r - D(2, 0) - d) ? p - V(-1, 0, l) : V(1, 0, r) - p;
+  vec3 dy = abs(2. * b - D(0, -2) - d) < abs(2. * t - D(0, 2) - d) ? p - V(0, -1, b) : V(0, 1, t) - p;
+#undef D
+#undef V
+  return normalize(cross(dx, dy));
+}
 vec3 vp(vec2 u, float z) {
   return vec3((u * 2. - 1. + vec2(uP[2][0], uP[2][1])) / vec2(uP[0][0], uP[1][1]), -1.) * z;
 }
@@ -55,7 +68,7 @@ void main() {
     return;
   }
   vec3 P = vpos(vUv, d), V = normalize(-P);
-  vec3 N = normalize(mat3(uV) * (textureLod(tNrm, vUv, 0.).xyz * 2. - 1.));
+  vec3 N = normalAt(vUv);
   float R = 1.15, pr = clamp(R * uP[1][1] * .5 / max(-P.z, .05), .006, .28);
   float n0 = ign(gl_FragCoord.xy), n1 = fract(n0 * 7.13 + .37);
   float asp = uPix.y / uPix.x;
@@ -735,11 +748,9 @@ export class Pipeline {
   }
   u: U = {
     tCol: { value: null },
-    tNrm: { value: null },
     tDep: { value: null },
     uIVP: { value: new T.Matrix4() },
     uPVP: { value: new T.Matrix4() },
-    uV: { value: new T.Matrix4() },
     uP: { value: new T.Matrix4() },
     uIP: { value: new T.Matrix4() },
     uCam: { value: new T.Vector3() },
@@ -784,8 +795,8 @@ export class Pipeline {
       t?.dispose();
     this.w = w;
     this.h = h;
-    this.main = rt(w, h, { count: 2, depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
-    this.main.textures[1].type = T.UnsignedByteType;
+    // a single colour output: Chrome on Windows compiles a shader with two outputs twice, and the second time blocks a frame
+    this.main = rt(w, h, { depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
     this.vel = rt(w, h, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
     this.depth = new T.DepthTexture(w, h, T.FloatType);
     this.main.depthTexture = this.depth;
@@ -831,11 +842,9 @@ export class Pipeline {
       S = this.settings,
       vp = new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
       jvp = new T.Matrix4().multiplyMatrices(jit, cam.matrixWorldInverse);
-    u.tCol.value = this.main.textures[0];
-    u.tNrm.value = this.main.textures[1];
+    u.tCol.value = this.main.texture;
     u.tDep.value = this.depth;
     u.uIVP.value.copy(jvp).invert();
-    u.uV.value.copy(cam.matrixWorldInverse);
     u.uP.value.copy(jit);
     u.uIP.value.copy(jit).invert();
     u.uCam.value.copy(cam.position);

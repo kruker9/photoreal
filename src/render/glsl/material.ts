@@ -4,7 +4,6 @@ import { TOOLBOX } from '../../materials/toolbox';
 /** Colour program of a material: the recipe fills S (colour, relief, roughness…), the rest lights it. */
 export const material = (wear: string, surface: string, functions = '') => /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec3 vW, vN, vC;
 in vec2 vUv;
 in float vH;
@@ -75,7 +74,6 @@ void main() {
 #ifdef FLAME
   float fk = .35 + .65 * smoothstep(.0, .05, vUv.y);
   oCol = vec4(uPtC[0] * 9. * vec3(1., .9, .8) * fk + vec3(.012, .01, .008), 0.);
-  oNrm = vec4(.5, 1., .5, 1.);
   return;
 #endif
   gN = normalize(vN);
@@ -108,7 +106,6 @@ void main() {
   vec3 dif = s.alb * (1. - s.me);
 #ifdef ALB
   oCol = vec4(dif, 1.);
-  oNrm = vec4(vC * .5, 1.);
   return;
 #endif
   vec3 direct = vec3(0.), ind = vec3(0.);
@@ -232,10 +229,8 @@ void main() {
     col *= uOutdoorExposure;
   }
   oCol = vec4(max(col, 0.), sat(il / (lum(col) + 1e-5)));
-  oNrm = vec4(N * .5 + .5, s.ro);
 #ifdef DECAL
   oCol.a = gAl;
-  oNrm.a = gAl;
 #endif
 }
 `;

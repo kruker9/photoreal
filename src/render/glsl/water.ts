@@ -20,7 +20,6 @@ export const GLASS =
   GRIME +
   /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec3 vW, vN, vC;
 in vec2 vUv;
 in float vH;
@@ -42,7 +41,6 @@ void main() {
   vec3 dc = mix(vec3(.30, .25, .16), vec3(.15, .165, .10), texture(uNoise, p * .21).r)
     * mix(1., .34, smoothstep(.34, .86, a));
   oCol = vec4(lit * dc * a * (in_ ? uOutdoorExposure : 1.) + rf * (1. - a * .6), a);
-  oNrm = vec4(0.);
 }
 `;
 
@@ -61,7 +59,6 @@ vec3 waterGlints(vec3 R, float wR) {
 `;
   return /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
-layout(location = 1) out highp vec4 oNrm;
 in vec3 vW, vN, vC;
 in vec2 vUv;
 in float vH;
@@ -135,7 +132,6 @@ void main() {
     c = giE(vW, vec3(0., 1., 0.), vec3(0., 1., 0.)) * .25;
   }
   oCol = vec4(c * sd, a * sd);
-  oNrm = vec4(0.);
 }
 `;
 };
