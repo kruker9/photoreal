@@ -14,6 +14,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 - The scene is drawn with a single colour output: Chrome on Windows no longer compiles every shader twice on the first load.
 - Stained glass is brighter: its own relief no longer darkens it.
+- Planar reflections are sharper: each mirror is smoothed over time with its own shift.
 
 ### Fixed
 

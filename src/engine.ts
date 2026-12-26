@@ -16,6 +16,7 @@ import { grading, smoothstep, applyHour } from './render/hour';
 import { Shadows } from './render/shadows';
 import { Character } from './render/character';
 import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
+import { jitter } from './render/jitter';
 import { Reflections } from './render/reflections';
 import { RTGI } from './render/rtgi';
 import { type Noise, loadLayers, loadScans, createNoise } from './render/textures';
@@ -60,16 +61,6 @@ const f = (value: number) => ({ value }),
   v3 = (x = 0, y = 0, z = 0) => ({ value: new T.Vector3(x, y, z) }),
   v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new T.Vector4(x, y, z, w) }),
   list = <A>(n: number, g: () => A) => ({ value: Array.from({ length: n }, g) });
-const halton = (i: number, b: number) => {
-  let fr = 1,
-    v = 0;
-  while (i > 0) {
-    fr /= b;
-    v += fr * (i % b);
-    i = Math.floor(i / b);
-  }
-  return v;
-};
 const nextTask = () => new Promise<void>((ok) => setTimeout(ok, 0));
 
 /** A running level. Created by createEngine(). */
@@ -316,11 +307,7 @@ export class Engine<L extends Level = Level> {
     e[5] /= oy;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
-    // jitter by a fraction of a pixel: temporal smoothing turns it into clean edges
-    const n = (image.frame % 16) + 1,
-      jittered = cam.projectionMatrix.clone();
-    jittered.elements[8] += ((halton(n, 2) - 0.5) * 2) / image.w;
-    jittered.elements[9] += ((halton(n, 3) - 0.5) * 2) / image.h;
+    const jittered = jitter(cam.projectionMatrix.clone(), image.frame, image.w, image.h);
 
     this.level.onFrame?.(dt, this);
     const outdoorExposure = this.level.look?.outdoorExposure ?? 0.14;
@@ -338,7 +325,7 @@ export class Engine<L extends Level = Level> {
       this.shadows.body(stage, player.pos, character.light);
     }
     const light = character?.light ?? (() => false);
-    if (S.reflections) this.reflections.render(stage, cam, jittered, image.refl, image.frame < 3 || !!o.test, light);
+    if (S.reflections) this.reflections.render(stage, cam, image.refl, image.frame < 3 || !!o.test, light);
 
     const right = cam.projectionMatrix.clone();
     cam.projectionMatrix.copy(jittered);

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Level, Mirror, Uniforms } from '../level';
+import { jitter } from './jitter';
 import type { Stage, Draw } from './stage';
 
 const black = () => {
@@ -34,6 +35,8 @@ export class Reflections {
   private q = new T.Vector4();
   private cd = [1, 1, 0, 0];
   private phase = 0;
+  /** Images rendered by each mirror. */
+  private count = [0, 0];
   constructor(
     private r: T.WebGLRenderer,
     private G: Uniforms,
@@ -157,15 +160,8 @@ export class Reflections {
     return cd[2] > cd[0] && cd[3] > cd[1];
   }
 
-  /** Renders a mirror. proj: projection of the image, jitter included. False if it is not visible. */
-  private mirror(
-    i: number,
-    stage: Stage,
-    eye: T.Camera,
-    proj: T.Matrix4,
-    t: T.WebGLRenderTarget,
-    body: (d: Draw) => boolean,
-  ) {
+  /** Renders a mirror. False if it is not visible. */
+  private mirror(i: number, stage: Stage, eye: T.Camera, t: T.WebGLRenderTarget, body: (d: Draw) => boolean) {
     const { cam, G, r, plans, cd } = this,
       { y, cells } = this.mirrors[i]!,
       p = eye.position.clone(),
@@ -177,8 +173,9 @@ export class Reflections {
     cam.position.copy(p);
     cam.up.copy(up);
     cam.lookAt(p.clone().add(fw));
-    cam.projectionMatrix.copy(proj);
-    cam.projectionMatrixInverse.copy(proj).invert();
+    // its own jitter, in pixels of the reflection: smoothed over time, the reflection is sharp and free of stripes
+    jitter(cam.projectionMatrix.copy(eye.projectionMatrix), this.count[i]++, t.width, t.height);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
     plans[i].m.value.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     if (cells.length && !this.bounds(i, eye.position)) return false;
@@ -205,19 +202,12 @@ export class Reflections {
   }
 
   /** The mirrors worth rendering from here: both at first, then one out of two every frame. */
-  render(
-    stage: Stage,
-    eye: T.Camera,
-    proj: T.Matrix4,
-    targets: T.WebGLRenderTarget[],
-    all: boolean,
-    body: (d: Draw) => boolean,
-  ) {
+  render(stage: Stage, eye: T.Camera, targets: T.WebGLRenderTarget[], all: boolean, body: (d: Draw) => boolean) {
     const useful = [0, 1].filter((i) => {
         const m = this.mirrors[i];
         return m && (m.active ? m.active(eye.position) : eye.position.y > m.y);
       }),
-      draw = (i: number) => this.mirror(i, stage, eye, proj, targets[i], body);
+      draw = (i: number) => this.mirror(i, stage, eye, targets[i], body);
     if (all) useful.forEach(draw);
     else if (useful.length === 2) {
       this.phase ^= 1;
