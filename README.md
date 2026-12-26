@@ -4,14 +4,14 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 
 [Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
 
-![An abandoned boat shed at 19:12: stained glass throws colours on the floor, and the open door frames a drowned bell tower](docs/images/slipway.jpg)
+![An abandoned swimming pool at sunset: the sun comes through tall arched windows and lights the empty basin](docs/images/pool-sunset.jpg)
 
 | | |
 |---|---|
-| ![Sunset over the lake, reflected in the water](docs/images/lake-sunset.jpg) | ![Stained glass seen from one metre away](docs/images/stained-glass.jpg) |
-| ![Six stained glass windows and their light on the floor](docs/images/windows.jpg) | ![Wet cobbles, rails and cut stone going down into the water](docs/images/cobbles.jpg) |
+| ![The pool seen from the bottom of the basin](docs/images/pool-floor.jpg) | ![Low sun under the arcades](docs/images/pool-arcades.jpg) |
+| ![Moving light under the green water](docs/images/pool-water.jpg) | ![The same place at night, a flashlight on the edge of the water](docs/images/pool-night.jpg) |
 
-*The Stained Glass Slipway, a level of the game AfterDusk, captured in the browser. The light is computed live.*
+*The abandoned pool, a level of the game AfterDusk, captured in the browser. The light is computed live.*
 
 ## What it does
 

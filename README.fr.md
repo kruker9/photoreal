@@ -4,14 +4,14 @@ Un moteur de rendu photoréaliste à la première personne pour le navigateur, a
 
 [English](README.md) · La documentation détaillée est en anglais, dans [docs](docs/getting-started.md).
 
-![Un hangar à bateaux abandonné à 19 h 12 : les vitraux colorent le sol, la porte ouverte encadre un clocher noyé](docs/images/slipway.jpg)
+![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées et éclaire le bassin vide](docs/images/pool-sunset.jpg)
 
 | | |
 |---|---|
-| ![Coucher de soleil sur le lac, reflété dans l'eau](docs/images/lake-sunset.jpg) | ![Un vitrail vu à un mètre](docs/images/stained-glass.jpg) |
-| ![Six fenêtres à vitraux et leur lumière sur le sol](docs/images/windows.jpg) | ![Pavés mouillés, rails et pierre de taille qui descendent dans l'eau](docs/images/cobbles.jpg) |
+| ![La piscine vue du fond du bassin](docs/images/pool-floor.jpg) | ![Soleil bas sous les arcades](docs/images/pool-arcades.jpg) |
+| ![La lumière qui bouge sous l'eau verte](docs/images/pool-water.jpg) | ![Le même lieu la nuit, une lampe au bord de l'eau](docs/images/pool-night.jpg) |
 
-*La cale aux vitraux, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct.*
+*La piscine abandonnée, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct.*
 
 ## Ce qu'il fait
 
