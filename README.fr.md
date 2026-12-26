@@ -8,7 +8,7 @@ Un moteur de rendu photoréaliste à la première personne pour le navigateur, a
 
 | | |
 |---|---|
-| ![Le bassin et ses marches, les fenêtres reflétées dans les flaques](docs/images/pool-basin-4k.webp) | ![Une lanterne au bord du bassin, la nuit](docs/images/pool-lantern-4k.webp) |
+| ![Le bassin et ses marches, les fenêtres reflétées dans les flaques](docs/images/pool-basin-4k.webp) | ![Le grand bain au clair de lune, sous une guirlande](docs/images/pool-moonlight-4k.webp) |
 | ![La lumière qui bouge sous l'eau verte](docs/images/pool-water-4k.webp) | ![Soleil bas entre les piliers, sous un escalier rouillé](docs/images/pool-stairs-4k.webp) |
 
 *La piscine abandonnée, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct.*

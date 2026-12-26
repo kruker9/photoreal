@@ -8,7 +8,7 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 
 | | |
 |---|---|
-| ![The basin and its steps, with the windows mirrored in the puddles](docs/images/pool-basin-4k.webp) | ![A lantern on the edge of the pool, at night](docs/images/pool-lantern-4k.webp) |
+| ![The basin and its steps, with the windows mirrored in the puddles](docs/images/pool-basin-4k.webp) | ![The deep end by moonlight, under a string of lights](docs/images/pool-moonlight-4k.webp) |
 | ![Moving light under the green water](docs/images/pool-water-4k.webp) | ![Low sun between the pillars, under a rusty staircase](docs/images/pool-stairs-4k.webp) |
 
 *The abandoned pool, a level of the game AfterDusk, captured in the browser. The light is computed live.*
