@@ -10,7 +10,7 @@ import type { Layers } from './textures';
 export class Character {
   private frustum = new T.Frustum();
   private seen = new Set<number[][]>();
-  private timeScale: Uniforms;
+  private motion: Uniforms;
   private scene = new T.Scene();
   private arm: { o: T.Mesh; g: number; b: number[][] }[];
   constructor(
@@ -23,7 +23,7 @@ export class Character {
       { m, d } = compiler.body({ uBones, uSetA: { value: scans.A }, uSetB: { value: scans.B } });
     body.geo.forEach((g, i) => stage.addBody(new T.Mesh(g, m), m, d, { body: i + 1, light: true }));
     body.parts.forEach((v) => stage.addBody(new T.Mesh(v.geo, m), m, d, { body: v.g + 1, os: v.b }));
-    this.timeScale = {
+    this.motion = {
       uBones,
       uBones0: { value: body.prev },
       uVP: { value: new T.Matrix4() },
@@ -32,10 +32,10 @@ export class Character {
     };
     this.scene.matrixWorldAutoUpdate = false;
     const mv = new T.ShaderMaterial({
-      name: 'timeScale',
+      name: 'velocity',
       vertexShader: VELOCITY_VERT,
       fragmentShader: VELOCITY,
-      uniforms: this.timeScale,
+      uniforms: this.motion,
       side: T.DoubleSide,
     });
     this.arm = body.parts
@@ -64,7 +64,7 @@ export class Character {
   visible = (d: Draw, head: boolean) => !d.light && this.inView(d.body!, head) && this.seen.has(d.os!);
   /** On-screen velocity of the arms. before, after: projections without jitter. */
   velocities(r: T.WebGLRenderer, cam: T.Camera, depth: T.Texture, before: T.Matrix4, after: T.Matrix4) {
-    const u = this.timeScale;
+    const u = this.motion;
     u.tDep.value = depth;
     u.uVP0.value.copy(before);
     u.uVP.value.copy(after);

@@ -113,11 +113,11 @@ export class Reflections {
       threshold = 0.55 - this.G.uWet.value * 0.12,
       m = MARGIN[i],
       W = 0.05,
-      clos = open ? !open(eye) : false;
+      closed = open ? !open(eye) : false;
     cd[0] = cd[1] = 1;
     cd[2] = cd[3] = 0;
     for (const c of cells) {
-      if (c[4] < threshold || (c[5] && clos)) continue;
+      if (c[4] < threshold || (c[5] && closed)) continue;
       let a0 = 1e9,
         b0 = 1e9,
         a1 = -1e9,
@@ -217,11 +217,11 @@ export class Reflections {
         const m = this.mirrors[i];
         return m && (m.active ? m.active(eye.position) : eye.position.y > m.y);
       }),
-      un = (i: number) => this.mirror(i, stage, eye, proj, targets[i], body);
-    if (all) useful.forEach(un);
+      draw = (i: number) => this.mirror(i, stage, eye, proj, targets[i], body);
+    if (all) useful.forEach(draw);
     else if (useful.length === 2) {
       this.phase ^= 1;
-      if (!un(this.phase)) un((this.phase ^= 1));
-    } else if (useful.length) un(useful[0]);
+      if (!draw(this.phase)) draw((this.phase ^= 1));
+    } else if (useful.length) draw(useful[0]);
   }
 }

@@ -3,7 +3,7 @@ import type { Level, Uniforms } from '../level';
 import type { Stage, Draw } from './stage';
 import { blit, FSV } from './textures';
 
-const gpuName = (t: number) => {
+const depthMap = (t: number) => {
   const rt = new T.WebGLRenderTarget(t, t, {
     format: T.RedFormat,
     type: T.UnsignedByteType,
@@ -33,9 +33,9 @@ export class Shadows {
     test = false,
   ) {
     this.size = test ? 2048 : 4096;
-    this.sunRT = gpuName(this.size);
-    this.bodyRT = gpuName(test ? 512 : 1536);
-    this.torchRT = gpuName(test ? 1024 : 2048);
+    this.sunRT = depthMap(this.size);
+    this.bodyRT = depthMap(test ? 512 : 1536);
+    this.torchRT = depthMap(test ? 1024 : 2048);
     // lighter map for the air and the dust
     this.small = new T.WebGLRenderTarget(1024, 1024, {
       format: T.RedFormat,

@@ -285,10 +285,10 @@ export class Engine<L extends Level = Level> {
   private outside(eye: T.Vector3) {
     const { level } = this;
     if (level.outside) return level.outside(eye);
-    let backdrop = 0;
+    let depth = 0;
     for (const { min, max } of level.rooms ?? [])
-      backdrop = Math.max(backdrop, Math.min(eye.x - min[0], max[0] - eye.x, eye.z - min[2], max[2] - eye.z));
-    return 1 - smoothstep(0, 4, backdrop);
+      depth = Math.max(depth, Math.min(eye.x - min[0], max[0] - eye.x, eye.z - min[2], max[2] - eye.z));
+    return 1 - smoothstep(0, 4, depth);
   }
 
   /** Renders a w × h image to the screen, or to `output`. */

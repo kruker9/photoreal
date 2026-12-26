@@ -85,27 +85,27 @@ export class Stage {
     U: Uniforms,
     common: string,
     sky: Uniforms,
-    moves: (m: Mover) => void,
+    onMove: (m: Mover) => void,
   ) {
     this.scene.matrixWorldAutoUpdate = false;
-    const addBoxes = (o: T.Mesh, q: { m: T.Material; d: T.Material | null } & Partial<Draw>): Draw => {
+    const add = (o: T.Mesh, q: { m: T.Material; d: T.Material | null } & Partial<Draw>): Draw => {
       this.scene.add(o);
       const e: Draw = { o, nearest: 0, shadow: false, center: new T.Vector3(), ...q };
       this.draws.push(e);
       return e;
     };
-    const isStatic = (geos: Map<string, T.BufferGeometry>, far: boolean) => {
+    const fixed = (geos: Map<string, T.BufferGeometry>, far: boolean) => {
       for (const [k, g] of geos) {
         const { m, d, def } = compiler.get(k, { colors: true });
         for (const z of far ? [g] : splitByZone(g, 12, 9.75)) {
           const o = new T.Mesh(z, m);
           o.frustumCulled = far || z !== g;
-          addBoxes(o, { m, d, far, shadow: !far && def.shadow !== false });
+          add(o, { m, d, far, shadow: !far && def.shadow !== false });
         }
       }
     };
-    isStatic(world.geos, false);
-    this.crowd = this.repeat(world.instances ?? [], addBoxes);
+    fixed(world.geos, false);
+    this.crowd = this.repeat(world.instances ?? [], add);
     for (const p of world.movers ?? []) {
       const c = new T.Box3(),
         batches = [...p.geos].map(([k, g]) => {
@@ -115,16 +115,16 @@ export class Stage {
           o.frustumCulled = false;
           if (!g.boundingBox) g.computeBoundingBox();
           c.union(g.boundingBox!);
-          return { o, e: addBoxes(o, { m, d, shadow: p.shadow !== false }) };
+          return { o, e: add(o, { m, d, shadow: p.shadow !== false }) };
         });
-      this.movers.set(p.name, new Mover(p, batches, c.getCenter(new T.Vector3()), moves));
+      this.movers.set(p.name, new Mover(p, batches, c.getCenter(new T.Vector3()), onMove));
       for (const { e } of batches) c.getCenter(e.center);
     }
-    if (world.decals?.items.length) this.stick(world.decals.items, addBoxes);
+    if (world.decals?.items.length) this.stick(world.decals.items, add);
     if (world.panes?.length) this.panes = this.glaze(world.panes, U, common);
     if (level.water) this.addWater(level, U, common);
-    for (const { o, m, d } of world.meshes?.({ uniforms: U, common }) ?? []) addBoxes(o, { m, d, far: true });
-    if (world.far) isStatic(world.far, true);
+    for (const { o, m, d } of world.meshes?.({ uniforms: U, common }) ?? []) add(o, { m, d, far: true });
+    if (world.far) fixed(world.far, true);
     const p = dust(U, common);
     this.scene.add(p);
     this.transparents.push(p);
@@ -148,14 +148,14 @@ export class Stage {
   }
 
   /** Repeated objects. Those with lighter versions go through the crowd; the others are sorted by zones. */
-  private repeat(insts: Instances[], addBoxes: (o: T.Mesh, q: any) => Draw) {
+  private repeat(insts: Instances[], add: (o: T.Mesh, q: any) => Draw) {
     const { compiler } = this,
       shadows: Pose[] = [],
       leaves: Record<string, Pose[]> = {},
       mirror: Record<string, Pose[]> = {},
       merged = (gs: T.BufferGeometry[], m: T.Material, d: T.Material, role: 'shadow' | 'reflection') => {
         for (const g of gs)
-          addBoxes(new T.Mesh(g, m), {
+          add(new T.Mesh(g, m), {
             m,
             d,
             nearest: 1e9,
@@ -190,7 +190,7 @@ export class Stage {
       (k) => !!compiler.get(k).m.defines.CELLS,
       (o, k) => {
         const { m, d } = compiler.get(k);
-        addBoxes(o, { m, d, nearest: 1e9 });
+        add(o, { m, d, nearest: 1e9 });
       },
     );
     for (const it of insts) {
@@ -211,14 +211,14 @@ export class Stage {
           for (let k = 0; k < 3; k++) o.instanceColor!.array[j * 3 + k] = it.c[id * 3 + k];
         });
         o.computeBoundingSphere();
-        addBoxes(o, { m, d, nearest: it.near ?? 0, shadow: it.shadow, center: o.boundingSphere!.center.clone() });
+        add(o, { m, d, nearest: it.near ?? 0, shadow: it.shadow, center: o.boundingSphere!.center.clone() });
       }
     }
     return crowd;
   }
 
   /** Images laid on walls and panels, blended over their support according to their wear. */
-  private stick(items: Decal[], addBoxes: (o: T.Mesh, q: any) => Draw) {
+  private stick(items: Decal[], add: (o: T.Mesh, q: any) => Draw) {
     const pos: number[] = [],
       nor: number[] = [],
       uv: number[] = [],
@@ -260,7 +260,7 @@ export class Stage {
     const o = new T.Mesh(g, m);
     o.frustumCulled = false;
     o.renderOrder = 5;
-    addBoxes(o, { m, d: null });
+    add(o, { m, d: null });
   }
 
   /** Dirty panes: the grime catches the light. */

@@ -219,7 +219,7 @@ export function landscape(
   [cx, cz]: [number, number] = [0, 0],
   atlas = TREES,
 ): CustomMesh[] {
-  const un = { ...G, uTreeC: { value: tx.treesC }, uTreeN: { value: tx.treesN } },
+  const shared = { ...G, uTreeC: { value: tx.treesC }, uTreeN: { value: tx.treesN } },
     base = { glslVersion: T.GLSL3, depthFunc: T.LessEqualDepth } as const,
     L: CustomMesh[] = [];
   {
@@ -228,7 +228,7 @@ export function landscape(
       name: 'valley',
       vertexShader: '',
       fragmentShader: COMMON + VAL_FRAG,
-      uniforms: un,
+      uniforms: shared,
     });
     m.vertexShader = VAL_VERT;
     const d = new T.ShaderMaterial({
@@ -250,7 +250,7 @@ export function landscape(
       name: 'trees',
       vertexShader: vs,
       fragmentShader: COMMON + TREE_FRAG,
-      uniforms: un,
+      uniforms: shared,
       side: T.DoubleSide,
     }),
     d = new T.ShaderMaterial({
@@ -258,7 +258,7 @@ export function landscape(
       name: 'd-trees',
       vertexShader: vs,
       fragmentShader: TREE_DEPTH.replace('precision highp float;', ''),
-      uniforms: un,
+      uniforms: shared,
       side: T.DoubleSide,
       colorWrite: false,
     });
