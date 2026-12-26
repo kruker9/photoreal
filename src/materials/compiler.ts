@@ -26,8 +26,13 @@ const DEPTH_PASS = {
   polygonOffsetUnits: 2,
 } as const;
 const SCAN = /\bS_([a-z0-9_]+)\b/g;
+/** Name of the material shared by the decals of the level. */
+export const DECALS = '(decals)';
 const find = (level: Level, name: string): [Material, Recipe] => {
-  const def = level.materials[name];
+  const def: Material | undefined =
+    name === DECALS
+      ? { recipe: 'decal', uniforms: { uTex: { value: level.world.decals?.texture } } }
+      : level.materials[name];
   if (!def) throw new Error(`unknown material: ${name}`);
   const recipe = level.recipes?.[def.recipe] ?? RECIPES[def.recipe];
   if (!recipe) throw new Error(`unknown recipe: ${def.recipe} (material ${name})`);
@@ -42,7 +47,7 @@ export function usedScans(level: Level): string[] {
     };
   read(TOOLBOX);
   read(Object.values(level.glsl ?? {}).join('\n'));
-  for (const k of Object.keys(level.materials)) {
+  for (const k of [...Object.keys(level.materials), ...(level.world.decals ? [DECALS] : [])]) {
     const [def, { surface, functions = '' }] = find(level, k);
     read(functions + surface, def.scans);
     if (def.layer) names.add(def.layer);

@@ -133,6 +133,20 @@ export interface MovingPart {
   box?: Box;
 }
 
+/** A poster, a painting, a sign: an image laid flat on a support and worn with it. */
+export interface Decal {
+  /** Centre, on the surface of the support. */
+  position: V3;
+  /** Euler angles, in radians. At rest the image faces +z. */
+  rotation?: V3;
+  /** Width and height, in metres. */
+  size: readonly [number, number];
+  /** Part of the texture: left, bottom, width, height, from 0 to 1. The whole texture by default. */
+  rect?: readonly number[];
+  /** What it is laid on: it flakes with the plaster, follows the joints of the tiles, or stands on its own panel. */
+  on?: 'plaster' | 'tiles' | 'panel';
+}
+
 /** Mesh supplied ready-made by the level (distant landscape). d: material of the depth pass. */
 export interface CustomMesh {
   o: T.Mesh;
@@ -150,6 +164,8 @@ export interface World {
   collisions: Box[];
   panes?: Pane[];
   movers?: MovingPart[];
+  /** Images laid on walls and panels. They share one texture: put several images side by side in it. */
+  decals?: { texture: T.Texture; items: Decal[] };
   /** Meshes with their own programs: landscape() for a valley and its forest. */
   meshes?(o: { uniforms: Uniforms; common: string }): CustomMesh[];
 }

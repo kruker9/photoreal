@@ -28,7 +28,8 @@ materials: {
 | `plain` | small modelled objects: leather, plastic, card, or fabric with the `FABRIC` flag |
 | `foliage`, `grass`, `bark` | plants |
 | `prop` | scanned objects with their own textures (`level.props`) |
-| `decal`, `bulb`, `flame` | posters, string lights, fire |
+| `bulb`, `flame` | string lights, fire |
+| `decal` | posters and signs: used by `world.decals`, no material to declare |
 
 ## Scans
 

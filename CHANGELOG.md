@@ -4,6 +4,10 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+
+- Posters, murals and signs laid on walls, worn with their support: `world.decals`.
+
 ### Changed
 
 - The scene is drawn with a single colour output: Chrome on Windows no longer compiles every shader twice on the first load.

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { splitByZone, merge, type Pose } from '../geometry/batches';
-import type { Instances, Level, World, MovingPart, Uniforms } from '../level';
-import type { MaterialCompiler } from '../materials/compiler';
+import type { Decal, Instances, Level, World, MovingPart, Uniforms } from '../level';
+import { DECALS, type MaterialCompiler } from '../materials/compiler';
 import { FADE } from './fade';
 import { Crowd } from './crowd';
 import { waterSurface, GLASS } from './glsl/water';
@@ -120,6 +120,7 @@ export class Stage {
       this.movers.set(p.name, new Mover(p, batches, c.getCenter(new T.Vector3()), moves));
       for (const { e } of batches) c.getCenter(e.center);
     }
+    if (world.decals?.items.length) this.stick(world.decals.items, addBoxes);
     if (world.panes?.length) this.panes = this.glaze(world.panes, U, common);
     if (level.water) this.addWater(level, U, common);
     for (const { o, m, d } of world.meshes?.({ uniforms: U, common }) ?? []) addBoxes(o, { m, d, far: true });
@@ -214,6 +215,52 @@ export class Stage {
       }
     }
     return crowd;
+  }
+
+  /** Images laid on walls and panels, blended over their support according to their wear. */
+  private stick(items: Decal[], addBoxes: (o: T.Mesh, q: any) => Draw) {
+    const pos: number[] = [],
+      nor: number[] = [],
+      uv: number[] = [],
+      col: number[] = [],
+      p = new T.Vector3();
+    for (const { position, rotation = [0, 0, 0], size, rect = [0, 0, 1, 1], on = 'plaster' } of items) {
+      const e = new T.Euler(...rotation),
+        n = new T.Vector3(0, 0, 1).applyEuler(e),
+        k = { plaster: 0, tiles: 0.3, panel: 1 }[on];
+      for (const [a, b] of [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+      ]) {
+        p.set((a - 0.5) * size[0], (b - 0.5) * size[1], 0).applyEuler(e);
+        pos.push(p.x + position[0] + n.x * 0.003, p.y + position[1] + n.y * 0.003, p.z + position[2] + n.z * 0.003);
+        nor.push(n.x, n.y, n.z);
+        uv.push(rect[0] + a * rect[2], rect[1] + b * rect[3]);
+        col.push(k, k, k);
+      }
+    }
+    const g = new T.BufferGeometry();
+    attribute(g, 'position', pos, 3);
+    attribute(g, 'normal', nor, 3);
+    attribute(g, 'uv', uv, 2);
+    attribute(g, 'color', col, 3);
+    const { m } = this.compiler.get(DECALS, { colors: true });
+    Object.assign(m, {
+      ...FADE,
+      side: T.FrontSide,
+      blendSrc: T.SrcAlphaFactor,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+    const o = new T.Mesh(g, m);
+    o.frustumCulled = false;
+    o.renderOrder = 5;
+    addBoxes(o, { m, d: null });
   }
 
   /** Dirty panes: the grime catches the light. */
