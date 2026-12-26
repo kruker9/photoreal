@@ -195,6 +195,8 @@ export async function sundial({ asset }: Toolkit): Promise<Sundial> {
     sky: { clouds: sky },
     ambience: { wind: 0.4, echo: 1.4, crickets: 0 },
     look: { horizon: 0, mist: 0, outdoorExposure: 0.4 },
+    // a dark room pierced by one beam: the walls stay in half-light and the patch of sun keeps its detail
+    grading: ({ night }) => ({ tint: 0.2, exposure: 0.45, highlights: 1 - night }),
     onFrame(dt, engine) {
       // the rule of the game: sunlight on the sphere opens the door, once and for all
       if (!level.solved && beam(engine.hour).distanceTo(TARGET) < 0.15) {
