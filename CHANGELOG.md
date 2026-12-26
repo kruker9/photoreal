@@ -1,0 +1,20 @@
+# Changelog
+
+What changes for someone making a game with the engine. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+First version, extracted from the game AfterDusk.
+
+### Added
+
+- `createEngine(level, options)`: a level is a plain object, and the engine takes care of light, image, player and sound.
+- Real-time indirect light on a probe grid, updated when the sun moves, a door opens or a wall is carved.
+- Full day and night cycle through `engine.hour` and `engine.timeScale`.
+- 31 scanned surfaces and the recipe library, with custom recipes and hooks in GLSL.
+- Water, planar reflections, dirty glass, distant landscape with a forest, dust and mist.
+- First-person player with collisions, an animated body and a flashlight, or a bare camera.
+- Benchmark along a camera tour, and image checks without a GPU.
+- Two examples: Room and Sundial.

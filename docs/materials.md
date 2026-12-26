@@ -1,0 +1,84 @@
+# Materials
+
+A **material** is a named entry of `level.materials`: a recipe plus its settings. A **recipe** is a way to paint a surface, written in GLSL.
+
+```ts
+materials: {
+  wall: { recipe: 'peeling_wall', albedo: [0.33, 0.28, 0.2] },
+  barn: { recipe: 'wood', layer: 'grey_wood', tone: 2, albedo: [0.12, 0.11, 0.1] },
+  cloth: { recipe: 'plain', roughness: 0.92, flags: { FABRIC: 1 }, doubleSided: true },
+  ruin: { recipe: 'peeling_wall', scans: { limewashed_brick: 'brick' }, albedo: [0.3, 0.2, 0.15] },
+}
+```
+
+`albedo` is the average colour of the surface, in linear values from 0 to 1. The indirect light uses it. Leave it out for small objects.
+
+## Engine recipes
+
+| Recipe | Surface |
+|---|---|
+| `peeling_wall` | limewash and plaster falling off brick, streaks, moss at the base |
+| `stone`, `submerged_stone` | moulded stone; cut stone going down into water |
+| `concrete`, `concrete_floor` | formed concrete with streaks; aggregate floor with joints, stains and puddles |
+| `wood` | scanned planks: choose `layer` and `tone` |
+| `worn_wood`, `painted_wood`, `roof_battens` | bare, flaking paint, underside of a roof |
+| `painted_iron`, `painted_metal`, `rusty_pipe` | metals |
+| `cobbles`, `silt`, `shore`, `rubble`, `slate` | grounds and roofs |
+| `masonry_chip` | broken brick, concrete, tile or plaster (`BREAK` flag 0 to 3) |
+| `plain` | small modelled objects: leather, plastic, card, or fabric with the `FABRIC` flag |
+| `foliage`, `grass`, `bark` | plants |
+| `prop` | scanned objects with their own textures (`level.props`) |
+| `decal`, `bulb`, `flame` | posters, string lights, fire |
+
+## Scans
+
+One file per surface in `assets/scans`. Only those your recipes mention are loaded.
+
+`aggregate_concrete` `blue_clapboard` `brick` `broken_slabs` `broken_tiles` `brown_planks` `corrugated_metal` `cracked_plaster` `cut_stone` `dead_leaves` `dirty_tiles` `fine_rubble` `formed_concrete` `green_paint` `grey_plaster` `grey_wood` `limewashed_brick` `mixed_planks` `moldy_plaster` `mossy_pavers` `old_wood` `painted_planks` `pebbles` `peeling_painted_wood` `plaster_over_brick` `rubble_stone` `rusted_sheet` `rusty_painted_metal` `shingles` `soil` `torn_tiles`
+
+## Writing a recipe
+
+A recipe fills the struct `s`. Put it in `level.recipes` under the name your materials use.
+
+```ts
+const terracotta: Recipe = {
+  surface: /* glsl */ `
+  frame(vUv);                                  // tangent frame, needed before tn()
+  setVar(S_grey_plaster, vUv * .5, a, b);      // read a scan without visible repetition
+  float patch_ = nz(vUv * .2).g;               // shared noise, slow variation
+  s.alb = vec3(.55, .27, .16) * lum(a.rgb) * 2.2 * (.85 + .3 * patch_) * vC;
+  s.ro = mix(.6, .8, b.z);
+  s.n = tn(b.xy * .4);
+  s.ao = b.w;
+`,
+};
+```
+
+| Field of `s` | Meaning |
+|---|---|
+| `alb` | colour, linear |
+| `n` | normal; build it with `tn(xy)` |
+| `ro`, `me` | roughness, metal, 0 to 1 |
+| `ao` | cavities, 1 open |
+| `wet` | film of water, 0 to 1: becomes a mirror |
+| `tr` | light passing through (leaves) |
+| `spec` | strength of the highlight |
+
+| Available | What it gives |
+|---|---|
+| `vUv`, `vW`, `vC`, `gN` | uv in metres, world position, vertex tint, geometric normal |
+| `setTex`, `setVar` | a scan: `a` = colour and height, `b` = normal xy, roughness, cavity |
+| `nz(p)`, `h42(p)`, `h12(p)` | noise; random numbers per cell |
+| `micro` | fine shadows of the relief under grazing light, stored in `gMic` |
+| `hb`, `net` | blend two materials by height, soft or with a ragged edge |
+| `chips`, `addDust`, `puddle` | small chips, settled dust, puddles |
+| `des`, `lum`, `sat`, `ov` | desaturate, luminance, clamp, overlay |
+
+Advice that makes the difference:
+
+- Photographs first. A scan with slow noise on top looks better than any formula.
+- Vary at three scales: grain, stains of 20 to 50 cm, and drifts over several metres.
+- Fade any line thinner than a pixel instead of widening it. `fwidth` gives the size of a pixel. See the joints in `examples/sundial/level.ts`.
+- Keep albedos below about 0.6. Real white paint is 0.8 at most, and the light bounces.
+- Avoid `discard` outside foliage. It costs about 2 ms per frame in 4K.
+- Do not put backticks in GLSL comments: the shader lives in a template string.

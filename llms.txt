@@ -1,0 +1,25 @@
+# PhotoReal Engine
+
+> Photorealistic first-person rendering engine for the browser, on top of three.js: real-time indirect light, any hour of the day, scanned materials, water, a player with a body. TypeScript, WebGL 2, GPL-3.0-or-later.
+
+A game describes a place with a `Level` object and calls `createEngine(level, { canvas })`, then `engine.start()`. three.js lights and standard materials are not used: surfaces are described by material recipes.
+
+## Docs
+
+- [Getting started](docs/getting-started.md): install, first level, controls, game callbacks
+- [Levels](docs/levels.md): geometry, probes, rooms, sun, water, hooks
+- [Materials](docs/materials.md): recipes, scans, how to write a recipe
+- [The player's body](docs/character.md): disable or replace it, file formats
+- [Performance](docs/performance.md): measuring, settings, costs
+- [Guide for coding assistants](AGENTS.md): map of the code, rules, traps
+
+## Examples
+
+- [Room](examples/room/main.ts): the smallest complete level
+- [Sundial](examples/sundial/level.ts): custom materials, moving door, game rule
+
+## Reference
+
+- [Level type](src/level.ts): the full contract, commented
+- [Engine](src/engine.ts): options and public methods
+- [Changelog](CHANGELOG.md)

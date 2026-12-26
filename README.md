@@ -1,0 +1,88 @@
+# PhotoReal Engine
+
+A photorealistic first-person rendering engine for the browser, on top of [three.js](https://threejs.org). You describe a place; the engine lights it, at any hour of the day, in real time.
+
+[Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
+
+![A bronze sphere in a concrete museum, lit through a round opening in the ceiling](docs/images/sundial-sphere.jpg)
+
+## What it does
+
+- **Real-time indirect light.** A grid of probes casts rays on the GPU and relights itself every frame, over several bounces. Nothing is precomputed: move the sun, open a door or carve a wall, and the light follows.
+- **Any hour of the day.** Set `engine.hour` and the sun, moon, sky, shadows, mist and colour grading all change together.
+- **Scanned materials.** 31 photographed surfaces and a library of recipes (peeling plaster, aggregate concrete, wood, rust, mossy stone…), with wear, damp, dust and puddles. You can write your own recipe in a few lines of GLSL.
+- **Water and reflections.** Swell, crisp glints, and planar mirrors for water and wet floors.
+- **A photographic image.** Temporal smoothing, ambient occlusion, light shafts, bloom, local exposure, grading, grain, optional lens distortion.
+- **A player with a body.** Walking, running, crouching, stairs, collisions, a flashlight with real shadows, and an animated body that appears in shadows and reflections. Or a bare camera if you prefer.
+- **Synthesised sound.** Footsteps by surface, wind, drips, creaks, room echo. No audio file.
+
+The engine knows nothing about your game. Rules, story, interface and multiplayer stay on your side.
+
+## Quick start
+
+You need Node 20 or later and a browser with WebGL 2.
+
+```sh
+git clone https://github.com/kruker9/photoreal
+cd photoreal
+npm install
+npm run dev
+```
+
+Then open **Room**, the smallest complete level, or **Sundial**, a small game where you move the sun.
+
+To use the engine in your own Vite project:
+
+```sh
+npm install github:kruker9/photoreal three
+```
+
+```js
+// vite.config.js
+import photoreal from 'photoreal-engine/vite';
+export default { plugins: [photoreal()], build: { target: 'es2022' } };
+```
+
+```ts
+import { createEngine } from 'photoreal-engine';
+import { level } from './level';
+
+const engine = await createEngine(level, { canvas: document.querySelector('canvas')! });
+engine.start();
+document.body.onclick = () => engine.controls.enter();
+engine.hour = 18.5; // sunset
+```
+
+[Getting started](docs/getting-started.md) builds a first level step by step.
+
+| | |
+|---|---|
+| ![A room at sunset](docs/images/room-evening.jpg) | ![The same room at night, with the flashlight](docs/images/room-night.jpg) |
+| `examples/room` at 18:00 | The same room at 23:00, with the flashlight |
+| ![The museum room](docs/images/sundial-room.jpg) | ![The courtyard and its pool](docs/images/sundial-courtyard.jpg) |
+| `examples/sundial`: materials written for the game | Its courtyard |
+
+These pictures were rendered without a graphics card, by the automated check. The light is cleaner on a real GPU.
+
+## Working with an AI assistant
+
+The engine is written to be used by people and by coding assistants alike. [AGENTS.md](AGENTS.md) gives any assistant the map of the code, the rules and the checks to run. [llms.txt](llms.txt) lists the documentation.
+
+## Current limits
+
+This is version 0.1: the API can still change between minor versions, and the changelog says how.
+
+- One level at a time, with no streaming of large maps yet.
+- Up to 8 point lights. They light surfaces and take part in the indirect light, but cast no shadow of their own.
+- Player collisions only, no general physics.
+- No animated characters other than the player.
+- No editor: levels are written in code.
+- Checked in Chrome on desktop. Phones have not been tried.
+
+## Origin and licence
+
+PhotoReal Engine was built for AfterDusk, a survival game in development, and now stands on its own.
+
+Copyright © 2026 Rayan Desfossez. The code is under the [GNU General Public License, version 3 or later](LICENSE): you can use, study and change it, and a game distributed with it must publish its source under the same licence. For other terms, open an issue.
+
+The scans, sky, trees and character come from CC0 sources, listed in [CREDITS.md](CREDITS.md).
