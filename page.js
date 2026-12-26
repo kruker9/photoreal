@@ -14,7 +14,7 @@ const EN = {
   t_fond: 'Sun and dust', p_fond: 'Each window draws its ray in the air. The tiles send it back, and the hall lights itself.',
   t_flaque: 'Puddles and reflections', p_flaque: 'Wet ground mirrors the actual room, from the exact spot where you stand.',
   t_eau: 'Water', p_eau: 'It ripples, mirrors the room and darkens with depth. When it is calm, you see the bottom.',
-  t_nuit: 'Moon, string lights and lantern', p_nuit: 'At night, the moon comes in through the windows. Small lights take over, and the player has a flashlight.',
+  t_nuit: 'Moonlight and small lights', p_nuit: 'At night, the moon comes in through the windows. Small lights take over, and the player has a flashlight.',
   t_mat: 'Worn materials', p_mat: 'Peeling paint, tiles, concrete, rust. You set damp, moss, dust and wear, area by area.',
   aussi: 'It also provides stained glass that tints the light, a sky and a landscape on the horizon, the player’s body and its shadow, moving parts, ambient sound with the room’s echo, and a frame-rate benchmark.',
   h_com: 'Describe a place, it lights it',
@@ -36,7 +36,7 @@ const EN = {
   heroalt: 'An abandoned swimming pool. Evening sun comes through tall arched windows and its golden rays cross the empty basin.',
   a_avec: 'The arcades of the pool with indirect light: walls, doors and roof can be seen in the shade.', a_sans: 'The arcades lit by the sun only: everything in the shade is black.',
   a_fond: 'The bottom of an empty pool at sunset. Broken tiles shine, a puddle mirrors the glass roof.', a_flaque: 'A puddle on broken tiles, mirroring the glass roof.',
-  a_eau: 'Green pool water with sunlight passing through it. The tiles show at the bottom.', a_gal: 'The pool seen from the bottom of the basin: tall arched windows, a broken roof and their reflection in a puddle.', a_mat: 'A wall of peeling paint, blue doors, a rusty pipe and a red life ring hanging on a pillar.', a_nuit: 'The pool at night: a golden lantern by the edge of the basin, and blue moonlight through the windows.',
+  a_eau: 'Green pool water with sunlight passing through it. The tiles show at the bottom.', a_gal: 'The pool seen from the bottom of the basin: tall arched windows, a broken roof and their reflection in a puddle.', a_mat: 'A wall of peeling paint, blue doors, a rusty pipe and a red life ring hanging on a pillar.', a_nuit: 'The pool at night: moonlight comes through the windows and lights the water, string lights cross the hall, fallen bulbs light the edge.',
 };
 const FR = {}, attrs = { 'data-i': null, 'data-i-alt': 'alt', 'data-i-label': 'aria-label' };
 let langue = 'fr';
