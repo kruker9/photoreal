@@ -221,7 +221,7 @@ void main() {
 `;
 const TAA = /* glsl */ `
 uniform sampler2D tHist, tVel;
-uniform float uReset;
+uniform float uReset, uStill;
 vec3 yc(vec3 c) {
   return vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0., -.5)), dot(c, vec3(-.25, .5, -.25)));
 }
@@ -246,6 +246,11 @@ vec3 hist(vec2 uv) {
   return max(r / w, 0.);
 }
 void main() {
+  // long exposure: exact average, nothing moves
+  if (uStill > 0.) {
+    gl_FragColor = vec4(it(mix(tm(textureLod(tHist, vUv, 0.).rgb), tm(textureLod(tCol, vUv, 0.).rgb), uStill)), 1.);
+    return;
+  }
   vec3 m = vec3(0.), m2 = vec3(0.), c0 = vec3(0.);
   float dm = 1.;
   vec2 dv = vec2(0.);
@@ -677,6 +682,8 @@ export class Pipeline {
   h = 0;
   frame = 0;
   reset = 2;
+  /** Long exposure: 1 starts averaging the images, with time stopped; 0 goes back to moving images. */
+  still = 0;
   m: Record<string, T.ShaderMaterial> = {};
   pvp = new T.Matrix4();
   private hi = 0;
@@ -712,7 +719,7 @@ export class Pipeline {
         uBg: { value: new T.Vector2(0.05, 0.18) },
       }),
       comp: mk(COMP, { tAO: n(), tVol: n(), uHalf: { value: new T.Vector2() }, uAO: { value: 1 }, uDbg: { value: 0 } }),
-      taa: mk(TAA, { tHist: n(), tVel: n(), uReset: { value: 1 } }),
+      taa: mk(TAA, { tHist: n(), tVel: n(), uReset: { value: 1 }, uStill: { value: 0 } }),
       down: mk(DOWN, { uK: { value: 0 } }),
       up: mk(UP, { tLow: n(), uMix: { value: 0.5 } }),
       expo: mk(EXPO, { tLow: n(), tPrev: n(), uDt: { value: 0 }, uReset: { value: 1 }, uAd: this.ad }),
@@ -891,6 +898,7 @@ export class Pipeline {
     m.taa.uniforms.tHist.value = src.texture;
     m.taa.uniforms.tVel.value = m.end.uniforms.tVel.value = this.vel.texture;
     m.taa.uniforms.uReset.value = this.reset ? 1 : 0;
+    m.taa.uniforms.uStill.value = this.still ? 1 / this.still++ : 0;
     this.pass('taa', dst);
     this.hi = 1 - this.hi;
     let p: T.WebGLRenderTarget = dst;

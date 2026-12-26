@@ -100,6 +100,9 @@ engine.setLight(0, [0, 0.4, 0], [3, 1.4, 0.5], 6);        // light a fire
 engine.movers.get('door')!.place(matrix);                 // move a part; the light follows
 engine.editWorld([{ min: [2.9, 0, -1], max: [3.4, 2, 0] }]); // open the light through a wall
 engine.settings.lens = 1;                                 // body-camera look
+const png = await engine.photograph(3840, 2160);          // a clean 4K picture of the current view
 ```
 
 `editWorld` changes what the light sees. The visible mesh and the collisions remain yours to update.
+
+`photograph` stops time, lets the light settle and averages 64 images. Without a graphics card, a 4K picture can take an hour: try a small size first.

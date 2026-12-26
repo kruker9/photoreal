@@ -62,6 +62,8 @@ const f = (value: number) => ({ value }),
   v3 = (x = 0, y = 0, z = 0) => ({ value: new T.Vector3(x, y, z) }),
   v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new T.Vector4(x, y, z, w) }),
   list = <A>(n: number, g: () => A) => ({ value: Array.from({ length: n }, g) });
+/** Passes of the indirect light before a photograph. */
+const GATHERED = 32;
 const nextTask = () => new Promise<void>((ok) => setTimeout(ok, 0));
 
 /** A running level. Created by createEngine(). */
@@ -96,9 +98,11 @@ export class Engine<L extends Level = Level> {
   private retracePending = false;
   private benchmark: Benchmark | null = null;
   private celestial: Celestial;
-  private last = 0;
-
   private motion: Motion;
+  private last = 0;
+  /** The loop waits: a photograph is being taken. */
+  private paused = false;
+
   /** @internal Use createEngine(). */
   constructor(
     readonly o: Options,
@@ -119,11 +123,11 @@ export class Engine<L extends Level = Level> {
     this.settings = image.settings;
     this.camera.far = level.look?.viewDistance ?? 9000;
     this.celestial = new Celestial(level.sun);
+    this.motion = new Motion(stage.movers.values());
     this._hour = level.hour;
     this.pacer = new FramePacer(r);
     this.sound = new Sound(level.ambience);
     this.sound.drop = level.leaks?.length ? () => this.drip() : null;
-    this.motion = new Motion(stage.movers.values());
     this.controls = new Controls(o.canvas, player, {
       onPlayingChange: (b) => {
         if (b) this.sound.start();
@@ -424,11 +428,59 @@ export class Engine<L extends Level = Level> {
     flashlight.force(false);
     this.cutCamera();
   }
+  /** Time stopped: the indirect light gathers until its noise can no longer be seen. */
+  private async gather() {
+    const s = this.probes;
+    if (!s) return;
+    if (this.retracePending) this.editWorld(s.cut as any);
+    this.retracePending = false;
+    if (this.live > 0) {
+      while (s.trace(8) < 1) await nextTask();
+      this.relight();
+    }
+    this.live = this.fresh = 0;
+    while (s.calm < GATHERED) {
+      s.settle(64);
+      await nextTask();
+    }
+  }
+  /**
+   * A photograph of the current view, w × h pixels, free of noise: `images` renderings are averaged with time stopped.
+   * The loop waits meanwhile.
+   */
+  async photograph(w: number, h: number, images = 64): Promise<Blob> {
+    const { r, image, timeScale } = this,
+      canvas = r.domElement;
+    this.paused = true;
+    this.timeScale = 0;
+    try {
+      r.setPixelRatio(1);
+      r.setSize(w, h, false);
+      await this.gather();
+      this.cutCamera();
+      // the first images settle the exposure and the reflections
+      for (let i = -8; i < images - 1; i++) {
+        if (!i) image.still = 1;
+        this.render(1e-5, w, h);
+        await nextTask();
+      }
+      this.render(1e-5, w, h);
+      return await new Promise((ok, ko) =>
+        canvas.toBlob((b) => (b ? ok(b) : ko(new Error('the canvas could not be read'))), 'image/png'),
+      );
+    } finally {
+      image.still = 0;
+      this.size();
+      this.paused = false;
+      this.timeScale = timeScale;
+    }
+  }
   /** Starts the frame loop. */
   start() {
     const { r, player, pacer, controls, sound } = this;
     this.last = performance.now();
     r.setAnimationLoop((t) => {
+      if (this.paused) return;
       const pending = t - this.last;
       if (!controls.playing && !this.benchmark && pending < 32) return; // menu: 30 frames per second are enough
       if (!pacer.ready(pending)) return;
