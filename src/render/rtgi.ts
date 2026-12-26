@@ -705,7 +705,7 @@ void main() {
   }
   /**
    * Steady light: at each pass, a slice casts other rays and blends gently with what is known. The noise keeps
-   * falling and the smoothing between neighbours, which slightly biases the light, fades away.
+   * falling and the smoothing between neighbours, which slightly biases the light, is reduced.
    */
   settle(parts = 1, mix = this.settled ? this.mixMin : 0.1) {
     const nz = this.g.n[2],
@@ -736,9 +736,9 @@ void main() {
       if (++this.zq >= nz) {
         this.zq = 0;
         this.quiet++;
-        const k = Math.min(1, this.quiet / 8),
-          j = Math.max(0, 1 - this.quiet / 24);
-        this.ker.value.set(2 - 2 * k + 0.4 * k * j, 1 - k + 0.1 * k * j, 0.5 - 0.5 * k);
+        // some smoothing always remains: when a small patch of sun lights a whole room, few rays find it
+        const k = Math.min(1, this.quiet / 8);
+        this.ker.value.set(2 - 1.5 * k, 1 - 0.75 * k, 0.5 - 0.375 * k);
       }
       this.calm = this.quiet;
     }

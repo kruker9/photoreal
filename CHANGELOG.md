@@ -21,6 +21,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A fill light (negative range) no longer draws a glint on the water.
 - Plain walls and floors no longer show diagonal stripes: occlusion and light shafts read the depth of the image pixel by pixel.
 - Doors and other moving parts no longer leave a trail behind them.
+- A small patch of sun in a plain room no longer leaves blotches on the walls, nor sharp glints on rough surfaces.
 
 ## [0.1.0] - 2026-12-26
 

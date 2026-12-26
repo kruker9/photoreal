@@ -191,6 +191,8 @@ void main() {
     vec3 e = textureLod(uEnv, dr, lod).rgb, el = textureLod(uEnv, R, 6.).rgb;
     vec3 g = giEval(gi_, R);
     float rt = min((lum(g) + 1e-4) / (lum(el) + 1e-4), 2.);
+    // a sun patch or an opening far brighter than its surroundings: a rough surface spreads it, no sharp glint
+    e *= min(1., mix(200., 2.5, smoothstep(.25, .65, k)) * (lum(el) + 1e-4) / (lum(e) + 1e-4));
     sp = mix(e * mix(min(rt, 1.3), rt, k), g, smoothstep(.55, .95, k));
   }
   if (s.wet > .02 && uRefl < .5) {
