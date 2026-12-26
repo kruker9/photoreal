@@ -18,6 +18,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Stained glass is brighter: its own relief no longer darkens it.
 - Planar reflections are sharper: each mirror is smoothed over time with its own shift.
 - Default tones are darker and closer to a photograph: deeper shadows, less blue, no halo around bright patches, gentler sharpening. A level with its own `grading` keeps its exposure and tint.
+- The `flame` recipe burns with the light it surrounds, whichever its number, with a white-hot heart.
 
 ### Fixed
 

@@ -72,8 +72,11 @@ void main() {
   if (all(greaterThan(vW, uHoleA)) && all(lessThan(vW, uHoleB))) discard;
 #endif
 #ifdef FLAME
-  float fk = .35 + .65 * smoothstep(.0, .05, vUv.y);
-  oCol = vec4(uPtC[0] * 9. * vec3(1., .9, .8) * fk + vec3(.012, .01, .008), 0.);
+  // white-hot heart, deeper edge: hue and flicker come from the light it surrounds
+  float fk = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+  vec3 hot = vec3(0.);
+  for (int i = 0; i < 8; i++) if (distance(vW, uPtP[i].xyz) < .12) hot = max(hot, uPtC[i]);
+  oCol = vec4(hot * mix(vec3(8., 5.6, 4.), vec3(44.), fk * fk) + vec3(.012, .01, .008), 0.);
   return;
 #endif
   gN = normalize(vN);

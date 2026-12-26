@@ -639,7 +639,7 @@ export const RECIPES: Record<string, Recipe> = {
   addDust(s, .5);
 `,
   },
-  /** Flame: takes the colour of light 0. */
+  /** Flame or filament: burns with the point light it surrounds, takes its colour and goes out with it. */
   flame: {
     flags: { FLAME: 1 },
     surface: /* glsl */ `
