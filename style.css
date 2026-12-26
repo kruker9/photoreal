@@ -19,7 +19,7 @@ h1,h2,.gros,#heure{font-family:"Special Gothic Expanded One","Archivo Black","Ar
 h2{font-size:clamp(29px,4vw,54px);line-height:1.04;letter-spacing:-.012em}
 h3{font-size:20px;line-height:1.2;font-weight:650;margin:0}
 p{margin:0;text-wrap:pretty}
-img{display:block;max-width:100%;height:auto}
+img{display:block;max-width:100%;height:auto}picture{display:contents}
 a{color:inherit;text-underline-offset:.22em;text-decoration-thickness:1.5px}
 a:hover{text-decoration-thickness:3px}
 :focus-visible{outline:3px solid var(--vif);outline-offset:4px}

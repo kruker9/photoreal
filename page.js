@@ -36,7 +36,7 @@ const EN = {
   heroalt: 'An abandoned swimming pool. Evening sun comes through tall arched windows and its golden rays cross the empty basin.',
   a_avec: 'The arcades of the pool with indirect light: walls, doors and roof can be seen in the shade.', a_sans: 'The arcades lit by the sun only: everything in the shade is black.',
   a_fond: 'The bottom of an empty pool at sunset. Broken tiles shine, a puddle mirrors the glass roof.', a_flaque: 'A puddle on broken tiles, mirroring the glass roof.',
-  a_eau: 'Green pool water with sunlight passing through it. The tiles show at the bottom.', a_gal: 'The pool gallery: arcades, rusty lockers, an infirmary sign and the sun coming in at an angle.', a_mat: 'Rusty lockers and peeling paint seen up close.', a_nuit: 'The pool at night, blue under the moon, with string lights and a golden glow by the water.',
+  a_eau: 'Green pool water with sunlight passing through it. The tiles show at the bottom.', a_gal: 'The pool seen from the bottom of the basin: tall arched windows, a broken roof and their reflection in a puddle.', a_mat: 'A wall of peeling paint, blue doors, a rusty pipe and a red life ring hanging on a pillar.', a_nuit: 'The pool at night: a golden lantern by the edge of the basin, and blue moonlight through the windows.',
 };
 const FR = {}, attrs = { 'data-i': null, 'data-i-alt': 'alt', 'data-i-label': 'aria-label' };
 let langue = 'fr';
@@ -53,16 +53,20 @@ const dire = (h) => { const m = Math.round(h * 60), a = m / 60 | 0, b = String(m
 
 const vue = $('#vue'), toile = $('#jour'), cx = toile.getContext('2d', { alpha: false }), s1 = $('#soleil'), s2 = $('#soleil2');
 const petit = matchMedia('(max-width: 820px)').matches && devicePixelRatio * innerWidth < 1300;
-const nom = (k) => `jour/${petit ? 'm/' : ''}${String(Math.round(H[k] * 100)).padStart(4, '0')}.webp${root.dataset.images ? '?v=' + root.dataset.images : ''}`; // data-images : version posée par publier.sh
+const pixels = () => vue.clientWidth * Math.min(devicePixelRatio, 2);
+let avif = false, large = false; // large : écran de plus de 1950 pixels, servi en 2560 (AVIF) pendant le geste
+const formats = new Promise((r) => { const t = new Image(); t.onload = () => r(t.width === 2); t.onerror = () => r(false); t.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAIAAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAgAAAAIAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAKG1kYXQSAAoIGAA2iAhoNCAyEhrHh4XhzDDDAoAAAJA1jjx+3A=='; }).then((v) => { avif = v; large = v && !petit && pixels() > 1950; });
+const fichier = (k, d, x) => `jour/${d}${String(Math.round(H[k] * 100)).padStart(4, '0')}.${x}${root.dataset.images ? '?v=' + root.dataset.images : ''}`; // data-images : version posée par publier.sh
+const nom = (k) => large ? fichier(k, 'l/', 'avif') : fichier(k, petit ? 'm/' : '', 'webp');
 const images = []; let but = OUVRE, ici = OUVRE, anime = 0, touche = false;
 
-/* à l'arrêt, sur un grand écran, les deux images voisines passent en 4K */
+/* à l'arrêt, les deux images voisines passent en 4K (en 1920 sur un téléphone) */
 const grandes = new Map(); let repos = 0;
 function affiner() {
-  clearTimeout(repos); if (!('grandes' in root.dataset) || petit || navigator.connection?.saveData || vue.clientWidth * Math.min(devicePixelRatio, 2) < 2000) return;
+  clearTimeout(repos); if (navigator.connection?.saveData || !petit && (!avif || pixels() < 1800)) return;
   repos = setTimeout(() => { for (const k of new Set([Math.floor(but), Math.ceil(but)])) {
     if (grandes.has(k)) continue; grandes.set(k, null); for (const j of grandes.keys()) if (grandes.size > 4 && Math.abs(j - but) >= 1) grandes.delete(j);
-    const im = new Image(); im.src = nom(k).replace('jour/', 'jour/g/'); im.decode().then(() => { if (!grandes.has(k)) return; grandes.set(k, im); if (Math.abs(k - ici) < 1) peindre(); }, () => {}); } }, 350);
+    const im = new Image(); im.src = petit ? fichier(k, '', 'webp') : fichier(k, 'g/', 'avif'); im.decode().then(() => { if (!grandes.has(k)) return; grandes.set(k, im); if (Math.abs(k - ici) < 1) peindre(); }, () => {}); } }, 140);
 }
 const pres = (k, sens) => { for (let j = k; j >= 0 && j <= N; j += sens) if (images[j]) return j; return -1; };
 function peindre() {
@@ -94,7 +98,7 @@ new ResizeObserver(() => { if (toile.classList.contains('on')) peindre(); affine
 
 const charger = (k) => new Promise((r) => { const im = new Image(); im.onload = () => { const f = () => { images[k] = im; r(); if (Math.abs(k - ici) < 5) peindre(); }; im.decode().then(f, f); }; im.onerror = r; im.src = nom(k); });
 (async () => { // l'heure d'ouverture, puis une image sur quatre, puis les autres
-  await charger(OUVRE); const reste = H.map((_, k) => k).filter((k) => k !== OUVRE).sort((a, b) => (a % 4 ? a % 2 ? 2 : 1 : 0) - (b % 4 ? b % 2 ? 2 : 1 : 0) || Math.abs(a - OUVRE) - Math.abs(b - OUVRE));
+  await formats; affiner(); await charger(OUVRE); const reste = H.map((_, k) => k).filter((k) => k !== OUVRE).sort((a, b) => (a % 4 ? a % 2 ? 2 : 1 : 0) - (b % 4 ? b % 2 ? 2 : 1 : 0) || Math.abs(a - OUVRE) - Math.abs(b - OUVRE));
   const debut = reste.filter((k) => Math.abs(k - OUVRE) <= 4 && k < OUVRE), file = [...debut, ...reste.filter((k) => !debut.includes(k))];
   const suite = async () => { while (file.length) await charger(file.shift()); };
   await Promise.all(debut.map(() => file.shift()).map(charger));
