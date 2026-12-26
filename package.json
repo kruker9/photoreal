@@ -12,6 +12,7 @@
   ],
   "author": "Rayan Desfossez",
   "license": "GPL-3.0-or-later",
+  "homepage": "https://photorealengine.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kruker9/photoreal.git"

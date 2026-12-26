@@ -2,14 +2,14 @@
 
 A photorealistic first-person rendering engine for the browser, on top of [three.js](https://threejs.org). You describe a place; the engine lights it, at any hour of the day, in real time.
 
-[Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
+[Website](https://photorealengine.com) · [Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
 
-![An abandoned swimming pool at sunset: the sun comes through tall arched windows and lights the empty basin](docs/images/pool-sunset.jpg)
+![An abandoned swimming pool at sunset: the sun comes through tall arched windows and lights the empty basin](docs/images/pool-sunset.webp)
 
 | | |
 |---|---|
-| ![The pool seen from the bottom of the basin](docs/images/pool-floor.jpg) | ![Low sun under the arcades](docs/images/pool-arcades.jpg) |
-| ![Moving light under the green water](docs/images/pool-water.jpg) | ![The same place at night, a flashlight on the edge of the water](docs/images/pool-night.jpg) |
+| ![The pool seen from the bottom of the basin](docs/images/pool-floor.webp) | ![Low sun under the arcades](docs/images/pool-arcades.webp) |
+| ![Moving light under the green water](docs/images/pool-water.webp) | ![The same place at night, a flashlight on the edge of the water](docs/images/pool-night.webp) |
 
 *The abandoned pool, a level of the game AfterDusk, captured in the browser. The light is computed live.*
 

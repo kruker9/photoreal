@@ -2,14 +2,14 @@
 
 Un moteur de rendu photoréaliste à la première personne pour le navigateur, au-dessus de [three.js](https://threejs.org). Tu décris un lieu, le moteur l'éclaire, à toute heure du jour, en temps réel.
 
-[English](README.md) · La documentation détaillée est en anglais, dans [docs](docs/getting-started.md).
+[Site](https://photorealengine.com) · [English](README.md) · La documentation détaillée est en anglais, dans [docs](docs/getting-started.md).
 
-![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées et éclaire le bassin vide](docs/images/pool-sunset.jpg)
+![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées et éclaire le bassin vide](docs/images/pool-sunset.webp)
 
 | | |
 |---|---|
-| ![La piscine vue du fond du bassin](docs/images/pool-floor.jpg) | ![Soleil bas sous les arcades](docs/images/pool-arcades.jpg) |
-| ![La lumière qui bouge sous l'eau verte](docs/images/pool-water.jpg) | ![Le même lieu la nuit, une lampe au bord de l'eau](docs/images/pool-night.jpg) |
+| ![La piscine vue du fond du bassin](docs/images/pool-floor.webp) | ![Soleil bas sous les arcades](docs/images/pool-arcades.webp) |
+| ![La lumière qui bouge sous l'eau verte](docs/images/pool-water.webp) | ![Le même lieu la nuit, une lampe au bord de l'eau](docs/images/pool-night.webp) |
 
 *La piscine abandonnée, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct.*
 
