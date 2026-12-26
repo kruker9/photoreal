@@ -1,6 +1,7 @@
 import type * as T from 'three';
 import type { Material, Recipe } from './materials/types';
 import type { Engine } from './engine';
+import type { SunPath } from './render/celestial';
 
 export type V3 = [number, number, number];
 /** Axis-aligned box, in metres. */
@@ -232,7 +233,7 @@ export interface Level {
   /** Opening hour, 0 to 24. */
   hour: number;
   /** bearing: orientation of the level in degrees (0: the midday sun is towards +z). */
-  sun?: { bearing?: number; latitude?: number; declination?: number };
+  sun?: SunPath;
   world: World;
   materials: Record<string, Material>;
   recipes?: Record<string, Recipe>;

@@ -13,6 +13,8 @@ export interface SunPath {
   latitude?: number;
   /** Season: +23.4 summer solstice, 0 equinox, -23.4 winter solstice. */
   declination?: number;
+  /** Direction of the moon at 21:00, in degrees. By default it follows `bearing`. */
+  moon?: number;
 }
 
 /** Path of the sun and the moon. Game time is solar time plus one hour. */
@@ -20,10 +22,12 @@ export class Celestial {
   private bearing: number;
   private phi: number;
   private dec: number;
-  constructor({ bearing = 0, latitude = 48, declination = 20 }: SunPath = {}) {
+  private rise: number;
+  constructor({ bearing = 0, latitude = 48, declination = 20, moon = bearing + 29.5 }: SunPath = {}) {
     this.bearing = bearing;
     this.phi = latitude * D;
     this.dec = declination * D;
+    this.rise = moon * D;
   }
   /** Direction of the sun, unit vector. */
   sun(hour: number): V3 {
@@ -39,8 +43,8 @@ export class Celestial {
   moon(hour: number): V3 {
     const t = hour < 12 ? hour + 24 : hour,
       k = Math.min(1, Math.max(0, (t - 21) / 8)),
-      a = toVector((this.bearing + 29.5) * D, 40 * D),
-      b = toVector((this.bearing + 63.5) * D, 24 * D),
+      a = toVector(this.rise, 40 * D),
+      b = toVector(this.rise + 34 * D, 24 * D),
       v = [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k),
       l = Math.hypot(v[0], v[1], v[2]);
     return v.map((x) => x / l) as V3;

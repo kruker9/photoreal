@@ -8,6 +8,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 - Posters, murals and signs laid on walls, worn with their support: `world.decals`.
 - Ladders: `level.ladders`.
+- `sun.moon` chooses where the moon rises.
 
 ### Changed
 
