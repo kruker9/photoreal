@@ -199,6 +199,8 @@ export interface Grading {
   exposure: number;
   /** Held-back highlights: 0 to 1. */
   highlights: number;
+  /** How much the eye opens once the sun is down: 1 by default, 0 keeps the daytime response. */
+  evening?: number;
 }
 export interface TimeOfDay {
   hour: number;
@@ -292,10 +294,10 @@ export interface Level {
     mist?: number;
     /** View distance, in metres. */
     viewDistance?: number;
-  };
-  grading?(m: TimeOfDay): Grading;
     /** Wet floors, 0 to 1: darker, glossier, and the puddles spread. */
     dampness?: number;
+  };
+  grading?(m: TimeOfDay): Grading;
   /** Dripping points: [x, z]. */
   leaks?: [number, number][];
   tour?: TourStop[];

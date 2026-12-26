@@ -39,6 +39,10 @@ export class Celestial {
       sa = (Math.cos(dec) * Math.sin(h)) / Math.cos(el);
     return toVector(Math.atan2(sa, ca) + this.bearing * D, el);
   }
+  /** Height of the sun, in degrees: below zero once it has set. */
+  elevation(hour: number) {
+    return Math.asin(this.sun(hour)[1]) / D;
+  }
   /** Direction of the moon, which glides from one point of the sky to another between 21:00 and 05:00. */
   moon(hour: number): V3 {
     const t = hour < 12 ? hour + 24 : hour,

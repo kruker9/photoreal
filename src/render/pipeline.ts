@@ -327,7 +327,7 @@ const EXPO = /* glsl */ `
 uniform sampler2D tLow, tPrev;
 uniform vec2 uSunUv;
 uniform float uDt, uBias, uReset;
-uniform vec2 uAd;
+uniform vec3 uAd;
 void main() {
   float s = 0., w = 0., h1 = 0., h2 = 0.;
   for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) {
@@ -342,7 +342,8 @@ void main() {
     w += k;
   }
   float a = s / w;
-  float ev = clamp(-a * mix(uAd.x, .5, uNight) - mix(uAd.y, uTorchCol.r > 1. ? 0. : -1., uNight), -3.2, 4.4);
+  float ev = clamp(-a * mix(uAd.x, .6, uNight) - mix(uAd.y, uTorchCol.r > 1. ? 0. : .3, uNight), -3.2,
+    mix(uAd.z, 5.2, uNight));
   if (uTorchCol.r > 1.) ev = min(ev, mix(9., log2(.46 * h1 / max(h2, 1e-5)), uNight));
   float f = 0.;
   if (uSunUv.x > -.1 && uSunUv.x < 1.1 && uSunUv.y > -.1 && uSunUv.y < 1.1) {
@@ -447,6 +448,8 @@ uniform sampler2D tBloom, tExpo, tLow, tVel;
 uniform vec2 uSunUv, uOut, uOs;
 uniform float uBias, uLens, uBlur, uFade;
 uniform vec4 uGr, uG2;
+// after sunset: shoulder of the highlights, black point, sleepiness of the cones
+uniform vec3 uG3;
 vec3 film(vec3 x) {
   x *= .62;
   return sat((x * (2.62 * x + .018)) / (x * (2.43 * x + .60) + .125));
@@ -518,53 +521,55 @@ void main() {
     c += fl * sqrt(ex.g) * mix(2.2, .55, uNight) / ev * .55;
   }
   // night vision: below the threshold of the cones, the eye loses colour and drifts towards blue
-  if (uNight > .01 && uTorchCol.r < 1.) {
+  float rod = uTorchCol.r < 1. ? max(uNight * .6, uG3.z) : 0.;
+  if (rod > .01) {
     float l0 = lum(c);
-    c = mix(c, l0 * vec3(.66, 1.05, 1.36), uNight * .62 * (1. - smoothstep(.03, .3, l0))
-      * (1. - smoothstep(.85, 1.5, c.r / max(c.b, 1e-5))));
+    c = mix(c, l0 * vec3(.66, 1., 1.42), rod * (1. - smoothstep(.03, .3, l0))
+      * (1. - smoothstep(.85, 1.5, c.r / max(c.b, 1e-5)) * smoothstep(.04, .22, l0 * ev)));
   }
   c *= ev;
   // grading: cool shadows, warm lights
   c *= mix(uG2.z, 1., uNight);
   {
-    float k = uFu.z * mix(1., uTorchCol.r > 1. ? 0. : .5, uNight);
+    float k = uFu.z * mix(1., uTorchCol.r > 1. ? 0. : .7, uNight);
     if (k > 0.) c *= fus(uv, lum(c), k);
   }
   float L = lum(c);
   c = mix(c * mix(mix(vec3(1.), vec3(.76, .97, 1.72), uGr.x),
-    mix(vec3(.84, 1.02, 1.22), vec3(.86, 1., 1.22), step(1., uTorchCol.r)), uNight)
-    +mix(vec3(0., .00025, .0009), vec3(.0011, .0045, .0088), uTorchCol.r > 1. ? uNight * .25 : uNight),
-    c * mix(vec3(1.08, .985, .92), vec3(.84, 1., 1.14), uNight), smoothstep(.02, .8, L));
-  c = mix(vec3(lum(c)), c, mix(uGr.w, 1.07, uNight));
+    mix(vec3(.72, .98, 1.42), vec3(.9, 1., 1.14), step(1., uTorchCol.r)), uNight)
+    +mix(vec3(0., .00025, .0009), vec3(.0010, .0024, .0050), uTorchCol.r > 1. ? uNight * .25 : uNight),
+    c * mix(vec3(1.08, .985, .92), vec3(.88, 1., 1.12), uNight), smoothstep(.02, mix(.8, .5, uNight), L));
+  c = mix(vec3(lum(c)), c, mix(uGr.w, .92, uNight));
   c *= mix(1., .5, smoothstep(.4, 1.1, r2 / rm) * .7);
   // at night, a source too bright for the sensor whitens instead of turning pure yellow
   {
     float m = max(c.r, max(c.g, c.b));
-    c = mix(c, vec3(m), uNight * .74 * smoothstep(2., 15., m));
+    c = mix(c, vec3(m), uNight * .4 * smoothstep(1.2, 6., m));
   }
   {
     float l = lum(c);
     c *= mix(vec3(1.), vec3(1.02, .965, .83),
       max(uG2.w * smoothstep(.35, 1.6, l), .85 * smoothstep(.9, 2.6, l) * (1. - uNight)));
     c /= 1. + uG2.w * max(0., l - .8) * .42;
+    c /= 1. + uG3.x * max(0., l - .4) * (1. - uNight);
     l = lum(c);
-    c /= 1. + max(0., l - 1.9) * .4;
+    c /= 1. + max(0., l - mix(1.9, 1., uNight)) * mix(.4, .8, uNight);
   } // a sun patch seen from the shade keeps its texture and colour. Display curve: per colour (soft) mixed with the luminance curve, which keeps the golden tint of sun patches
   {
     float l = lum(c), f = film(vec3(l)).x;
     vec3 b = c * (f / max(l, 1e-5));
     float m = max(b.r, max(b.g, b.b));
     if (m > 1.) b = mix(vec3(f), b, (1. - f) / max(m - f, 1e-4));
-    c = mix(film(c), b, uHu * smoothstep(.12, .7, f) * (1. - uNight));
+    c = mix(film(c), b, uHu * smoothstep(.12, .7, f) * mix(1., .85, uNight));
   }
   c = pow(c, vec3(1. / mix(uGr.z, 2.2, uNight)));
-  c = mix(c, c * c * (3. - 2. * c), mix(uGr.y, .42, uNight));
+  c = mix(c, c * c * (3. - 2. * c), mix(uGr.y, .34, uNight));
   {
     float l = lum(c);
     c += (uG2.x * vec3(-.026, -.013, .002) * smoothstep(0., .07, l) * (1. - smoothstep(.26, .42, l))
       +uG2.y * vec3(.06, .022, -.055) * smoothstep(.28, .48, l) * (1. - smoothstep(.62, .88, l))) * (1. - uNight);
   }
-  c = max(c - vec3(.012, .008, 0.), 0.);
+  c = max(c - mix(vec3(.012, .008, 0.) * uG3.y, vec3(.006, .004, 0.), uNight), 0.);
   if (uLens > 0.) {
     vec2 o = abs(uv - .5);
     c *= smoothstep(.5, .494, max(o.x, o.y));
@@ -671,8 +676,8 @@ export class Pipeline {
   fuW!: T.WebGLRenderTarget;
   fuA!: T.WebGLRenderTarget[];
   hu = { value: 0.8 };
-  /** Adaptation of the eye. */
-  ad = { value: new T.Vector2(0.9, 1) };
+  /** Adaptation of the eye: slope, offset, and how far it opens in the dark. */
+  ad = { value: new T.Vector3(0.9, 1, 4.4) };
   /** Local blending of the exposures. */
   fu = { value: new T.Vector4(5.2, 0.8, 0.6, 25) };
   expo = [0, 1].map(() => rt(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.FloatType }));
@@ -705,7 +710,7 @@ export class Pipeline {
         depthTest: false,
         depthWrite: false,
       });
-    if (o.eyeAdaptation) this.ad.value.set(...o.eyeAdaptation);
+    if (o.eyeAdaptation) this.ad.value.set(...o.eyeAdaptation, 4.4);
     if (o.fusion) this.fu.value.set(...o.fusion);
     const n = () => ({ value: null as any });
     this.m = {
@@ -715,7 +720,7 @@ export class Pipeline {
         uFog: { value: 1 },
         uAir: { value: o.outdoorAir ?? 0.0009 },
         uBr: { value: new T.Vector4(0.66, 0.9, 2, 0.03) },
-        uBn: { value: new T.Vector4(0.5, 2.2, 0.25, 0.02) },
+        uBn: { value: new T.Vector4(0.55, 2, 0.12, 0.015) },
         uBg: { value: new T.Vector2(0.05, 0.18) },
       }),
       comp: mk(COMP, { tAO: n(), tVol: n(), uHalf: { value: new T.Vector2() }, uAO: { value: 1 }, uDbg: { value: 0 } }),
@@ -742,6 +747,7 @@ export class Pipeline {
         uFade: { value: 1 },
         uGr: { value: new T.Vector4(0.6, 0.4, 2.18, 0.995) },
         uG2: this.g2,
+        uG3: { value: new T.Vector3(0, 1, 0) },
       }),
     };
     this.m.outp = new T.ShaderMaterial({

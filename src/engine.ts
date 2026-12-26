@@ -12,7 +12,7 @@ import { Celestial } from './render/celestial';
 import { Stage, type Mover } from './render/stage';
 import { common } from './render/glsl/library';
 import { rayHooks } from './render/glsl/hooks';
-import { grading, smoothstep, applyHour } from './render/hour';
+import { grading, smoothstep, applyHour, openEye } from './render/hour';
 import { Shadows } from './render/shadows';
 import { Character } from './render/character';
 import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
@@ -97,7 +97,8 @@ export class Engine<L extends Level = Level> {
   private leak = 0;
   private retracePending = false;
   private benchmark: Benchmark | null = null;
-  private celestial: Celestial;
+  /** Path of the sun and the moon over this level. */
+  readonly celestial: Celestial;
   private motion: Motion;
   private last = 0;
   /** The loop waits: a photograph is being taken. */
@@ -167,7 +168,7 @@ export class Engine<L extends Level = Level> {
   private updateSky() {
     const { level } = this,
       m = applyHour(this.uniforms, this.celestial, this._hour, level.look?.mist ?? 1, this.clouds);
-    this.grade = (level.grading ?? grading)(m);
+    this.grade = openEye(this.uniforms, this.image, level.look, m, (level.grading ?? grading)(m));
     this.sound.night = m.night;
     this.live = 120;
   }
@@ -175,8 +176,8 @@ export class Engine<L extends Level = Level> {
   relight() {
     if (!this.probes) return;
     this.shadows.sun(this.stage);
-    this.probes.full(5);
     this.shadows.lamps.update(this.stage, true);
+    this.probes.full(5);
   }
   /** Camera cut: the image is not blended with the previous one. */
   cutCamera() {
@@ -306,8 +307,8 @@ export class Engine<L extends Level = Level> {
       if (image.frame % 6 === 0) this.updateSky();
     }
     this.shadows.sun(stage);
-    this.indirect();
     this.shadows.lamps.update(stage, image.reset > 0);
+    this.indirect();
     this.ambience(dt);
 
     cam.aspect = w / h;

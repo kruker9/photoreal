@@ -36,7 +36,7 @@ A `Level` holds everything a game tells the engine. The full type, with a commen
 - `sun`: `bearing` turns the level relative to the sun, `latitude` and `declination` set its path. `new Celestial(sun).sun(hour)` gives its direction, which is handy for design. `moon` chooses where the moon rises.
 - `shadow`: the volume covered by the sun shadow map. Keep it tight; `standoff` includes occluders further away.
 - `sky`: a photographed cloud layer, otherwise a clear computed sky.
-- `look`: exposure of the outdoors seen from inside, mist, treeline, view distance. `grading` changes the mood by hour.
+- `look`: exposure of the outdoors seen from inside, mist, treeline, view distance, `dampness` of the floors. `grading` changes the mood by hour. After sunset the engine opens the eye by itself: softer contrast, blue sky, sky-lit shadows. `evening: 0` in the grading turns that off.
 
 ## Water
 

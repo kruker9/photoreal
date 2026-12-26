@@ -12,6 +12,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `engine.photograph(width, height)`: a picture of the current view at any size, free of noise.
 - Point lights cast shadows, soft with distance: `setLight` needs nothing more. `clearance` leaves out the body of the lantern itself.
 - `look.dampness`: wet floors, darker and glossier, with wider puddles.
+- Blue hour: after sunset the sky turns deep blue, fills the shadows, and the eye opens. `evening: 0` in the grading keeps the daytime response. `engine.celestial.elevation(hour)` gives the height of the sun.
 
 ### Changed
 
@@ -20,6 +21,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Planar reflections are sharper: each mirror is smoothed over time with its own shift.
 - Default tones are darker and closer to a photograph: deeper shadows, less blue, no halo around bright patches, gentler sharpening. A level with its own `grading` keeps its exposure and tint.
 - The `flame` recipe burns with the light it surrounds, whichever its number, with a white-hot heart.
+- Night has quieter tones: navy shadows that stay readable, warm lamps that keep their colour, thinner mist.
 
 ### Fixed
 

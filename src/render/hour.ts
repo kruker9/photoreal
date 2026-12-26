@@ -1,6 +1,7 @@
 import type * as T from 'three';
-import type { Grading, TimeOfDay, Uniforms } from '../level';
+import type { Grading, Level, TimeOfDay, Uniforms } from '../level';
 import type { Celestial } from './celestial';
+import type { Pipeline } from './pipeline';
 
 export const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -23,6 +24,34 @@ export const grading = ({ hour, elevation }: TimeOfDay): Grading => {
   };
 };
 
+/** Strength of the indirect light, before the hour has its say. */
+const AMBIENT = 1.6;
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/**
+ * Once the sun is down, the eye opens: the contrast softens, the windows keep their colour, the sky fills the shadows
+ * and the cones begin to tire. Night then has its own tones, in the last pass. share: 0 keeps the daytime response.
+ */
+export function openEye(
+  G: Uniforms,
+  image: Pipeline,
+  look: Level['look'],
+  { elevation, night }: TimeOfDay,
+  grade: Grading,
+): Grading {
+  const down = (1 - smoothstep(-2.5, 2, elevation)) * (grade.evening ?? 1),
+    [slope, offset] = look?.eyeAdaptation ?? [0.9, 1],
+    [dark, light, amount, spread] = look?.fusion ?? [5.2, 0.8, 0.6, 25],
+    end = image.m.end.uniforms;
+  image.ad.value.set(mix(slope, 0.8, down), mix(offset, 0.05, down), mix(4.4, 4.6, down));
+  image.fu.value.set(mix(dark, 3.2, down), light, amount && mix(amount, 0.66, down), spread);
+  end.uGr.value.y = mix(0.4, 0.16, down);
+  end.uG3.value.set(1.1 * down, mix(1, 0.35, down), 0.3 * down);
+  G.uGIK.value = AMBIENT * (1 + 1.1 * down * (1 - night));
+  // the sky is already blue enough: the shadows no longer need a tint
+  return { ...grade, tint: mix(grade.tint, Math.min(grade.tint, 0.3), down) };
+}
+
 /** Sets the sun, the moon, the sky and the mist for a given hour. */
 export function applyHour(
   G: Uniforms,
@@ -43,7 +72,8 @@ export function applyHour(
     mk = night * smoothstep(-4, -9, el),
     mc = [0.225 * mk, 0.275 * mk, 0.34 * mk],
     day = smoothstep(-8, 18, el),
-    or = Math.exp(-(((el - 6) / 13) ** 2));
+    or = Math.exp(-(((el - 6) / 13) ** 2)),
+    dusk = (1 - smoothstep(-2.5, 2, el)) * (1 - night);
   G.uSkyZen.value.set(
     0.024 + 0.463 * day + 0.05 * or,
     0.043 + 0.603 * day + 0.035 * or,
@@ -54,6 +84,11 @@ export function applyHour(
     0.062 + 0.946 * day + 0.2 * or * up,
     0.09 + 0.995 * day + 0.05 * or * up,
   );
+  // blue hour: the sun is down, its light only reaches us through the ozone, which keeps the red
+  const tinted = (v: T.Vector3, r: number, g: number, b: number) =>
+    v.set(v.x * (1 + (r - 1) * dusk), v.y * (1 + (g - 1) * dusk), v.z * (1 + (b - 1) * dusk));
+  tinted(G.uSkyZen.value, 0.36, 0.7, 1.12);
+  tinted(G.uSkyHor.value, 0.46, 0.76, 1.1);
   const inSun = sc[0] > mc[0] * 0.6 && el > -0.4;
   G.uNight.value = night;
   G.uSunDir.value.set(...(inSun ? sd : md));
