@@ -102,7 +102,7 @@ void main() {
   }
   for (int i = 0; i < 8; i++) {
     vec3 pc = uPtC[i];
-    if (pc.r <= 0. || uPtP[i].y < uWaterY) continue;
+    if (pc.r <= 0. || uPtP[i].w < 0. || uPtP[i].y < uWaterY) continue;
     float k = ball(R, uPtP[i].xyz - vW, .05, wR);
     if (k > 0.) sp += pc * k * uGlint.y * barrier(vW, uPtP[i].xyz);
   }

@@ -215,8 +215,8 @@ export class Engine<L extends Level = Level> {
     return this.stage.movers;
   }
   /**
-   * Point light (fire, lantern, bulb), 8 at most. Range in metres; negative: no halo and no body shadow. Zero colour:
-   * off.
+   * Point light (fire, lantern, bulb), 8 at most. Range in metres; negative: a fill light, with no halo, no body
+   * shadow and no glint on the water. Zero colour: off.
    */
   setLight(i: number, p: V3, color: V3, range: number) {
     this.uniforms.uPtP.value[i].set(...p, range);

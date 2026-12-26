@@ -4,6 +4,15 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+### Changed
+
+- The scene is drawn with a single colour output: Chrome on Windows no longer compiles every shader twice on the first load.
+- Stained glass is brighter: its own relief no longer darkens it.
+
+### Fixed
+
+- A fill light (negative range) no longer draws a glint on the water.
+
 ## [0.1.0] - 2026-12-26
 
 First version, extracted from the game AfterDusk.
