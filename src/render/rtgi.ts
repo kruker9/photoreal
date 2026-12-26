@@ -789,6 +789,7 @@ void main() {
   }
   /** Whole grid, several bounces: on loading and when the hour jumps. */
   full(bounces = 5) {
+    this.live();
     this.row = 0;
     for (let i = 0; i < bounces; i++) this.update(this.g.n[2], 1);
   }
