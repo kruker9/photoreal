@@ -4,7 +4,14 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 
 [Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
 
-![A bronze sphere in a concrete museum, lit through a round opening in the ceiling](docs/images/sundial-sphere.jpg)
+![An abandoned boat shed at 19:12: stained glass throws colours on the floor, and the open door frames a drowned bell tower](docs/images/slipway.jpg)
+
+| | |
+|---|---|
+| ![Sunset over the lake, reflected in the water](docs/images/lake-sunset.jpg) | ![Stained glass seen from one metre away](docs/images/stained-glass.jpg) |
+| ![Six stained glass windows and their light on the floor](docs/images/windows.jpg) | ![Wet cobbles, rails and cut stone going down into the water](docs/images/cobbles.jpg) |
+
+*The Stained Glass Slipway, a level of the game AfterDusk, captured in the browser. The light is computed live.*
 
 ## What it does
 
@@ -54,15 +61,6 @@ engine.hour = 18.5; // sunset
 ```
 
 [Getting started](docs/getting-started.md) builds a first level step by step.
-
-| | |
-|---|---|
-| ![A room at sunset](docs/images/room-evening.jpg) | ![The same room at night, with the flashlight](docs/images/room-night.jpg) |
-| `examples/room` at 18:00 | The same room at 23:00, with the flashlight |
-| ![The museum room](docs/images/sundial-room.jpg) | ![The courtyard and its pool](docs/images/sundial-courtyard.jpg) |
-| `examples/sundial`: materials written for the game | Its courtyard |
-
-These pictures were rendered without a graphics card, by the automated check. The light is cleaner on a real GPU.
 
 ## Working with an AI assistant
 

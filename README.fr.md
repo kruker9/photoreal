@@ -4,7 +4,14 @@ Un moteur de rendu photoréaliste à la première personne pour le navigateur, a
 
 [English](README.md) · La documentation détaillée est en anglais, dans [docs](docs/getting-started.md).
 
-![Une sphère de bronze dans un musée de béton, éclairée par une ouverture ronde du plafond](docs/images/sundial-sphere.jpg)
+![Un hangar à bateaux abandonné à 19 h 12 : les vitraux colorent le sol, la porte ouverte encadre un clocher noyé](docs/images/slipway.jpg)
+
+| | |
+|---|---|
+| ![Coucher de soleil sur le lac, reflété dans l'eau](docs/images/lake-sunset.jpg) | ![Un vitrail vu à un mètre](docs/images/stained-glass.jpg) |
+| ![Six fenêtres à vitraux et leur lumière sur le sol](docs/images/windows.jpg) | ![Pavés mouillés, rails et pierre de taille qui descendent dans l'eau](docs/images/cobbles.jpg) |
+
+*La cale aux vitraux, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct.*
 
 ## Ce qu'il fait
 
