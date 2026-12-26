@@ -1,0 +1,107 @@
+import type { Box, Hooks, Water } from '../../level';
+
+/** Number written for GLSL. */
+export const n = (v: number) => {
+  const s = String(+v.toFixed(5));
+  return /[.e]/.test(s) ? s : s + '.';
+};
+export const v3 = (v: readonly number[]) => `vec3(${n(v[0])}, ${n(v[1])}, ${n(v[2])})`;
+
+/**
+ * Margin added to the rooms to decide the zone of a point lying on their walls, in metres. Wide in the walls, for the
+ * reveals; thin at the floor and the ceiling, otherwise a probe under the slab would light the base of the walls.
+ */
+const MARGIN = [0.3, 0.06, 0.3];
+const zones = (rooms: Box[]) =>
+  rooms
+    .map((s, i) => ({ s, i }))
+    .reverse() // the last room declared wins: a hut can stand inside a hangar
+    .map(({ s, i }) => {
+      const a = v3(s.min.map((v, k) => v - MARGIN[k])),
+        b = v3(s.max.map((v, k) => v + MARGIN[k]));
+      return `if (all(greaterThan(p, ${a})) && all(lessThan(p, ${b}))) return ${i + 1};`;
+    })
+    .join('\n  ') + '\n  return 0;';
+const boxes = (rooms: Box[]) =>
+  'a = vec3(-1e3);\n  b = vec3(1e3);\n  ' +
+  rooms.map((s, i) => `if (z == ${i + 1}) {\n    a = ${v3(s.min)};\n    b = ${v3(s.max)};\n  }`).join('\n  ');
+
+export interface Constants {
+  rooms?: Box[];
+  water?: Water;
+  mirrors?: number[];
+  horizon?: number;
+}
+
+/** Functions of the level read by every pass. */
+export function hooks(c: Hooks, k: Constants = {}): string {
+  const rooms = k.rooms ?? [];
+  return /* glsl */ `
+const float HORIZON = ${n(k.horizon ?? 1)};
+const float MIRROR0 = ${n(k.mirrors?.[0] ?? 0)}, MIRROR1 = ${n(k.mirrors?.[1] ?? -999)};
+const vec3 WATER_SUN = ${v3(k.water?.absorption ?? [0.56, 0.3, 0.34])}, WATER_POOL = ${v3(k.water?.pool ?? [0.038, 0.075, 0.07])}, WATER_OPEN = ${v3(k.water?.uncapped ?? [0.032, 0.054, 0.044])};
+${c.header ?? ''}
+int zone(vec3 p) {
+  ${c.zone ?? zones(rooms)}
+}
+float opening(vec3 p) {
+  ${c.opening ?? 'return 0.;'}
+}
+float nook(vec3 p) {
+  ${c.nook ?? 'return 0.;'}
+}
+void box(int z, out vec3 a, out vec3 b) {
+  ${c.box ?? boxes(rooms)}
+}
+int water(vec3 p) {
+  ${c.water ?? 'return 1;'}
+}
+vec3 sunFilter(vec3 p, float blur) {
+  ${c.sunFilter ?? 'return vec3(1.);'}
+}
+vec3 sunFilterFine(vec3 p, vec2 px) {
+  ${c.sunFilterFine ?? 'return sunFilter(p, .004);'}
+}
+// an edge (pool, low wall) stops the light of fires placed on the other side
+float barrier(vec3 p, vec3 l) {
+  ${c.barrier ?? 'return 1.;'}
+}
+`;
+}
+
+/** Wear of the level, read by the material recipes. */
+export const wear = (c: Hooks) => /* glsl */ `
+float puddles(vec3 p) {
+  ${c.puddles ?? 'return -1.;'}
+}
+float dampness(vec3 p) {
+  ${c.dampness ?? 'return 0.;'}
+}
+float moss(vec3 p) {
+  ${c.moss ?? 'return 0.;'}
+}
+float dust(vec3 p) {
+  ${c.dust ?? 'return 1.;'}
+}
+float wear(vec3 p) {
+  ${c.wear ?? 'return 0.;'}
+}
+`;
+
+/** What the rays of the indirect light see. */
+export const rayHooks = (c: Hooks) => /* glsl */ `
+vec3 dome(float y) {
+  float u = 1. - max(y, 0.);
+  return uSkyZen + (uSkyHor - uSkyZen) * u * u * u;
+}
+vec3 skyRay(vec3 d) {
+  ${c.skyRay ?? 'return dome(d.y) * (d.y < 0. ? .18 : 1.);'}
+}
+bool rayStop(vec3 O, vec3 d, float t, out vec3 L) {
+  L = vec3(0.);
+  ${c.rayStop ?? 'return false;'}
+}
+vec3 transmit(vec3 O, vec3 d, float t) {
+  ${c.transmit ?? 'return vec3(1.);'}
+}
+`;

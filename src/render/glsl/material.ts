@@ -1,0 +1,241 @@
+import { CUTOUT } from './vertex';
+import { TOOLBOX } from '../../materials/toolbox';
+
+/** Colour program of a material: the recipe fills S (colour, relief, roughness…), the rest lights it. */
+export const material = (wear: string, surface: string, functions = '') => /* glsl */ `
+layout(location = 0) out highp vec4 oCol;
+layout(location = 1) out highp vec4 oNrm;
+in vec3 vW, vN, vC;
+in vec2 vUv;
+in float vH;
+uniform sampler2DArray uSetA, uSetB;
+uniform float uRough, uMetal, uLayer, uTone; // settings of the material
+uniform sampler2D uTex;
+uniform sampler2D uPlan0, uPlan1;
+uniform mat4 uPlanM0, uPlanM1;
+#ifdef MOVER
+in vec3 vL;
+#define PW vL
+#else
+#define PW vW
+#endif
+struct S {
+  vec3 alb;
+  vec3 n;
+  float ro;
+  float me;
+  float ao;
+  float wet;
+  vec3 tr;
+  float spec;
+};
+float gAl = 1.; // cover of a paint layer over its support
+float gMic = 1.; // share of the sun that passes between reliefs finer than the shadow map
+vec3 gN, gT, gB;
+void frame(vec2 uv) {
+  vec3 p1 = dFdx(vW), p2 = dFdy(vW);
+  vec2 u1 = dFdx(uv), u2 = dFdy(uv);
+  vec3 a = cross(p2, gN), b = cross(gN, p1);
+  gT = a * u1.x + b * u2.x;
+  gB = a * u1.y + b * u2.y;
+  float m = inversesqrt(max(max(dot(gT, gT), dot(gB, gB)), 1e-20));
+  gT *= m;
+  gB *= m;
+}
+vec3 tn(vec2 xy) {
+  return normalize(gN + gT * xy.x + gB * xy.y);
+}
+${CUTOUT}
+${wear}
+${TOOLBOX}
+${functions}
+S surface() {
+  gMic = 1.;
+  S s;
+  s.n = gN;
+  s.ro = .8;
+  s.me = 0.;
+  s.ao = 1.;
+  s.wet = 0.;
+  s.tr = vec3(0.);
+  s.spec = 1.;
+  s.alb = vC;
+  vec4 a, b;
+${surface}
+  s.alb = clamp(s.alb, 0., .9);
+  return s;
+}
+#ifdef HOLE
+uniform vec3 uHoleA, uHoleB;
+#endif
+void main() {
+#ifdef HOLE
+  if (all(greaterThan(vW, uHoleA)) && all(lessThan(vW, uHoleB))) discard;
+#endif
+#ifdef FLAME
+  float fk = .35 + .65 * smoothstep(.0, .05, vUv.y);
+  oCol = vec4(uPtC[0] * 9. * vec3(1., .9, .8) * fk + vec3(.012, .01, .008), 0.);
+  oNrm = vec4(.5, 1., .5, 1.);
+  return;
+#endif
+  gN = normalize(vN);
+#ifdef TWO_SIDED
+  if (!gl_FrontFacing) gN = -gN;
+#endif
+  S s = surface();
+  vec3 V = normalize(cameraPosition - vW), N = s.n;
+  if (dot(N, V) < 0.) N = normalize(N - V * dot(N, V) * 1.02);
+  int zv = zone(vW + gN * .05);
+  bool out_ = zv == 0;
+  float nv = max(dot(N, V), 1e-3);
+  float dep = uWaterY - vW.y;
+  int wk_ = dep > 0. ? water(vW) : 0;
+  bool under = wk_ > 0;
+  {
+    vec3 nx = dFdx(s.n), ny = dFdy(s.n);
+    s.ro = sqrt(min(s.ro * s.ro + min((dot(nx, nx) + dot(ny, ny)) * .35, .16) * (1. - s.wet), 1.));
+  } // relief too fine for the pixel: wider highlight, no shimmer. Ripples of the puddles
+  if (s.wet > .01) {
+    vec3 w = waterN(vW.xz, .0009, .02);
+    N = normalize(mix(N, w, s.wet));
+    nv = max(dot(N, V), 1e-3);
+  }
+  vec3 F0 = mix(vec3(.04), s.alb, s.me);
+  if (under) {
+    F0 *= .1;
+    s.spec *= .3;
+  } // under water, a wet surface hardly shines any more
+  vec3 dif = s.alb * (1. - s.me);
+#ifdef ALB
+  oCol = vec4(dif, 1.);
+  oNrm = vec4(vC * .5, 1.);
+  return;
+#endif
+  vec3 direct = vec3(0.), ind = vec3(0.);
+  // sun or moon
+  float nl = dot(N, uSunDir), gl = dot(gN, uSunDir);
+  float any_ = max(max(s.tr.r, s.tr.g), s.tr.b);
+#ifdef TRANSMISSION_ONLY
+  any_ = 0.;
+#endif
+  if ((nl > 0. && gl > -.05) || any_ > 0.) {
+    float sh = sunShadow(vW, gN * sign(gl + 1e-4), gl_FragCoord.xy);
+    if (sh > 0. && uRefl < .5) sh *= bodySun(vW, gN, gl_FragCoord.xy) * gMic;
+    vec3 sc = uSunCol * sh * sunFilterFine(vW + gN * .01, gl_FragCoord.xy);
+    if (under) {
+      vec3 T = exp(-WATER_SUN * dep / max(uSunDir.y, .35));
+      sc *= T * (.45 + 2.4 * caustic(vW.xz - uSunDir.xz * dep, uTime));
+    }
+    float ne = max(nl, 0.);
+    direct += sc * (dif / PI * ne * (1.9 - .9 * ne) * sat(gl * 8. + .5) + brdfSpec(N, V, uSunDir, F0, max(s.ro, .045))
+      * max(nl, 0.) * s.spec * sat(gl * 8. + .5));
+    if (any_ > 0.) direct += sc * s.tr / PI * (max(-nl, 0.) * .75 + .25 * pow(sat(dot(V, -uSunDir)), 3.));
+  }
+  // flashlight
+  if (uTorchCol.r > 0.) {
+    vec3 l = uTorchPos - vW;
+    float d2 = dot(l, l);
+    l *= inversesqrt(d2);
+    float cn = torchCone(dot(-l, uTorchDir), l);
+    if (cn > .001) {
+      float t = sat(dot(N, l));
+      if (t > 0. || any_ > 0.) {
+        float sh = torchShadow(vW + gN * .01, gl_FragCoord.xy);
+        vec3 tc = uTorchCol * cn * sh / (d2 + .5);
+        direct += tc * (dif / PI * t + brdfSpec(N, V, l, F0, max(s.ro, .09)) * t + (any_ > 0. ? s.tr : vec3(0.)) / PI
+          * max(-dot(N, l), 0.) * .5);
+      }
+    }
+    vec3 b = uBouncePos - vW;
+    float bd = dot(b, b);
+    b *= inversesqrt(bd + 1e-4);
+    ind += dif * uBounceCol * sat(dot(N, b) * .8 + .2) * sat(dot(uBounceN, -b) + .04) / (bd + .35);
+  }
+  // fires and lanterns
+  for (int i = 0; i < 8; i++) {
+    vec3 pc = uPtC[i];
+    if (pc.r <= 0.) continue;
+    vec3 l = uPtP[i].xyz - vW;
+    float d2 = dot(l, l);
+    if (d2 > uPtP[i].w * uPtP[i].w) continue;
+    float dl = sqrt(d2);
+    l /= dl;
+    float at = ptFall(d2, uPtP[i].w) * barrier(vW, uPtP[i].xyz);
+    if (at <= 0.) continue;
+    float t = sat(dot(N, l)), bs = 1.;
+#ifndef BODY
+    if (t > 0. && uCapN > .5 && uPtP[i].w > 0.) bs = bodyShadowT(vW, l, dl - .05);
+#endif
+
+    direct += pc * at * bs * (dif / PI * t + brdfSpec(N, V, l, F0, max(s.ro, mix(.12, .05, s.wet))) * t
+      +(any_ > 0. ? s.tr : vec3(0.)) / PI * max(-dot(N, l), 0.) * .6);
+    ind += dif * pc * at * .05;
+  }
+  // diffuse indirect
+  Gi gi_ = giGet(vW, gN);
+  vec3 E = giEval(gi_, N) * uGIK;
+  if (under) E *= exp(-vec3(.75, .38, .44) * dep * 1.1);
+  ind += dif * E * s.ao;
+  if (any_ > 0.) ind += s.tr * .45 * uGIK * giEval(gi_, -N);
+  // specular indirect: probe fitted to the box of the room, weighted by the local light
+  vec3 R = reflect(-V, N);
+  vec3 sp;
+  float k = s.ro;
+  if (out_) {
+    sp = mix(sky(R) * .6, uSkyHor * .4 * mix(1., .3, uNight), k);
+  }
+  else {
+    vec3 bm, bM;
+    box(zv, bm, bM);
+    vec3 f = max((bM - vW) / R, (bm - vW) / R);
+    float t = max(min(min(f.x, f.y), f.z), 0.);
+    vec3 dr = vW + R * t - uEnvPos;
+    float lod = sqrt(k) * 6.;
+    vec3 e = textureLod(uEnv, dr, lod).rgb, el = textureLod(uEnv, R, 6.).rgb;
+    vec3 g = giEval(gi_, R);
+    float rt = min((lum(g) + 1e-4) / (lum(el) + 1e-4), 2.);
+    sp = mix(e * mix(min(rt, 1.3), rt, k), g, smoothstep(.55, .95, k));
+  }
+  if (s.wet > .02 && uRefl < .5) {
+    bool m1 = abs(vW.y - MIRROR1) < abs(vW.y - MIRROR0);
+    vec4 q = m1 ? uPlanM1 * vec4(vW, 1.) : uPlanM0 * vec4(vW, 1.);
+    vec2 uv = q.xy / q.w + N.xz * vec2(.55, .35);
+    vec3 pl = m1 ? textureLod(uPlan1, uv, 0.).rgb : textureLod(uPlan0, uv, 0.).rgb;
+    sp = mix(sp, pl, smoothstep(.02, .6, s.wet));
+  }
+  vec3 Fs = envBRDF(mix(F0, vec3(.085), s.wet), s.ro, nv);
+  float so = sat(pow(nv + s.ao, exp2(-16. * s.ro - 1.)) - 1. + s.ao);
+  vec3 is = sp * Fs * so;
+  vec3 col = direct + ind + is;
+#ifdef TRANSMISSION_ONLY
+  col += s.tr;
+#endif
+#ifdef BULB
+  {
+    float f = sat(dot(gN, V));
+    col += vC * uBulb * (.3 + .7 * f * f);
+  }
+#endif
+  if (under && uRefl < .5) {
+    float path = dep / max(V.y, .12);
+    vec3 T = exp(-vec3(.72, .36, .42) * min(path, 6.) * .75);
+    vec3 scat = (wk_ == 2 ? WATER_OPEN : WATER_POOL) * giRaw(vec3(vW.x, uWaterY + .4, vW.z),
+      vec3(0., 1., 0.), 1.);
+    col = col * T + scat * (1. - T) * 1.4;
+  }
+  float il = lum(ind) + lum(is) * (1. - s.wet) * .6;
+#ifdef BODY
+  if (vC.z > .5) col += uTorchCol * vec3(1.6, 1.45, 1.15) * (.25 + 3. * pow(sat(dot(gN, V)), 6.));
+#endif
+  if (zv == 0) {
+    col = mist(col, vW);
+    col *= uOutdoorExposure;
+  }
+  oCol = vec4(max(col, 0.), sat(il / (lum(col) + 1e-5)));
+  oNrm = vec4(N * .5 + .5, s.ro);
+#ifdef DECAL
+  oCol.a = gAl;
+  oNrm.a = gAl;
+#endif
+}
+`;

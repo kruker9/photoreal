@@ -1,0 +1,274 @@
+import type * as T from 'three';
+import type { Material, Recipe } from './materials/types';
+import type { Engine } from './engine';
+
+export type V3 = [number, number, number];
+/** Axis-aligned box, in metres. */
+export interface Box {
+  min: readonly number[];
+  max: readonly number[];
+}
+export type Uniforms = Record<string, { value: any }>;
+
+/**
+ * What the engine asks the level, in GLSL. Everything is optional: each hook has a neutral default. Each text is the
+ * body of a function, except `header`. Units: metres. `p`: world position.
+ */
+export interface Hooks {
+  /** Uniforms, constants and functions of the level, available to every other hook. */
+  header?: string;
+  /** int zone(vec3 p): 0 outside, 1, 2… for each room. Default: the boxes in `rooms`. */
+  zone?: string;
+  /** float opening(vec3 p): 1 in an opening between two zones, 0 elsewhere. */
+  opening?: string;
+  /** float nook(vec3 p): depth inside a nook the probes do not cover, 0 elsewhere. */
+  nook?: string;
+  /**
+   * vec3 sunFilter(vec3 p, float blur): colour of the sunlight reaching p (stained glass, tarpaulins). White by
+   * default.
+   */
+  sunFilter?: string;
+  /** vec3 sunFilterFine(vec3 p, vec2 px): the same, in high quality, for surfaces. Default: sunFilter. */
+  sunFilterFine?: string;
+  /** float barrier(vec3 p, vec3 l): 0 if an edge stops the point light l before p. */
+  barrier?: string;
+  /** void box(int z, out vec3 a, out vec3 b): box of room z, for reflections. Default: `rooms`. */
+  box?: string;
+  /** int water(vec3 p): 0 no water here, 1 calm pool, 2 open water. Inside the sheet itself, WATER_SHEET is defined. */
+  water?: string;
+  /** float air(vec3 p): density of the dust indoors, 1 by default. */
+  air?: string;
+  /** float wind(vec3 p): strength of the wind on plants, 1 when sheltered. */
+  wind?: string;
+  // ---- material wear; MAT_<recipe> is defined while each recipe compiles
+  /** float puddles(vec3 p): where water settles, roughly -0.1 to 0.1; -1 nowhere. */
+  puddles?: string;
+  /** float dampness(vec3 p): dampness of the place, 0 to 1. */
+  dampness?: string;
+  /** float moss(vec3 p): extra moss on floors. */
+  moss?: string;
+  /** float dust(vec3 p): settled dust, 1 by default. */
+  dust?: string;
+  /** float wear(vec3 p): repeated footfall, 0 to 1. */
+  wear?: string;
+  // ---- water sheet
+  /** float shore(vec3 p): 0 at the edge, 1 in the water. */
+  shore?: string;
+  /** float deep(vec3 p): 1 where the water is too deep to see the bottom. */
+  deep?: string;
+  /** vec3 waterGlints(vec3 R, float wR): sharp reflections of lights specific to the level. */
+  waterGlints?: string;
+  // ---- indirect light rays
+  /** vec3 skyRay(vec3 d): what a ray sees when it hits nothing. */
+  skyRay?: string;
+  /**
+   * bool rayStop(vec3 O, vec3 d, float t, out vec3 L): the ray stops before t (moving part, water); L receives its
+   * light.
+   */
+  rayStop?: string;
+  /** vec3 transmit(vec3 O, vec3 d, float t): colour picked up on the way (stained glass). */
+  transmit?: string;
+}
+
+/** Tints and absorption of the water, per metre. */
+export interface Water {
+  /** Water level. */
+  y: number;
+  /** Sheets: [x0, z0, x1, z1]. */
+  sheets: readonly (readonly [number, number, number, number])[];
+  /** Absorption of sunlight. */
+  absorption?: V3;
+  /** Own colour of a pool, then of open water. */
+  pool?: V3;
+  uncapped?: V3;
+}
+
+/** A planar mirror (puddles, water): the engine only renders its reflection inside the visible cells. */
+export interface Mirror {
+  y: number;
+  /**
+   * Cells: [x0, z0, x1, z1, dampness, closed]. Dampness below 0.55: ignored. closed = 1: ignored while `open()` is
+   * false.
+   */
+  cells: number[][];
+  /** Is the mirror worth rendering from here? */
+  active?(eye: T.Vector3): boolean;
+  /** Are the cells marked closed visible? */
+  open?(eye: T.Vector3): boolean;
+}
+
+/** Repeated object: one mesh, one material, and a matrix and tint per copy. */
+export interface Instances {
+  geo: T.BufferGeometry;
+  mat: string;
+  m: Float32Array | number[];
+  c: Float32Array | number[];
+  shadow: boolean;
+  /** Beyond this distance the object is no longer drawn. */
+  near?: number;
+  /** Takes part in the indirect light. */
+  bake?: boolean;
+  /** Lighter versions, and the on-screen radii (in pixels) below which they take over. */
+  lod?: T.BufferGeometry[];
+  threshold?: number[];
+  /** Average colour, for the indirect light. */
+  mean?: number[];
+}
+
+/** Dirty pane: triangles, position within the pane, age, normal pointing indoors. */
+export interface Pane {
+  v: number[];
+  uv: number[];
+  k: number;
+  n?: V3;
+}
+
+/** A part that moves: a door, a lift. The game moves it with engine.movers.get(name).place(matrix). */
+export interface MovingPart {
+  name: string;
+  geos: Map<string, T.BufferGeometry>;
+  /** Casts a sun shadow. true by default; false if the level computes it itself in sunFilter. */
+  shadow?: boolean;
+  /** Box at rest: it stops the indirect light and the player, and follows the part. For simple parts. */
+  box?: Box;
+}
+
+/** Mesh supplied ready-made by the level (distant landscape). d: material of the depth pass. */
+export interface CustomMesh {
+  o: T.Mesh;
+  m: T.Material;
+  d: T.Material | null;
+}
+
+/** The built world. */
+export interface World {
+  /** Static geometry, one entry per material. Attributes: position, normal, uv, color. */
+  geos: Map<string, T.BufferGeometry>;
+  /** Distant scenery: no sun shadow, no flashlight. */
+  far?: Map<string, T.BufferGeometry>;
+  instances?: Instances[];
+  collisions: Box[];
+  panes?: Pane[];
+  movers?: MovingPart[];
+  /** Meshes with their own programs: landscape() for a valley and its forest. */
+  meshes?(o: { uniforms: Uniforms; common: string }): CustomMesh[];
+}
+
+/** One stop of the benchmark: the camera moves from `from` to `to` in four seconds. */
+export interface TourStop {
+  name: string;
+  hour?: number;
+  flashlight?: boolean;
+  from: V3;
+  to: V3;
+  yaw: [number, number];
+  pitch: number;
+}
+
+/** Mood of the image at a given hour. */
+export interface Grading {
+  /** Bluish shadows: 0 to 1. */
+  tint: number;
+  exposure: number;
+  /** Held-back highlights: 0 to 1. */
+  highlights: number;
+}
+export interface TimeOfDay {
+  hour: number;
+  /** Height of the sun, in degrees. */
+  elevation: number;
+  /** 0 by day, 1 at night. */
+  night: number;
+}
+
+/** The player's body: skeleton and scans, or nothing for a bare camera. */
+export interface Character {
+  /** 27-bone mesh (see docs/character.md). */
+  model: string;
+  /** Pack of six scan layers. */
+  scans: string;
+}
+
+/** Background sounds, 0 to 1. */
+export interface Ambience {
+  wind?: number;
+  /** Echo of the room. */
+  echo?: number;
+  drips?: number;
+  creaks?: number;
+  crickets?: number;
+}
+
+/** A level: everything a game tells the engine. */
+export interface Level {
+  name: string;
+  spawn: { position: V3; yaw: number; pitch?: number };
+  /** Opening hour, 0 to 24. */
+  hour: number;
+  /** bearing: orientation of the level in degrees (0: the midday sun is towards +z). */
+  sun?: { bearing?: number; latitude?: number; declination?: number };
+  world: World;
+  materials: Record<string, Material>;
+  recipes?: Record<string, Recipe>;
+  /** Scans in a fixed order; the others follow as the recipes need them. */
+  scans?: string[];
+  /** Scans of the props placed in the level. */
+  props?: { layers: number; pack: (k: number) => string; cloth?: number; leaves?: number };
+  /** Volume where the indirect light is computed: corner, cell size in metres, number of probes per axis. */
+  probes: { min: V3; cell: number; n: V3 };
+  /** Volume covered by the sun shadow map; standoff: distance of occluders outside the volume. */
+  shadow: Box & { center?: V3; standoff?: number };
+  /** Rooms: their walls are used by reflections and, without a `zone` hook, to tell inside from outside. */
+  rooms?: Box[];
+  /** Viewpoint of the ambient reflections. */
+  reflectionProbe: V3;
+  water?: Water;
+  /** Sharp reflections: wet floors and water. If omitted, the water reflects wherever its sheets are. */
+  mirrors?: { puddles?: Mirror; water?: Mirror };
+  /** Floor height under (x, z), without props. y: height of the player. */
+  floor(x: number, z: number, y: number): number;
+  /** Depth of water at the player's feet. */
+  wadeDepth?(x: number, z: number, y: number): number;
+  /** Sound of footsteps here. */
+  footstep?(x: number, z: number, y: number): 'tile' | 'gravel' | 'water' | 'puddle' | 'metal';
+  /**
+   * Share of the outdoors in what the eye sees: 0 deep inside a room, 1 outside. Default: from the distance to the
+   * edge of the rooms.
+   */
+  outside?(eye: T.Vector3): number;
+  /** Wall outside the collision boxes hit by the flashlight beam; writes its normal. */
+  wall?(x: number, y: number, z: number, normal: T.Vector3): boolean;
+  /** The photographed sky of the level; otherwise a computed sky. */
+  sky?: { clouds: T.Texture; offset?: number; drift?: number; density?: number };
+  glsl?: Hooks;
+  /** Uniforms of the level, added to the engine's (or replacing them). */
+  uniforms?: Uniforms;
+  /** false: no body, only a camera. Default: the engine's character. */
+  character?: Character | false;
+  ambience?: Ambience;
+  look?: {
+    /**
+     * Exposure of the outdoors seen from deep inside a room: 0.14 recovers the windows like a photographer would, 1
+     * leaves them white.
+     */
+    outdoorExposure?: number;
+    /** Exposure: adaptation of the eye. */
+    eyeAdaptation?: [number, number];
+    /** Local blending of the exposures. */
+    fusion?: [number, number, number, number];
+    /** Thickness of the outdoor air. */
+    outdoorAir?: number;
+    /** Height of the treeline in sky reflections: 1 wooded hills, 0 bare horizon. */
+    horizon?: number;
+    /** Morning and evening mist: 1 mountain lake, 0 none. */
+    mist?: number;
+    /** View distance, in metres. */
+    viewDistance?: number;
+  };
+  grading?(m: TimeOfDay): Grading;
+  /** Dripping points: [x, z]. */
+  leaks?: [number, number][];
+  tour?: TourStop[];
+  /** Called every frame, once the camera is in place: animate moving parts and lights. */
+  onFrame?(dt: number, engine: Engine): void;
+}

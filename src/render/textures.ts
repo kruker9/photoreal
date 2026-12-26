@@ -1,0 +1,211 @@
+import * as T from 'three';
+
+const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
+quad.frustumCulled = false;
+const cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+  scn = new T.Scene();
+scn.add(quad);
+export function blit(r: T.WebGLRenderer, m: T.Material, rt: T.WebGLRenderTarget | null, layer = 0, mip = 0) {
+  quad.material = m;
+  r.setRenderTarget(rt, layer, mip);
+  r.render(scn, cam);
+}
+export const FSV = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0., 1.);
+}
+`;
+
+const N = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+vec2 hh(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return -1. + 2. * fract(sin(p) * 43758.5453);
+}
+float h1(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+float gn(vec2 p, float per, float s) {
+  vec2 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6. - 15.) + 10.);
+#define G(o) dot(hh(mod(i+o,per)+s),f-o)
+  return mix(mix(G(vec2(0.)), G(vec2(1., 0.)), u.x), mix(G(vec2(0., 1.)), G(vec2(1.)), u.x), u.y);
+}
+float fbm(vec2 p, float per, float s, int o) {
+  float a = .5, r = 0.;
+  p *= per;
+  for (int i = 0; i < 8; i++) {
+    if (i >= o) break;
+    r += a * gn(p, per, s + float(i) * 3.1);
+    p *= 2.;
+    per *= 2.;
+    a *= .52;
+  }
+  return r;
+}
+vec3 vor(vec2 p, float per, float s) {
+  p *= per;
+  vec2 i = floor(p), f = fract(p);
+  float a = 9., b = 9., id = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(x, y), c = mod(i + g, per) + s, o = .5 + .45 * hh(c);
+    float d = length(g + o - f);
+    if (d < a) {
+      b = a;
+      a = d;
+      id = h1(c);
+    } else if (d < b) b = d;
+  }
+  return vec3(a, b - a, id);
+}
+float sat(float x) {
+  return clamp(x, 0., 1.);
+}
+`;
+const NOISE =
+  N +
+  /* glsl */ `
+void main() {
+  vec2 u = vUv;
+  float a = fbm(u, 4., 101., 7), b = fbm(u, 8., 113., 7), c = fbm(u, 6., 127., 6), d = fbm(u, 40., 131., 3);
+  gl_FragColor = clamp(.5 + vec4(a * 1.45, b * 1.5, c * 1.5, d * 1.7), 0., 1.);
+}
+`;
+
+const FUSION = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tC, tN, tH;
+uniform float uPass;
+void main() {
+  vec3 h = texture2D(tH, vUv).rgb;
+  gl_FragColor = uPass < .5 ? vec4(texture2D(tC, vUv).rgb, h.r) : vec4(texture2D(tN, vUv).rgb, h.g);
+}
+`;
+
+/** Image pack: header size (4 bytes), JSON header { name: [start, length] }, then the AVIF images. */
+type Pack = { d: ArrayBuffer; o: number; h: Record<string, [number, number]> };
+const read = async (url: string): Promise<Pack> => {
+  const q = await fetch(url);
+  if (!q.ok) throw new Error(`missing file: ${url}`);
+  const d = await q.arrayBuffer(),
+    n = new DataView(d).getUint32(0, true);
+  return { d, o: 4 + n, h: JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, n))) };
+};
+const image = async ({ d, o, h }: Pack, k: string, srgb: boolean) => {
+  const [a, n] = h[k];
+  const i = await createImageBitmap(new Blob([new Uint8Array(d, o + a, n)], { type: 'image/avif' }), {
+    imageOrientation: 'flipY',
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
+  });
+  const t = new T.Texture(i as any);
+  t.flipY = false;
+  t.generateMipmaps = false;
+  t.minFilter = t.magFilter = T.LinearFilter;
+  if (srgb) t.colorSpace = T.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+};
+
+/** The scans of a level on the GPU. A: colour and height; B: relief, roughness, cavity. One layer per scan. */
+export type Layers = { A: T.Texture; B: T.Texture };
+type Tick = (part: number) => void;
+/** source: for each layer, the pack and the prefix of its three images (c colour, n relief, h height and cavity). */
+async function stack(
+  r: T.WebGLRenderer,
+  size: number,
+  layers: number,
+  source: (l: number) => Promise<[Pack, string]>,
+  tick: Tick = () => {},
+): Promise<Layers> {
+  const opt = {
+    type: T.UnsignedByteType,
+    minFilter: T.LinearMipmapLinearFilter,
+    magFilter: T.LinearFilter,
+    generateMipmaps: false,
+    depthBuffer: false,
+    wrapS: T.RepeatWrapping,
+    wrapT: T.RepeatWrapping,
+    anisotropy: Math.min(16, r.capabilities.getMaxAnisotropy()),
+  } as const;
+  const A = new T.WebGLArrayRenderTarget(size, size, layers, { ...opt, colorSpace: T.SRGBColorSpace } as any),
+    B = new T.WebGLArrayRenderTarget(size, size, layers, opt as any);
+  const m = new T.ShaderMaterial({
+    vertexShader: FSV,
+    fragmentShader: FUSION,
+    uniforms: { tC: { value: null }, tN: { value: null }, tH: { value: null }, uPass: { value: 0 } },
+    depthTest: false,
+    depthWrite: false,
+  });
+  let next = 0,
+    done = 0;
+  const worker = async () => {
+    for (;;) {
+      const l = next++;
+      if (l >= layers) return;
+      const [p, k] = await source(l),
+        threeLayers = await Promise.all([image(p, k + 'c', true), image(p, k + 'n', false), image(p, k + 'h', false)]);
+      ['tC', 'tN', 'tH'].forEach((u, i) => (m.uniforms[u].value = threeLayers[i]));
+      m.uniforms.uPass.value = 0;
+      blit(r, m, A, l);
+      m.uniforms.uPass.value = 1;
+      blit(r, m, B, l);
+      for (const t of threeLayers) {
+        t.dispose();
+        (t.image as any as ImageBitmap).close();
+      }
+      tick(++done / layers);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const gl = r.getContext() as WebGL2RenderingContext;
+  for (const t of [A.texture, B.texture]) {
+    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, (r.properties.get(t) as any).__webglTexture);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  }
+  r.state.reset();
+  r.setRenderTarget(null);
+  return { A: A.texture, B: B.texture };
+}
+
+/** One file per scan: the engine's library (assets/scans). */
+export const loadScans = (r: T.WebGLRenderer, size: number, urls: string[], tick?: Tick) =>
+  stack(r, size, urls.length, async (l) => [await read(urls[l]), ''], tick);
+
+/** Packs of six layers, images named 00c, 00n, 00h, 01c…: props and character. */
+export function loadLayers(r: T.WebGLRenderer, size: number, layers: number, url: (k: number) => string, tick?: Tick) {
+  const p = Array.from({ length: Math.ceil(layers / 6) }, (_, k) => read(url(k)));
+  return stack(r, size, layers, async (l) => [await p[Math.floor(l / 6)], String(l).padStart(2, '0')], tick);
+}
+
+/**
+ * Noise shared by every material, and its copy for the CPU: the game thus knows where the puddles drawn by the GPU
+ * are.
+ */
+export function createNoise(r: T.WebGLRenderer) {
+  const C = 1024,
+    rt = new T.WebGLRenderTarget(C, C, {
+      type: T.UnsignedByteType,
+      minFilter: T.LinearMipmapLinearFilter,
+      magFilter: T.LinearFilter,
+      depthBuffer: false,
+      wrapS: T.RepeatWrapping,
+      wrapT: T.RepeatWrapping,
+      anisotropy: 8,
+      generateMipmaps: true,
+    });
+  blit(r, new T.ShaderMaterial({ vertexShader: FSV, fragmentShader: NOISE, depthTest: false }), rt);
+  const px = new Uint8Array(C * C * 4);
+  r.readRenderTargetPixels(rt, 0, 0, C, C, px);
+  r.setRenderTarget(null);
+  const at = (v: number) => ((((v % 1) + 1) % 1) * C) | 0;
+  return {
+    texture: rt.texture,
+    /** texture(uNoise, vec2(x, y))[channel], without filtering. */
+    read: (x: number, y: number, channel: 0 | 1 | 2 | 3) => px[(at(y) * C + at(x)) * 4 + channel] / 255,
+  };
+}
+export type Noise = ReturnType<typeof createNoise>;

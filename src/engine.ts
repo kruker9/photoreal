@@ -1,0 +1,659 @@
+import * as T from 'three';
+import { FramePacer } from './pacer';
+import { triangles } from './geometry/triangles';
+import { Controls } from './player/controls';
+import { Body } from './player/body';
+import { Player } from './player/player';
+import { Flashlight, type Carrier } from './player/flashlight';
+import type { Box, Grading, Level, Uniforms, V3 } from './level';
+import { MaterialCompiler, usedScans } from './materials/compiler';
+import { Benchmark } from './benchmark';
+import { Celestial } from './render/celestial';
+import { Stage, type Mover } from './render/stage';
+import { common } from './render/glsl/library';
+import { rayHooks } from './render/glsl/hooks';
+import { grading, smoothstep, applyHour } from './render/hour';
+import { Shadows } from './render/shadows';
+import { Character } from './render/character';
+import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
+import { Reflections } from './render/reflections';
+import { RTGI } from './render/rtgi';
+import { type Noise, loadLayers, loadScans, createNoise } from './render/textures';
+import { Sound } from './sound/sound';
+
+/** What the engine hands to the game to build its level. */
+export interface Toolkit {
+  r: T.WebGLRenderer;
+  noise: Noise;
+  test: boolean;
+  /** Address of an engine file: scans, character, landscape. */
+  asset(name: string): string;
+}
+export interface Options {
+  canvas: HTMLCanvasElement;
+  /** Folder of the engine files, served by the Vite plugin. */
+  assets?: string;
+  /** Loading progress: what is being prepared, and how much is done, 0 to 1. */
+  onProgress?(label: string, part: number): void;
+  /** Play begins or stops. */
+  onPlayingChange?(playing: boolean): void;
+  /** A key pressed during play. F already toggles the flashlight. */
+  onKey?(code: string): void;
+  /** After every frame. */
+  onFrame?(dt: number, pending: number): void;
+  settings?: Partial<Settings>;
+  /** Reproducible images, with no loop and no sound: automated checks, even without a GPU. */
+  test?: boolean;
+  /** Indirect light: 'realtime', or 'flat' for a quick check. */
+  lighting?: 'realtime' | 'flat';
+  /** Rays per probe, 192 by default. */
+  rays?: number;
+  /** Side of the scans, in pixels. */
+  scans?: number;
+  /** Reports shader errors (slower to load). */
+  checkShaders?: boolean;
+  /** Measuring flags added to every material: HOLE (carved wall), ALB (colours without light). */
+  flags?: Record<string, number>;
+}
+
+const f = (value: number) => ({ value }),
+  v3 = (x = 0, y = 0, z = 0) => ({ value: new T.Vector3(x, y, z) }),
+  v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new T.Vector4(x, y, z, w) }),
+  list = <A>(n: number, g: () => A) => ({ value: Array.from({ length: n }, g) });
+const halton = (i: number, b: number) => {
+  let fr = 1,
+    v = 0;
+  while (i > 0) {
+    fr /= b;
+    v += fr * (i % b);
+    i = Math.floor(i / b);
+  }
+  return v;
+};
+const nextTask = () => new Promise<void>((ok) => setTimeout(ok, 0));
+
+/** A running level. Created by createEngine(). */
+export class Engine<L extends Level = Level> {
+  readonly settings: Settings;
+  readonly camera = new T.PerspectiveCamera(62, 16 / 9, 0.05, 9000);
+  readonly pacer: FramePacer;
+  readonly controls: Controls;
+  readonly sound: Sound;
+  /** Name of the graphics card. */
+  readonly gpuName: string;
+  /** Speed of time: 0 stopped, 1 real, 60 one hour per minute; negative runs backwards. */
+  timeScale = 0;
+  /** Chosen resolution: 'screen', or a width in pixels (3840 for 4K). */
+  resolution: 'screen' | number = 'screen';
+  /** Outside view, to check the character. */
+  freeView: { from: V3; to: V3 } | null = null;
+  /** Light when the world changes: slices retraced per frame, then a stronger relight during n frames. */
+  reaction = { slices: 5, factor: 2, blend: 0.8, images: 36 };
+  /** Probes relit every frame, in slices. */
+  slices = 10;
+  private _hour: number;
+  private time = 0;
+  private grade: Grading = { tint: 0.6, exposure: 1, highlights: 0 };
+  private live = 120;
+  private fresh = 0;
+  /** Face of the ambient reflection to refresh, and seconds since the last refresh. */
+  private face = -1;
+  private age = 99;
+  private ripple = 0;
+  private leak = 0;
+  private retracePending = false;
+  private benchmark: Benchmark | null = null;
+  private celestial: Celestial;
+  private last = 0;
+
+  /** @internal Use createEngine(). */
+  constructor(
+    readonly o: Options,
+    readonly r: T.WebGLRenderer,
+    readonly level: L,
+    readonly uniforms: Uniforms,
+    private clouds: T.Vector3,
+    readonly shadows: Shadows,
+    readonly reflections: Reflections,
+    /** Probes of the indirect light; null with flat lighting. */
+    readonly probes: RTGI | null,
+    readonly stage: Stage,
+    readonly image: Pipeline,
+    readonly player: Player,
+    readonly flashlight: Flashlight,
+    readonly character: Character | null,
+  ) {
+    this.settings = image.settings;
+    this.camera.far = level.look?.viewDistance ?? 9000;
+    this.celestial = new Celestial(level.sun);
+    this._hour = level.hour;
+    this.pacer = new FramePacer(r);
+    this.sound = new Sound(level.ambience);
+    this.sound.drop = level.leaks?.length ? () => this.drip() : null;
+    this.controls = new Controls(o.canvas, player, {
+      onPlayingChange: (b) => {
+        if (b) this.sound.start();
+        o.onPlayingChange?.(b);
+      },
+      onKey: (c) => {
+        if (c === 'KeyF') {
+          flashlight.lit = !flashlight.lit;
+          this.sound.click();
+        }
+        o.onKey?.(c);
+      },
+    });
+    player.onStep = (e) => {
+      const s = level.footstep?.(e.x, e.z, e.y) ?? 'gravel';
+      this.sound.step(s, e.run, e.land);
+      if (s === 'water' || s === 'puddle') this.addRipple(e.x, e.z, s === 'water' ? 1 : 0.55);
+    };
+    const e = r.getContext().getExtension('WEBGL_debug_renderer_info');
+    this.gpuName = e
+      ? String(r.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL)).replace(/^ANGLE \(|\)$/g, '')
+      : 'unknown GPU';
+    this.updateSky();
+  }
+
+  // ---------------- current light ----------------
+  /** Time of day, 0 to 24. Writing it updates all the light at once. */
+  get hour() {
+    return this._hour;
+  }
+  set hour(h: number) {
+    this._hour = h;
+    this.updateSky();
+    this.relight();
+    this.cutCamera();
+  }
+  private updateSky() {
+    const { level } = this,
+      m = applyHour(this.uniforms, this.celestial, this._hour, level.look?.mist ?? 1, this.clouds);
+    this.grade = (level.grading ?? grading)(m);
+    this.sound.night = m.night;
+    this.live = 120;
+  }
+  /** Full indirect light, every bounce included. */
+  relight() {
+    if (!this.probes) return;
+    this.shadows.sun(this.stage);
+    this.probes.full(5);
+  }
+  /** Camera cut: the image is not blended with the previous one. */
+  cutCamera() {
+    this.image.reset = 2;
+    this.age = 99;
+  }
+  /** A light or a part has changed: the indirect light catches up as fast as it can. */
+  refresh(reflections = true) {
+    this.live = 120;
+    this.fresh = this.reaction.images;
+    if (reflections) this.age = 99;
+  }
+  /** The world has changed: traces the rays again. carve: emptied boxes; addBoxes: solid boxes, with their colour. */
+  editWorld(carve: Box[], addBoxes: (Box & { col?: number[] })[] = this.pieces()) {
+    const s = this.probes;
+    this.shadows.invalidate();
+    if (!s) return;
+    s.cut = carve as any;
+    s.add = addBoxes as any;
+    s.retrace();
+  }
+  private pieces() {
+    return [...this.stage.movers.values()].flatMap((m) => m.box ?? []);
+  }
+  /** Called when a moving part moves. */
+  moverChanged(m: Mover) {
+    if (m.piece.shadow !== false) this.shadows.invalidate();
+    if (m.piece.box) {
+      this.player.mob = this.pieces();
+      this.retracePending = true;
+    }
+    this.refresh(false);
+  }
+  get movers() {
+    return this.stage.movers;
+  }
+  /**
+   * Point light (fire, lantern, bulb), 8 at most. Range in metres; negative: no halo and no body shadow. Zero colour:
+   * off.
+   */
+  setLight(i: number, p: V3, color: V3, range: number) {
+    this.uniforms.uPtP.value[i].set(...p, range);
+    this.uniforms.uPtC.value[i].set(...color);
+  }
+  /** A ring on the water. */
+  addRipple(x: number, z: number, force = 1) {
+    this.uniforms.uRip.value[this.ripple++ % 8].set(x, z, this.time, force);
+  }
+  /** A drop falls: the ring and the sound in the same place. */
+  private drip(): [number, number] {
+    const l = this.level.leaks!,
+      [x, z] = l[Math.random() < 0.5 ? 0 : this.leak++ % l.length],
+      v = new T.Vector3(x, this.level.water?.y ?? 0, z).sub(this.camera.position),
+      d = v.length();
+    this.addRipple(x + (Math.random() - 0.5) * 0.05, z, 0.5);
+    const right = v.dot(new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)) / d;
+    return [Math.max(-0.9, Math.min(0.9, right)), 1.5 / (1 + d / 9)];
+  }
+
+  // ---------------- one frame ----------------
+  private indirect() {
+    const s = this.probes;
+    if (!s) return;
+    const flashlight = this.flashlight.k > 0.01,
+      flowing = this.timeScale !== 0,
+      { reaction: q } = this;
+    if (this.retracePending && s.trace(0) >= 1) {
+      this.retracePending = false;
+      s.add = this.pieces() as any;
+      s.retrace();
+    }
+    if (s.trace(q.slices) < 1) {
+      this.live = 120;
+      this.fresh = q.images;
+    } else if (this.fresh > 0) this.fresh--;
+    if (flashlight) this.live = Math.max(this.live, 40);
+    if (this.live === 120 || (flashlight && s.calm > 0)) s.live();
+    if (this.live-- <= 0) {
+      const { cost } = this.pacer;
+      s.settle(cost < 5.4 ? 3 : cost < 6.6 ? 2 : 1);
+    } else if (this.fresh > 0) s.update(this.slices * q.factor, q.blend);
+    else if (flashlight && this.live < 40) s.update(6, 0.5, this.uniforms.uBouncePos.value.z);
+    else if (flowing && !flashlight) s.update(4, 0.35);
+    else s.update(this.slices, 0.5);
+  }
+  /** Ambient reflection: refreshed whenever the light changes, one face per frame. */
+  private ambience(dt: number) {
+    const { reflections, stage, image } = this,
+      flowing = this.timeScale !== 0 && image.frame > 4;
+    this.age += dt;
+    if (this.face < 0 && this.age > (flowing ? 1.5 : 90)) {
+      this.age = 0;
+      if (!flowing && (image.reset || image.frame < 9)) {
+        reflections.ambience(stage);
+        return;
+      }
+      this.face = 0;
+      if (!flowing) return;
+    }
+    if (this.face < 0) return;
+    reflections.ambience(stage, this.face);
+    if (++this.face > 5) this.face = -1;
+  }
+  /** Share of the outdoors in what the eye sees. */
+  private outside(eye: T.Vector3) {
+    const { level } = this;
+    if (level.outside) return level.outside(eye);
+    let backdrop = 0;
+    for (const { min, max } of level.rooms ?? [])
+      backdrop = Math.max(backdrop, Math.min(eye.x - min[0], max[0] - eye.x, eye.z - min[2], max[2] - eye.z));
+    return 1 - smoothstep(0, 4, backdrop);
+  }
+
+  /** Renders a w × h image to the screen, or to `output`. */
+  render(dt: number, w: number, h: number, output: T.WebGLRenderTarget | null = null) {
+    const { uniforms: G, image, camera: cam, settings: S, r, stage, player, flashlight, character, o } = this,
+      body = character?.body;
+    this.time += dt;
+    G.uTime.value = this.time;
+    G.uFrame.value = image.frame % 1024;
+    image.resize(w, h);
+    G.uRes.value.set(image.w, image.h);
+    if (this.timeScale) {
+      this._hour = (this._hour + (dt * this.timeScale) / 3600 + 24) % 24;
+      if (image.frame % 6 === 0) this.updateSky();
+    }
+    this.shadows.sun(stage);
+    this.indirect();
+    this.ambience(dt);
+
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    const [ox, oy] = overscan(w / h, S.lens),
+      e = cam.projectionMatrix.elements;
+    e[0] /= ox;
+    e[5] /= oy;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    cam.updateMatrixWorld(true);
+    // jitter by a fraction of a pixel: temporal smoothing turns it into clean edges
+    const n = (image.frame % 16) + 1,
+      jittered = cam.projectionMatrix.clone();
+    jittered.elements[8] += ((halton(n, 2) - 0.5) * 2) / image.w;
+    jittered.elements[9] += ((halton(n, 3) - 0.5) * 2) / image.h;
+
+    this.level.onFrame?.(dt, this);
+    const outdoorExposure = this.level.look?.outdoorExposure ?? 0.14;
+    G.uOutdoorExposure.value =
+      outdoorExposure + (1 - outdoorExposure) * Math.max(this.outside(cam.position), G.uNight.value);
+    body?.update(dt, player, cam, flashlight.lit, image.reset > 0 || !!o.test);
+    if (this.freeView) {
+      cam.position.set(...this.freeView.from);
+      cam.lookAt(...this.freeView.to);
+      cam.updateMatrixWorld(true);
+    }
+    flashlight.image(dt, body ?? this.cameraCarrier(), this.shadows, stage);
+    if (character) {
+      G.uCapN.value = player.caps(G.uCaps.value);
+      this.shadows.body(stage, player.pos, character.light);
+    }
+    const light = character?.light ?? (() => false);
+    if (S.reflections) this.reflections.render(stage, cam, jittered, image.refl, image.frame < 3 || !!o.test, light);
+
+    const right = cam.projectionMatrix.clone();
+    cam.projectionMatrix.copy(jittered);
+    cam.projectionMatrixInverse.copy(jittered).invert();
+    const end = image.m.end.uniforms;
+    end.uGr.value.x = this.grade.tint;
+    end.uG2.value.z = this.grade.exposure;
+    end.uG2.value.w = this.grade.highlights;
+    const halfAngle = Math.atan(Math.hypot(1 / jittered.elements[0], 1 / jittered.elements[5]));
+    stage.crowd.update(cam, halfAngle, image.frame < 3);
+    character?.aimAt(cam);
+    const visible = (d: (typeof stage.draws)[number]) =>
+      d.body
+        ? character!.visible(d, !!this.freeView)
+        : !d.role && (!d.nearest || d.center.distanceTo(cam.position) < d.nearest + 7);
+    r.setRenderTarget(image.main);
+    r.clear();
+    stage.depth(true);
+    stage.show((d) => !!d.d && visible(d), false, false);
+    r.render(stage.scene, cam);
+    stage.depth(false);
+    stage.show(visible, true, true);
+    stage.paint(r, cam);
+    r.setRenderTarget(image.vel);
+    r.setClearColor(0, 0);
+    r.clear();
+    if (character) {
+      const vp = new T.Matrix4().multiplyMatrices(right, cam.matrixWorldInverse);
+      character.velocities(r, cam, image.depth, image.reset ? vp : image.pvp, vp);
+    }
+    cam.projectionMatrix.copy(right);
+    cam.projectionMatrixInverse.copy(right).invert();
+    image.post(cam, jittered, dt, w, h, output);
+  }
+  /** Without a character, the flashlight is held just right of the eye. */
+  private cameraCarrier(): Carrier {
+    const { camera: c } = this;
+    return {
+      lampPos: new T.Vector3(0.18, -0.2, -0.1).applyMatrix4(c.matrixWorld),
+      lampDir: new T.Vector3(0, 0, -1).transformDirection(c.matrixWorld),
+      up: true,
+    };
+  }
+
+  // ---------------- loop ----------------
+  /** Image size, from the screen. */
+  size(): [number, number] {
+    const d = this.o.test
+        ? 1
+        : this.resolution === 'screen'
+          ? Math.min(devicePixelRatio, 2)
+          : this.resolution / innerWidth,
+      w = Math.round(innerWidth * d),
+      h = Math.round(innerHeight * d);
+    this.r.setPixelRatio(1);
+    this.r.setSize(w, h, false);
+    return [w, h];
+  }
+  /** Compiles everything before entering, then renders a few complete images with the flashlight on. */
+  async prepare(progress: (label: string, part: number) => Promise<void>) {
+    const { r, stage, probes, camera, player, flashlight } = this,
+      pieces = this.pieces();
+    await progress('lighting', 0.75);
+    if (pieces.length) {
+      player.mob = pieces;
+      this.editWorld([]);
+    }
+    for (let k = probes ? 0 : 1; k < 1;) {
+      k = probes!.trace(5);
+      await progress('indirect light', 0.75 + k * 0.05);
+    }
+    this.relight();
+    player.update(0.001, camera);
+    player.setLook(player.yaw, player.pitch);
+    if (this.o.test) return;
+    const gl = r.getContext();
+    stage.depth(true);
+    const jobs = [r.compileAsync(stage.scene, camera)];
+    stage.depth(false);
+    jobs.push(r.compileAsync(stage.scene, camera));
+    // without a flush, Chrome keeps the last compilation waiting for more than twenty seconds
+    gl.flush();
+    const timer = setInterval(() => gl.flush(), 50);
+    await progress('compiling materials', 0.8);
+    await Promise.all(jobs);
+    clearInterval(timer);
+    flashlight.force(true);
+    const [w, h] = this.size();
+    for (let i = 0; i < 4; i++) {
+      this.render(1 / 60, w, h);
+      await progress('lighting', 0.85 + i * 0.04);
+    }
+    flashlight.force(false);
+    this.cutCamera();
+  }
+  /** Starts the frame loop. */
+  start() {
+    const { r, player, pacer, controls, sound } = this;
+    this.last = performance.now();
+    r.setAnimationLoop((t) => {
+      const pending = t - this.last;
+      if (!controls.playing && !this.benchmark && pending < 32) return; // menu: 30 frames per second are enough
+      if (!pacer.ready(pending)) return;
+      this.last = t;
+      const dt = Math.min(0.1, Math.max(0.0005, pending / 1000)),
+        [w, h] = this.size();
+      if (!controls.playing || this.benchmark) player.keys.clear();
+      if (this.benchmark && !this.benchmark.image(dt)) this.benchmark = null;
+      player.update(dt, this.camera);
+      sound.tick(dt);
+      r.info.reset();
+      pacer.begin();
+      this.render(dt, w, h);
+      pacer.end();
+      this.o.onFrame?.(dt, pending / 1000);
+    });
+  }
+  /** Measures smoothness along the level's tour and returns a report. */
+  runBenchmark(stops = this.level.tour ?? []): Promise<string> {
+    if (!stops.length) return Promise.reject(new Error('this level has no benchmark tour'));
+    return new Promise((ok) => (this.benchmark = new Benchmark(this, stops, ok)));
+  }
+}
+
+/** Probe grid holding a single value: uniform indirect light, for checks without a GPU. */
+const plates = () =>
+  [
+    [0.09, 0.012, 0.02, 0.004],
+    [0.1, 0.012, 0.022, 0.004],
+    [0.125, 0.013, 0.028, 0.005],
+  ].map((v) => {
+    const t = new T.Data3DTexture(new Float32Array(v), 1, 1, 1);
+    t.type = T.FloatType;
+    t.format = T.RGBAFormat;
+    t.needsUpdate = true;
+    return t;
+  });
+const empty = () => {
+  const t = new T.Data3DTexture(new Uint32Array(4), 1, 1, 1);
+  t.format = T.RGBAIntegerFormat;
+  t.type = T.UnsignedIntType;
+  t.internalFormat = 'RGBA32UI';
+  t.needsUpdate = true;
+  return t;
+};
+const pixel = () => {
+  const t = new T.DataTexture(new Uint8Array(4), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
+
+/** Builds a level and returns the engine, ready to play. Then call start(), and controls.enter() from a click. */
+export async function createEngine<L extends Level>(
+  create: L | ((e: Toolkit) => L | Promise<L>),
+  o: Options,
+): Promise<Engine<L>> {
+  const test = !!o.test,
+    progress = async (t: string, p: number) => {
+      o.onProgress?.(t, p);
+      await nextTask();
+    },
+    folder = (o.assets ?? './photoreal/').replace(/\/?$/, '/'),
+    asset = (n: string) => folder + n;
+  await progress('starting', 0.05);
+  const r = new T.WebGLRenderer({
+    canvas: o.canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+    alpha: false,
+    stencil: false,
+    depth: false,
+    preserveDrawingBuffer: test,
+  });
+  r.outputColorSpace = T.LinearSRGBColorSpace;
+  r.toneMapping = T.NoToneMapping;
+  r.autoClear = false;
+  r.info.autoReset = false;
+  r.debug.checkShaderErrors = test || !!o.checkShaders;
+  for (const x of ['OES_texture_float_linear', 'EXT_color_buffer_float']) r.getContext().getExtension(x);
+
+  await progress('building the level', 0.12);
+  const noise = createNoise(r),
+    level = typeof create === 'function' ? await create({ r, noise, test, asset }) : create,
+    { world, probes: s, glsl = {}, look = {} } = level;
+  if (s.n[2] > 96) throw new Error('at most 96 probes along z (probes.n[2])');
+
+  await progress('loading materials', 0.45);
+  const size = o.scans ?? (test ? 1024 : 2048),
+    names = usedScans(level),
+    character =
+      level.character === false
+        ? null
+        : (level.character ?? { model: asset('character/body.bin'), scans: asset('character/scans.bin') });
+  // no await inside the loop: everything downloads at the same time
+  const [layers, body, skin, props] = await Promise.all([
+    loadScans(
+      r,
+      size,
+      names.map((n) => asset(`scans/${n}.bin`)),
+      (k) => o.onProgress?.('loading materials', 0.2 + k * 0.38),
+    ),
+    character && Body.load(character.model),
+    character && loadLayers(r, size, 6, () => character.scans),
+    level.props ? loadLayers(r, size, level.props.layers, level.props.pack) : null,
+  ]);
+
+  await progress('indirect light', 0.6);
+  const [nx, ny, nz] = s.n,
+    [g0, g1, g2] = plates();
+  // uniforms shared by every program; those of the shadows and reflections are added to them
+  const G: Uniforms = {
+    uMist: v4(0.0004, 1, 0.1, 0),
+    uTime: f(0),
+    uFrame: f(0),
+    uRefl: f(0),
+    uClipY: f(-99),
+    uWaterY: f(level.water?.y ?? -999),
+    uWet: f(0),
+    uRes: { value: new T.Vector2() },
+    uSunDir: v3(0, 1, 0),
+    uSunCol: v3(),
+    uSkyZen: v3(),
+    uSkyHor: v3(),
+    uMoonDir: v3(0, 1, 0),
+    uNight: f(0),
+    uGI0: { value: g0 },
+    uGI1: { value: g1 },
+    uGI2: { value: g2 },
+    uGIP: { value: empty() },
+    uGIK: f(1.6),
+    uGIMin: v3(...s.min),
+    uGIScale: v3(1 / (s.cell * nx), 1 / (s.cell * ny), 1 / (s.cell * nz)),
+    uGISpan: v3(0.5 / nx, 0.5 / ny, 0.5 / nz),
+    uTorchPos: v3(),
+    uTorchDir: v3(0, 0, -1),
+    uTorchCol: v3(),
+    uBouncePos: v3(),
+    uBounceCol: v3(),
+    uBounceN: v3(0, 1, 0),
+    uCaps: list(32, () => new T.Vector4()),
+    uCapN: f(0),
+    uRip: list(8, () => new T.Vector4(0, 0, -99, 0)),
+    uNoise: { value: noise.texture },
+    uPtP: list(8, () => new T.Vector4(0, -50, 0, 1)),
+    uPtC: list(8, () => new T.Vector3()),
+    uBulb: f(0),
+    uWaves: v4(1.6, 1, 0.6, 1),
+    uFri: { value: new T.Vector2(1.5, 1) },
+    uGlint: v4(110, 14, 500, 5),
+    uSway: f(0.02),
+    uOutdoorExposure: f(1),
+    uHoleA: v3(0, -99, 0),
+    uHoleB: v3(0, -99, 0),
+  };
+  const shadows = new Shadows(r, G, level.shadow, test),
+    reflections = new Reflections(r, G, level, test);
+  Object.assign(G, level.uniforms);
+  const library = common(glsl, {
+    rooms: level.rooms,
+    water: level.water,
+    mirrors: [reflections.mirrors[0]?.y ?? 0, reflections.mirrors[1]?.y ?? -999],
+    horizon: look.horizon,
+  });
+  let probes: RTGI | null = null;
+  if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
+    probes = new RTGI(
+      r,
+      { min: s.min, cell: s.cell, n: s.n },
+      triangles(world, level.materials),
+      G,
+      // the hits of the whole grid share one texture: fewer rays on GPUs with small textures or for deep grids
+      Math.min(o.rays ?? 192, Math.floor(r.capabilities.maxTextureSize / s.n[2]) - 6),
+      library,
+      rayHooks(glsl),
+    );
+    probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
+  }
+  const U: Uniforms = { ...G, uSetA: { value: layers.A }, uSetB: { value: layers.B }, ...reflections.uniforms },
+    compiler = new MaterialCompiler(level, library, U, props, names, o.flags),
+    clouds = new T.Vector3(),
+    { sky } = level;
+  let engine: Engine<L> | null = null;
+  const stage = new Stage(
+    compiler,
+    level,
+    world,
+    U,
+    library,
+    {
+      uClouds: { value: sky?.clouds ?? pixel() },
+      uNua: { value: clouds },
+      uNu: v4(sky?.offset ?? 0, sky?.drift ?? 0.0000035, sky ? (sky.density ?? 1) : 0, 0),
+    },
+    (m) => engine?.moverChanged(m),
+  );
+  const { position, yaw, pitch = 0 } = level.spawn,
+    player = new Player(world.collisions, level);
+  player.pos.set(...position);
+  player.setLook(yaw, pitch);
+  engine = new Engine(
+    o,
+    r,
+    level,
+    G,
+    clouds,
+    shadows,
+    reflections,
+    probes,
+    stage,
+    new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
+    player,
+    new Flashlight(G, player, level.wall?.bind(level)),
+    body && skin ? new Character(body, stage, compiler, skin) : null,
+  );
+  await engine.prepare(progress);
+  await progress('ready', 1);
+  return engine;
+}

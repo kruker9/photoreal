@@ -1,0 +1,428 @@
+import type { Hooks } from '../../level';
+import { hooks, type Constants } from './hooks';
+
+/**
+ * GLSL library shared by every pass: noise, probes, sky, shadows, flashlight, water. The hooks of the level are
+ * inserted here.
+ */
+export function common(c: Hooks = {}, constants: Constants = {}): string {
+  const level = hooks(c, constants);
+  return /* glsl */ `
+precision highp float;
+precision highp sampler3D;
+precision highp sampler2DArray;
+#define PI 3.14159265
+uniform float uTime, uFrame, uRefl, uClipY, uWaterY, uWet;
+uniform vec2 uRes;
+uniform vec3 uSunDir, uSunCol, uSkyZen, uSkyHor, uMoonDir;
+uniform float uNight;
+uniform sampler2D uShadow, uShadowS;
+uniform mat4 uShadowM;
+uniform vec3 uShadowInfo; // size m, depth m, texel
+uniform sampler3D uGI0, uGI1, uGI2;
+uniform vec3 uGIMin, uGISpan, uGIScale;
+uniform samplerCube uEnv;
+uniform vec3 uEnvPos;
+uniform vec3 uTorchPos, uTorchDir, uTorchCol, uBouncePos, uBounceCol, uBounceN;
+uniform sampler2D uTorchSh;
+uniform mat4 uTorchM;
+uniform vec4 uCaps[32];
+uniform float uCapN;
+uniform vec4 uRip[8];
+uniform sampler2D uNoise;
+uniform vec4 uPtP[8];
+uniform vec3 uPtC[8];
+uniform float uBulb;
+// fires and lanterns: position + range (negative: no halo in the air and no body shadow), colour; glare of the bulbs
+float sat(float x) {
+  return clamp(x, 0., 1.);
+}
+vec3 sat(vec3 x) {
+  return clamp(x, 0., 1.);
+}
+float lum(vec3 c) {
+  return dot(c, vec3(.2126, .7152, .0722));
+}
+float ign(vec2 p) {
+  p += 5.588238 * mod(uFrame, 64.);
+  return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715))));
+}
+vec4 h42(vec2 p) {
+  vec4 q = fract(p.xyxy * vec4(.1031, .1030, .0973, .1099));
+  q += dot(q, q.wzxy + 33.33);
+  return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+float h12(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * .1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+// ---- SH1 probes: returns E/pi ----
+vec3 giRaw(vec3 p, vec3 n, float sharp) {
+  vec3 q = clamp((p - uGIMin) * uGIScale + uGISpan, uGISpan, 1. - uGISpan);
+  vec4 a[3];
+  a[0] = textureLod(uGI0, q, 0.);
+  a[1] = textureLod(uGI1, q, 0.);
+  a[2] = textureLod(uGI2, q, 0.);
+  vec3 r;
+  for (int i = 0; i < 3; i++) {
+    float c0 = max(a[i].x, 1e-6);
+    vec3 c1 = a[i].yzw;
+    float l = length(c1);
+    float k = min(l / c0 * sharp, .98);
+    vec3 d = c1 / max(l, 1e-6);
+    float u = max(.5 + .5 * dot(d, n), 1e-5), pw = 1. + 2. * k, aa = (1. - k) / (1. + k);
+    r[i] = c0 * (aa + (1. - aa) * (pw + 1.) * pow(u, pw));
+  }
+  return r;
+}
+// ---- level: what the game says about the place (see Hooks in level.ts) ----
+uniform float uOutdoorExposure; // exposure of the outdoors seen from inside, like a photographer recovering the windows (1: no correction)
+${level}
+// careful read for surfaces: only clear probes count, and above all those in front of the surface
+uniform highp usampler3D uGIP;
+uniform float uGIK;
+struct Gi {
+  vec3 a;
+  mat3 b;
+};
+vec4 gi8(uint v) {
+  return (vec4(uvec4(v) >> uvec4(0u, 8u, 16u, 24u) & 255u) - 128.) / 127.;
+}
+Gi giGet(vec3 p, vec3 n) {
+  {
+    vec3 q = (p - uGIMin) * uGIScale, e = max(-q, q - 1.) / uGIScale;
+    float far = max(max(e.x, e.y), e.z);
+    if (far > .6 && nook(p) <= 0.) {
+      Gi s;
+      vec3 h = mix(uSkyZen, uSkyHor, .45), u = h * .72, b = h * .12 + uSunCol * max(uSunDir.y, 0.) * .016;
+      s.a = (u + b) * .5;
+      vec3 w = (u - b) * .25;
+      s.b = mat3(vec3(0., w.r, 0.), vec3(0., w.g, 0.), vec3(0., w.b, 0.));
+      return s;
+    }
+  }
+  ivec3 sz = textureSize(uGIP, 0);
+  vec3 P = p + n * .3;
+  float cell = 1. / (uGIScale.x * float(sz.x));
+  vec3 g = clamp((P - uGIMin) / cell, vec3(0.), vec3(sz) - 1.001), b = floor(g), f = g - b, o = p + n * .05;
+  Gi r;
+  r.a = vec3(0.);
+  r.b = mat3(0.);
+  float sw = 0., ps = opening(o);
+  int zo = zone(o);
+  for (int c = 0; c < 8; c++) {
+    vec3 e = vec3(float(c & 1), float(c >> 1 & 1), float(c >> 2 & 1)), k = mix(1. - f, f, e);
+    float w = k.x * k.y * k.z;
+    if (w < .001) continue;
+    uvec4 t = texelFetch(uGIP, ivec3(b + e), 0);
+    if ((t.w >> 8 & 1u) == 0u) continue;
+    vec3 d = uGIMin + (b + e) * cell - o;
+    if (zone(d + o) != zo) {
+      w *= ps;
+      if (w < .001) continue;
+    }
+    float s = dot(d, n) * inversesqrt(dot(d, d) + 1e-6) * .5 + .5;
+    w *= s * s + .02;
+    vec3 a = vec3(uvec3(t.x) >> uvec3(0u, 9u, 18u) & 511u) * exp2(float(t.x >> 27u) - 24.);
+    vec4 y = gi8(t.y), z = gi8(t.z);
+    r.a += a * w;
+    r.b += mat3(y.xyz * a.r, vec3(y.w, z.xy) * a.g, vec3(z.zw, (float(t.w & 255u) - 128.) / 127.) * a.b) * w;
+    sw += w;
+  }
+  if (sw > 1e-6) {
+    r.a /= sw;
+    r.b *= 1. / sw;
+  } else {
+    vec3 q = clamp((P - uGIMin) * uGIScale + uGISpan, uGISpan, 1. - uGISpan);
+    vec4 A = textureLod(uGI0, q, 0.), B = textureLod(uGI1, q, 0.), C = textureLod(uGI2, q, 0.);
+    r.a = vec3(A.x, B.x, C.x);
+    r.b = mat3(A.yzw, B.yzw, C.yzw);
+  }
+  float ql = nook(p);
+  if (ql > 0.) {
+    ql = exp2(-1.1 * ql);
+    r.a *= ql;
+    r.b *= ql;
+  }
+  return r;
+}
+// light received in direction n: linear and exact for wide light, tightened for concentrated light
+vec3 giEval(Gi g, vec3 n) {
+  vec3 r;
+  for (int i = 0; i < 3; i++) {
+    float c0 = max(g.a[i], 1e-6);
+    vec3 c1 = g.b[i];
+    float l = length(c1), k = min(l / c0, .98), dt = dot(c1, n), u = max(.5 + .5 * dt / max(l, 1e-6), 1e-5),
+      pw = 1. + 2. * k, aa = (1. - k) / (1. + k);
+    r[i] = mix(max(c0 + 2. * dt, 0.), c0 * (aa + (1. - aa) * (pw + 1.) * pow(u, pw)), sat((k - .5) * 3.8));
+  }
+  return r;
+}
+vec3 giE(vec3 p, vec3 ng, vec3 n) {
+  return giEval(giGet(p, ng), n) * uGIK;
+}
+
+// ---- sky ----
+vec3 clearSky(vec3 d) {
+  float u = max(d.y, 0.);
+  vec3 c = mix(uSkyZen, uSkyHor, pow(1. - u, 4.)) * mix(1., .2, uNight);
+  float s = max(dot(d, uSunDir), 0.);
+  c += uSunCol * (pow(s, 6.) * .02 + pow(s, 48.) * .07) * (1. - uNight * .8);
+  if (uNight < .5) c += uSunCol * smoothstep(.99985, .99996, s) * 60.;
+  if (uNight > .01) {
+    float m = max(dot(d, uMoonDir), 0.);
+    vec2 g = vec2(atan(d.z, d.x) * 180., asin(clamp(d.y, -1., 1.)) * 180.);
+    vec2 id = floor(g);
+    float st = step(.9965, h12(id)) * smoothstep(.45, .1, length(fract(g) - .5));
+    c += uNight * (vec3(.75, .85, 1.) * (smoothstep(.99988, .99992, m) * 5. + pow(m, 700.) * .16 + pow(m, 40.) * .012)
+      +st * .12 * h12(id + 7.) * step(0., d.y));
+  }
+  return c;
+}
+// the same, with the treeline and the hills: for reflections, which do not see the valley
+vec3 sky(vec3 d) {
+  vec3 c = clearSky(d);
+  float a = atan(d.z, d.x);
+  float hz = HORIZON * (.045 + .05 * texture(uNoise, vec2(a * .35, .3)).r + .03 * texture(uNoise, vec2(a * 2.1, .6)).g);
+  vec3 far = mix(uSkyHor * .42 + uSunCol * .012, uSkyHor * .16, .45) * vec3(.72, .85, .72) * mix(1., .3, uNight);
+  c = mix(c, far, smoothstep(hz + .006, hz - .006, d.y));
+  c = mix(c, far * .7, smoothstep(.02, -.06, d.y));
+  return c;
+}
+
+// evening mist: the air turns blue and lighter with distance, golden on the sun side
+uniform vec4 uMist;
+vec3 mist(vec3 c, vec3 p) {
+  vec3 v = p - cameraPosition;
+  float d = length(v);
+  v /= d;
+  vec3 t = exp(-d * uMist.x * vec3(.80, 1., 1.30));
+  float m = max(dot(v, uSunDir), 0.), k = uMist.y;
+  vec3 h = mix(uSkyHor, uSkyZen, .30) * .74 + uSunCol * (pow(m, 6.) * .026 + pow(m, 40.) * .05) * (1. - uNight * .8);
+  float bas = exp(-max(p.y - uWaterY, 0.) * .045) * smoothstep(60., 420., d);
+  t *= 1. - uMist.z * bas;
+  return c * t + h * k * (1. - t);
+}
+
+// ---- sun shadow, variable penumbra ----
+float shadowTap(vec2 uv, float z) {
+  return step(z, textureLod(uShadow, uv, 0.).r);
+}
+float sunVis1(vec3 p) {
+  vec3 q = (uShadowM * vec4(p, 1.)).xyz * .5 + .5;
+  if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
+  return step(q.z - .0008, textureLod(uShadowS, q.xy, 0.).r);
+}
+// in the air: the disc of the sun softens the shadow of the bars (radius in metres)
+float sunVisJ(vec3 p, vec2 o) {
+  vec3 q = (uShadowM * vec4(p, 1.)).xyz * .5 + .5;
+  q.xy += o / uShadowInfo.x;
+  if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
+  return step(q.z - .0008, textureLod(uShadowS, q.xy, 0.).r);
+}
+float sunShadow(vec3 p, vec3 n, vec2 px) {
+  vec3 q = (uShadowM * vec4(p + n * .022 + uSunDir * .012, 1.)).xyz * .5 + .5;
+  if (any(lessThan(q.xy, vec2(.002))) || any(greaterThan(q.xy, vec2(.998)))) return 1.;
+  float z = q.z - .00022;
+  if (uRefl > .5) {
+    float a = ign(px) * 6.2831853, s = 0.;
+    for (int i = 0; i < 8; i++) {
+      float t = a + float(i) * 2.399963;
+      s += shadowTap(q.xy + vec2(cos(t), sin(t)) * sqrt((float(i) + .5) / 8.) * .045 / uShadowInfo.x, z);
+    }
+    return s / 8.;
+  }
+  float a = ign(px) * 6.2831853;
+  float b = 0., c = 0.;
+  float R = .3 / uShadowInfo.x;
+  for (int i = 0; i < 8; i++) {
+    float f = (float(i) + .5) / 8.;
+    float t = a + float(i) * 2.399963;
+    vec2 o = vec2(cos(t), sin(t)) * sqrt(f) * R;
+    float d = textureLod(uShadow, q.xy + o, 0.).r;
+    if (d < z) {
+      b += d;
+      c += 1.;
+    }
+  }
+  if (c < .5) return 1.;
+  if (c > 7.5) return 0.;
+  b /= c;
+  float pen = clamp((z - b) * uShadowInfo.y * .0052, .004, .2) / uShadowInfo.x;
+  pen = max(pen, 1.1 * uShadowInfo.z);
+  float s = 0.;
+  for (int i = 0; i < 28; i++) {
+    float f = (float(i) + .5) / 28.;
+    float t = a + 1.3 + float(i) * 2.399963;
+    s += shadowTap(q.xy + vec2(cos(t), sin(t)) * sqrt(f) * pen, z);
+  }
+  return s / 28.;
+}
+// shadow of the players' bodies: computed capsules
+float bodyShadowT(vec3 p, vec3 l, float tm) {
+  float s = 1.;
+  int n = int(uCapN);
+  for (int i = 0; i < n; i += 2) {
+    vec4 A = uCaps[i], B = uCaps[i + 1];
+    vec3 ba = B.xyz - A.xyz, oa = p - A.xyz;
+    float bl = dot(ba, l), bb = dot(ba, ba), oad = dot(oa, l), oab = dot(oa, ba);
+    float dn = bb - bl * bl;
+    float u = clamp((oab - oad * bl) / max(dn, 1e-4), 0., 1.);
+    float t = max(u * bl - oad, 0.);
+    u = clamp((oab + t * bl) / bb, 0., 1.);
+    vec3 c = A.xyz + ba * u;
+    t = dot(c - p, l);
+    if (t < .02 || t > tm) continue;
+    float d = length(p + l * t - c);
+    float w = .012 + t * .02;
+    s *= smoothstep(-w, w, d - mix(A.w, B.w, u));
+    if (s < .01) return 0.;
+  }
+  return s;
+}
+
+// shadow of the character: its own map, tight around them along the sun
+uniform sampler2D uBodySh;
+uniform mat4 uBodyM;
+uniform float uBodyOn;
+const float BSZ = 2.9, BSD = 60.;
+float bodySun(vec3 p, vec3 n, vec2 px) {
+  if (uBodyOn < .5) return 1.;
+  vec3 q = (uBodyM * vec4(p + n * .006, 1.)).xyz * .5 + .5;
+  if (any(lessThan(q.xy, vec2(.004))) || any(greaterThan(q.xy, vec2(.996)))) return 1.;
+  float z = q.z - .003 / BSD, a = ign(px + 31.) * 6.2831853, b = 0., c = 0.;
+  for (int i = 0; i < 8; i++) {
+    float f = (float(i) + .5) / 8., t = a + float(i) * 2.399963;
+    float d = textureLod(uBodySh, q.xy + vec2(cos(t), sin(t)) * sqrt(f) * .035, 0.).r;
+    if (d < z) {
+      b += d;
+      c += 1.;
+    }
+  }
+  if (c < .5) return 1.;
+  b /= c;
+  float pen = clamp((z - b) * BSD * .0052, .0025, .16) / BSZ, s = 0.;
+  for (int i = 0; i < 12; i++) {
+    float f = (float(i) + .5) / 12., t = a + 1.3 + float(i) * 2.399963;
+    s += step(z, textureLod(uBodySh, q.xy + vec2(cos(t), sin(t)) * sqrt(f) * pen, 0.).r);
+  }
+  return s / 12.;
+}
+float ptFall(float d2, float r) {
+  float q = d2 / (r * r);
+  q = sat(1. - q * q);
+  return q * q / (d2 + .045);
+}
+
+float ggx(float nh, float a) {
+  float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.;
+  return a2 / (PI * d * d);
+}
+float vis(float nl, float nv, float a) {
+  float k = a * .5 + .0001;
+  return .25 / ((nl * (1. - k) + k) * (nv * (1. - k) + k));
+}
+vec3 brdfSpec(vec3 N, vec3 V, vec3 L, vec3 F0, float ro) {
+  vec3 H = normalize(L + V);
+  float a = max(ro * ro, .0025);
+  float nl = sat(dot(N, L)), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), lh = sat(dot(L, H));
+  vec3 F = F0 + (1. - F0) * pow(1. - lh, 5.);
+  return F * min(ggx(nh, a), 400.) * vis(nl, nv, a);
+}
+vec3 envBRDF(vec3 F0, float ro, float nv) {
+  vec4 c0 = vec4(-1., -.0275, -.572, .022), c1 = vec4(1., .0425, 1.04, -.04);
+  vec4 r = ro * c0 + c1;
+  float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
+  return F0 * ab.x + ab.y;
+}
+
+// ---- flashlight ----
+float torchShadow(vec3 p, vec2 px) {
+  vec4 q = uTorchM * vec4(p, 1.);
+  if (q.w <= 0.) return 0.;
+  vec3 s = q.xyz / q.w * .5 + .5;
+  if (any(lessThan(s.xy, vec2(0.))) || any(greaterThan(s.xy, vec2(1.)))) return 0.;
+  float z = s.z - .00006 - .0012 / max(q.w, .4) * .12;
+  float a = ign(px + 17.) * 6.283, v = 0.;
+  for (int i = 0; i < 6; i++) {
+    float f = (float(i) + .5) / 6.;
+    float t = a + float(i) * 2.399963;
+    v += step(z, textureLod(uTorchSh, s.xy + vec2(cos(t), sin(t)) * sqrt(f) * .0025, 0.).r);
+  }
+  return v / 6.;
+}
+// profile of a real reflector lamp: oval off-centre hot spot, soft corona, filament rings, crisp cut at the edge
+const float TORCH = .64; // tangent of the half-angle of the beam
+float torchCone(float c, vec3 l) {
+  if (c < .81) return 0.;
+  vec3 R = normalize(cross(uTorchDir, vec3(0., 1., .0007))), U = cross(R, uTorchDir);
+  vec2 p = -vec2(dot(l, R), dot(l, U)) / (c * TORCH);
+  float x = length(p);
+  if (x > 1.12) return 0.;
+  vec2 h = mat2(.94, .34, -.34, .94) * (p - vec2(.06, -.08));
+  float hot = exp(-dot(h, h * vec2(22., 38.))), body = .8 * exp(-pow(x / .37, 2.6))
+    +.28 * (1. - .5 * smoothstep(.7, .88, x)), a = atan(p.y, p.x);
+  float ring = 1. + .06 * sin(x * 34. + .8) * smoothstep(.12, .4, x) + .045 * sin(a * 3. + x * 7.) * smoothstep(.1,
+    .5, x) + .03 * sin(a * 7. - x * 19.) * smoothstep(.3, .7, x);
+  return (body + hot * .12) * ring * smoothstep(1.03, .9, x);
+}
+
+// ---- water ---- water of an indoor pool: eleven smooth swells from 2.4 m to 30 cm (wave vector, pulsation, slope),
+// some areas calmer than others. Returns the slope, standard deviation 1
+uniform vec4 uWaves;
+const vec4 OND[11] = vec4[11](vec4(2.344, 1.166, 2.534, 0.423), vec4(-3.154, 0.708, 2.815, 0.423),
+  vec4(2.367, -3.212, 3.128, 0.423), vec4(0.162, 4.924, 3.476, 0.486), vec4(-4.671, -3.895, 3.862, 0.486),
+  vec4(7.501, 0.335, 4.291, 0.486), vec4(-3.840, 8.437, 4.768, 0.486), vec4(-1.100, -11.391, 5.298, 0.360),
+  vec4(7.966, 11.669, 5.886, 0.360), vec4(-17.382, -1.446, 6.540, 0.360), vec4(18.550, -10.936, 7.267, 0.360));
+vec2 swell(vec2 p, float t) {
+  vec2 g = vec2(0.), q = p + (textureLod(uNoise, p * .037 + t * .0005, 5.).rg - .5) * uWaves.x;
+  for (int i = 0; i < 11; i++) {
+    vec4 o = OND[i];
+    g += o.xy * inversesqrt(dot(o.xy, o.xy)) * o.w * cos(dot(o.xy, q) - o.z * uWaves.y * t + float(i) * 1.7);
+  }
+  return g * mix(1., .4 + 1.2 * textureLod(uNoise, p * .031 + t * .0011, 4.).r, uWaves.w);
+}
+vec2 ripples(vec2 p) {
+  vec2 n = vec2(0.);
+  for (int i = 0; i < 8; i++) {
+    vec4 r = uRip[i];
+    float age = uTime - r.z;
+    if (age < 0. || age > 3. || r.w <= 0.) continue;
+    vec2 d = p - r.xy;
+    float l = length(d);
+    float x = l - age * .62;
+    n += d / max(l, .03) * cos(x * 38.) * exp(-x * x * 46.) * exp(-age * 1.7) * r.w / (1. + l * 1.4);
+  }
+  return n;
+}
+// chop: seven ripples from 27 to 6 cm, where the draught from broken panes touches the water. They are what cuts the
+// reflections of lights into crisp glints. fp: size of the pixel on the water, finer ripples fade out
+uniform vec2 uFri;
+const vec4 FRI[7] = vec4[7](vec4(21.87, 7.96, 7.57, 0.682), vec4(-27.64, 11.45, 8.59, 0.682),
+  vec4(16.09, -34.51, 9.72, 0.629), vec4(14.53, 46.10, 10.98, 0.551), vec4(-54.41, -31.42, 12.59, 0.446),
+  vec4(78.64, -17.44, 14.39, 0.341), vec4(-60.06, 85.78, 16.67, 0.236));
+vec2 chop(vec2 p, float t, float fp) {
+  vec2 g = vec2(0.), q = p + (textureLod(uNoise, p * .11 + t * .0017, 4.).rg - .5) * .6;
+  float f2 = fp * fp * .6;
+  for (int i = 0; i < 7; i++) {
+    vec4 o = FRI[i];
+    float k2 = dot(o.xy, o.xy);
+    g += o.xy * inversesqrt(k2) * o.w * exp2(-k2 * f2) * cos(dot(o.xy, q) - o.z * t + float(i) * 2.1);
+  }
+  return g * mix(1., .2 + 1.7 * smoothstep(.36, .66, textureLod(uNoise, p * .043 - t * .0021, 4.).g), uFri.y);
+}
+vec3 waterN(vec2 p, float amp, float fp) {
+  vec2 g = (swell(p, uTime) * uWaves.z + chop(p, uTime, fp) * uFri.x) * amp + ripples(p) * .32;
+  return normalize(vec3(g.x, 1., g.y));
+}
+float caustic(vec2 p, float t) {
+  float a = texture(uNoise, p * .21 + vec2(t * .012, t * .007)).g,
+    b = texture(uNoise, p * .24 - vec2(t * .009, -t * .011)).g;
+  float c = 1. - abs(a - b) * 7.;
+  return pow(sat(c), 5.);
+}
+`;
+}

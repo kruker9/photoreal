@@ -1,0 +1,157 @@
+/**
+ * Vertex program, shared by every material. wind: function float wind(vec3 p), strength of the wind where the plant
+ * grows (1 when sheltered).
+ */
+export const vertexShader = (wind = 'return 1.;') => /* glsl */ `
+precision highp float;
+attribute vec3 color;
+#ifdef SKIN
+attribute vec4 skI, skW, mt;
+uniform mat4 uBones[27];
+mat4 bone() {
+  return uBones[int(skI.x + .5)] * skW.x + uBones[int(skI.y + .5)] * skW.y + uBones[int(skI.z + .5)] * skW.z
+    +uBones[int(skI.w + .5)] * skW.w;
+}
+#endif
+varying vec3 vW, vN, vC;
+varying vec2 vUv;
+varying float vH;
+#ifdef MOVER
+varying vec3 vL; // place within the moving part, which does not change when it moves
+#endif
+uniform float uTime, uSway;
+invariant gl_Position;
+float wind(vec3 p) {
+  ${wind}
+}
+void main() {
+  vec4 p = vec4(position, 1.);
+  vec3 n = normal;
+  vC = vec3(1.);
+  vH = 0.;
+#ifdef VCOLOR
+  vC = color;
+#endif
+#ifdef MOVER
+  vL = position;
+#endif
+#ifdef USE_INSTANCING
+  p = instanceMatrix * p;
+  mat3 im = mat3(instanceMatrix);
+  n = im * (n / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
+#ifdef USE_INSTANCING_COLOR
+  vC *= instanceColor;
+#endif
+#ifndef MOVER
+  vH = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.98, 78.23, 37.7))) * 43758.5);
+#endif
+#ifdef SWAY_STEM // scanned plant: the top moves, the foot holds
+  {
+    vec3 o = instanceMatrix[3].xyz;
+    float w = sin(uTime * 1.3 + o.x * .9 + o.z * .7) + .5 * sin(uTime * 3.1 + o.z * 2. + vH * 6.);
+    p.xyz += vec3(.6, 0., 1.) * w * max(p.y - o.y, 0.) * uSway * .8;
+  }
+#endif
+#ifdef SWAY // card or blade: uv.y is 1 at the tip
+  vec3 o = instanceMatrix[3].xyz;
+    float w = sin(uTime * 1.1 + o.x * .7 + o.z * .5) + .5 * sin(uTime * 2.7 + o.z * 2. + vH * 6.);
+  p.xyz += vec3(.6, .2, 1.) * w * uv.y * uSway * wind(o);
+#endif
+#endif
+#ifdef SKIN
+  mat4 bm = bone();
+  p = bm * p;
+  n = mat3(bm) * n;
+  vC = mt.xyz;
+#endif
+  vW = p.xyz;
+  vN = n;
+  vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * p;
+}
+`;
+
+/**
+ * Cell of the leaf atlas and cut-out threshold, identical in the depth pass and in the final pass. The silhouette
+ * keeps its area in the distance.
+ */
+export const CUTOUT = /* glsl */ `
+#ifdef CELLS
+vec3 leafUv(vec2 u, vec3 c) {
+  return c.x < -.5 ? vec3(u * .5, LEAVES)
+    : vec3((vec2(mod(floor(c.x + .5), 8.), 7. - floor(floor(c.x + .5) / 8.)) + u) / 8., LEAVES);
+}
+#else
+vec3 leafUv(vec2 u, vec3 c) {
+  return vec3(u, floor(c.x + .5));
+}
+#endif
+float leafCut(vec2 u) {
+  vec2 d = fwidth(u) * 2048.;
+  return .46 / (1. + .16 * max(0., log2(max(d.x, d.y) * .5)));
+}
+`;
+
+/** Depth pass: draws nothing, only discards the holes of the foliage. */
+export const DEPTH = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+varying vec3 vW;
+uniform float uClipY, uRefl;
+#ifdef ALPHA
+uniform highp sampler2DArray uSetA;
+varying vec3 vC;
+${CUTOUT}
+#endif
+#ifdef HOLE
+uniform vec3 uHoleA, uHoleB;
+#endif
+void main() {
+#ifdef HOLE
+  if (all(greaterThan(vW, uHoleA)) && all(lessThan(vW, uHoleB))) discard;
+#endif
+#ifdef ALPHA
+  vec3 lu = leafUv(vUv, vC);
+  if (texture(uSetA, lu, -.6).a < leafCut(lu.xy)) discard;
+#endif
+  gl_FragColor = vec4(1.);
+}
+`;
+
+/** On-screen velocity of the character, so that temporal smoothing and blur follow the arms. */
+export const VELOCITY_VERT = /* glsl */ `
+precision highp float;
+attribute vec4 skI, skW;
+uniform mat4 uBones[27], uBones0[27];
+uniform mat4 uVP, uVP0;
+varying vec4 vA, vB;
+invariant gl_Position;
+void main() {
+  ivec4 i = ivec4(skI + .5);
+  vec4 p = vec4(position, 1.);
+  vec4 a = (uBones[i.x] * skW.x + uBones[i.y] * skW.y + uBones[i.z] * skW.z + uBones[i.w] * skW.w) * p,
+    b = (uBones0[i.x] * skW.x + uBones0[i.y] * skW.y + uBones0[i.z] * skW.z + uBones0[i.w] * skW.w) * p;
+  vA = uVP * a;
+  vB = uVP0 * b;
+  gl_Position = projectionMatrix * viewMatrix * a;
+}
+`;
+export const VELOCITY = /* glsl */ `
+precision highp float;
+uniform sampler2D tDep;
+varying vec4 vA, vB;
+void main() {
+  if (gl_FragCoord.z > texelFetch(tDep, ivec2(gl_FragCoord.xy), 0).r + 3e-6) discard;
+  gl_FragColor = vec4((vA.xy / vA.w - vB.xy / vB.w) * .5, 1., 1.);
+}
+`;
+
+/** Sky dome. */
+export const SKY_VERT = /* glsl */ `
+varying vec3 vW;
+void main() {
+  vW = position;
+  vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.);
+  gl_Position = p.xyww;
+}
+`;
