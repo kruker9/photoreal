@@ -35,7 +35,7 @@ npm run dev
 
 ## Limites de la version 0.1
 
-Un seul lieu à la fois, 8 lumières ponctuelles au plus et sans ombre propre, pas de physique au-delà des collisions du joueur, pas de personnages animés autres que le joueur, pas d'éditeur. Vérifié dans Chrome sur ordinateur, pas sur téléphone.
+Un seul lieu à la fois, 8 lumières ponctuelles au plus, pas de physique au-delà des collisions du joueur, pas de personnages animés autres que le joueur, pas d'éditeur. Vérifié dans Chrome sur ordinateur, pas sur téléphone.
 
 ## Licence
 

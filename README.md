@@ -71,7 +71,7 @@ The engine is written to be used by people and by coding assistants alike. [AGEN
 This is version 0.1: the API can still change between minor versions, and the changelog says how.
 
 - One level at a time, with no streaming of large maps yet.
-- Up to 8 point lights. They light surfaces and take part in the indirect light, but cast no shadow of their own.
+- Up to 8 point lights. They cast soft shadows and take part in the indirect light.
 - Player collisions only, no general physics.
 - No animated characters other than the player.
 - No editor: levels are written in code.
