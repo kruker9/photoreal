@@ -3,20 +3,25 @@ import type { Material } from '../materials/types';
 
 /** Triangles of the world for ray tracing: positions, albedo and share of transmitted light (foliage). */
 export type Tris = { n: number; pos: Float32Array; col: Uint8Array };
-export function triangles(w: World, materials: Record<string, Material>): Tris {
+export function triangles(
+  w: World,
+  materials: Record<string, Material>,
+  /** Which materials to keep, all of them by default. */
+  keep: (material: string) => boolean = () => true,
+): Tris {
   let n = 0;
   const instances = (w.instances ?? [])
-    .filter((i) => i.bake)
+    .filter((i) => i.bake && keep(i.mat))
     .map((i) => ({ ...i, geo: i.geo.index ? i.geo.toNonIndexed() : i.geo }));
-  for (const [k, g] of w.geos) if (materials[k]?.albedo) n += g.attributes.position.count / 3;
+  const geos = [...w.geos].filter(([k]) => materials[k]?.albedo && keep(k));
+  for (const [, g] of geos) n += g.attributes.position.count / 3;
   for (const i of instances) n += (i.geo.attributes.position.count / 3) * (i.m.length / 16);
   const pos = new Float32Array(n * 9),
     col = new Uint8Array(n * 4);
   let t = 0;
-  for (const [k, g] of w.geos) {
-    const a = materials[k]?.albedo;
-    if (!a) continue;
-    const P = g.attributes.position.array as Float32Array,
+  for (const [k, g] of geos) {
+    const a = materials[k].albedo!,
+      P = g.attributes.position.array as Float32Array,
       C = g.attributes.color.array,
       m = P.length / 9;
     pos.set(P, t * 9);

@@ -18,17 +18,41 @@ const MAXB = 12,
   AIMED_REST = 48, // the same at rest
   CELLS = 256, // side of the map of these patches
   BATCH = 10; // slices relit in one go
+/** Draws at random; directions and colours on 32 bits. */
+export const PACKING = /* glsl */ `
+uint pcg(uint v) {
+  uint s = v * 747796405u + 2891336453u;
+  uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+vec2 octE(vec3 n) {
+  n /= abs(n.x) + abs(n.y) + abs(n.z);
+  return n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.);
+}
+vec3 octD(vec2 e) {
+  vec3 n = vec3(e, 1. - abs(e.x) - abs(e.y));
+  float t = max(-n.z, 0.);
+  n.x += n.x >= 0. ? -t : t;
+  n.y += n.y >= 0. ? -t : t;
+  return normalize(n);
+}
+// a colour on 32 bits, brightness shared by the three channels; a direction on 32 more
+uint packLight(vec3 c) {
+  int e = clamp(int(floor(log2(max(c.r, max(c.g, c.b))))) + 1, -20, 11);
+  uvec3 q = uvec3(min(floor(c * exp2(float(9 - e)) + .5), 511.));
+  return q.r | q.g << 9 | q.b << 18 | uint(e + 20) << 27;
+}
+vec3 unpackLight(uint v) {
+  return vec3(v & 511u, v >> 9 & 511u, v >> 18 & 511u) * exp2(float(int(v >> 27) - 29));
+}
+`;
 const GRID = /* glsl */ `
 uniform ivec3 uN;
 uniform int uRays;
 uniform int uSeeds[96];
 uniform vec3 uMin;
 uniform float uCell;
-uint pcg(uint v) {
-  uint s = v * 747796405u + 2891336453u;
-  uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
-  return (w >> 22u) ^ w;
-}
+${PACKING}
 // random draw of a probe: random starting point, then a sequence that fills the gaps from one pass to the next
 vec2 rnd2(ivec3 p) {
   uint h = pcg(uint(p.x) + pcg(uint(p.y) + pcg(uint(p.z)))), g = pcg(h), k = uint(uSeeds[p.z]);
@@ -45,27 +69,7 @@ vec3 rayDir(int q, vec2 j) {
     f = 6.2831853 * fract(float(q) * .61803398875 + j.x);
   return vec3(sqrt(max(0., 1. - z * z)) * vec2(cos(f), sin(f)), z).xzy;
 }
-vec2 octE(vec3 n) {
-  n /= abs(n.x) + abs(n.y) + abs(n.z);
-  return n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.);
-}
-vec3 octD(vec2 e) {
-  vec3 n = vec3(e, 1. - abs(e.x) - abs(e.y));
-  float t = max(-n.z, 0.);
-  n.x += n.x >= 0. ? -t : t;
-  n.y += n.y >= 0. ? -t : t;
-  return normalize(n);
-}
 #define FAR 120.
-// a colour on 32 bits, brightness shared by the three channels; a direction on 32 more
-uint packLight(vec3 c) {
-  int e = clamp(int(floor(log2(max(c.r, max(c.g, c.b))))) + 1, -20, 11);
-  uvec3 q = uvec3(min(floor(c * exp2(float(9 - e)) + .5), 511.));
-  return q.r | q.g << 9 | q.b << 18 | uint(e + 20) << 27;
-}
-vec3 unpackLight(uint v) {
-  return vec3(v & 511u, v >> 9 & 511u, v >> 18 & 511u) * exp2(float(int(v >> 27) - 29));
-}
 uint packWay(vec3 d) {
   uvec2 e = uvec2(round((octE(d) * .5 + .5) * 65535.));
   return e.x | e.y << 16;
@@ -197,6 +201,8 @@ export class RTGI {
   private order: number[] = [];
   private W: number;
   readonly rows: number;
+  /** Slices published since someone last looked. */
+  readonly changed = new Set<number>();
   readonly seed = { value: 0 };
   readonly seeds = { value: new Int32Array(96) };
   /** Version of the map of the patches, the one each slice aimed at, and the sun it was drawn for. */
@@ -969,6 +975,7 @@ void main() {
   /** Writes h slices into the maps the surfaces read. */
   private publish(a: number, h: number) {
     for (let z = Math.max(0, a); z < Math.min(this.g.n[2], a + h); z++) {
+      this.changed.add(z);
       this.mOut.uniforms.uZ.value = z;
       blit(this.r, this.mOut, this.rt3, z);
     }

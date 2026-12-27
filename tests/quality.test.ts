@@ -4,11 +4,12 @@ import { Quality } from '../src/quality';
 import type { Settings } from '../src/render/pipeline';
 
 /** Plays for a while on a machine where an image costs `cost` milliseconds at full resolution. */
-function play(cost: (scale: number) => number, seconds = 60) {
+function play(cost: (scale: number) => number, seconds = 60, relief?: () => boolean) {
   const settings = { scale: 1, reflections: true, air: true } as Settings,
     pacer = { measures: [] as number[] },
     quality = new Quality(settings, pacer as unknown as FramePacer);
   quality.auto = true;
+  if (relief) quality.relief = relief;
   for (let t = 0; t < seconds * 1000;) {
     const gpu = cost(settings.scale),
       interval = Math.max(1000 / 60, gpu);
@@ -45,4 +46,26 @@ test('without automatic quality, nothing changes', () => {
   for (let i = 0; i < 500; i++) quality.tick(80);
   expect(quality.step).toBe(0);
   expect(quality.latest?.smooth).toBe(false);
+});
+
+test('a card too slow for its rays gives them up, and gets its resolution back', () => {
+  let rays = true;
+  const { settings, quality } = play(
+    (scale) => (rays ? 40 : 8) * scale * scale,
+    60,
+    () => rays && !(rays = false),
+  );
+  expect(rays).toBe(false);
+  expect(settings.scale).toBe(1);
+  expect(quality.step).toBe(0);
+});
+
+test('a card that holds its rays keeps them', () => {
+  let rays = true;
+  play(
+    (scale) => 18 * scale * scale,
+    60,
+    () => rays && !(rays = false),
+  );
+  expect(rays).toBe(true);
 });

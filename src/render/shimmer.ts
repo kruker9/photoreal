@@ -43,8 +43,8 @@ float mirrorVis(vec3 p, vec2 j, float r) {
  * The water sends the sun, the moon and the flashlight back to the walls and the ceiling. waterBounce: what reaches p
  * if the water is flat. W: point of the water, t: path from it, j: random angle and step, or j.x < 0 for a probe. shimmer: its average is 1.
  */
-export const SHIMMER = (onWater: string, mirror: boolean) => /* glsl */ `${mirror ? MIRROR : ''}
-uniform sampler2D uShimmer;
+export const SHIMMER = (onWater: string, mirror: boolean, pattern = true) => /* glsl */ `${mirror ? MIRROR : ''}
+${pattern ? 'uniform sampler2D uShimmer;' : ''}
 uniform vec4 uShimmerA; // horizontal direction of the sun, 1 / size of the pattern
 bool onWater(vec3 p) {
   return (${onWater}) && water(vec3(p.x, uWaterY - .02, p.z)) > 0;
@@ -60,7 +60,9 @@ vec3 waterBounce(vec3 p, vec2 j, out vec3 W, out float t) {
   if (c.g <= 1e-5) return vec3(0.);
   ${mirror ? 'c *= mirrorVis(p, j, .02 + .01 * t);\n  if (c.g <= 1e-5) return vec3(0.);\n  ' : ''}return c * sunFilter(W + vec3(0., .02, 0.), .05 + .015 * t) * sunVisR(W + vec3(0., .05, 0.), j, .02 + .01 * t);
 }
-// the longer the path, the more the disc of the sun softens the pattern. h: height above the water
+${pattern ? PATTERN : ''}`;
+/** The longer the path, the more the disc of the sun softens the pattern. h: height above the water. */
+const PATTERN = /* glsl */ `
 float shimmer(vec3 W, float t, float h) {
   vec2 q = vec2(dot(W.xz, uShimmerA.xy), dot(W.xz, vec2(-uShimmerA.y, uShimmerA.x))) * uShimmerA.zw;
   float x = h < ${n(HEIGHTS[1])} ? (h - ${n(HEIGHTS[0])}) / ${n(HEIGHTS[1] - HEIGHTS[0])}

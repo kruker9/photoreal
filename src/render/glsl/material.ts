@@ -184,6 +184,9 @@ void main() {
   return;
 #endif
   vec3 direct = vec3(0.), ind = vec3(0.);
+  // what the rays found here, in place of the probes and of the approximations that go with them (rtx/rays.ts)
+  vec4 found = uRefl < .5 && !pane ? rayLight(vW, gN, max(dot(gN, V), 0.)) : vec4(0.);
+  float probed = 1. - found.a;
   // sun or moon
   float nl = dot(N, uSunDir), gl = dot(gN, uSunDir);
   float any_ = max(max(s.tr.r, s.tr.g), s.tr.b);
@@ -249,7 +252,7 @@ void main() {
     vec3 b = uBouncePos - vW;
     float bd = dot(b, b);
     b *= inversesqrt(bd + 1e-4);
-    ind += dif * uBounceCol * sat(dot(N, b) * .8 + .2) * sat(dot(uBounceN, -b) + .04) / (bd + .35);
+    ind += probed * dif * uBounceCol * sat(dot(N, b) * .8 + .2) * sat(dot(uBounceN, -b) + .04) / (bd + .35);
   }
   // fires and lanterns
   bool glows = s.glow.r > 0.;
@@ -276,11 +279,16 @@ void main() {
 
     direct += pc * at * bs * (dif / PI * t + brdfSpec(Nl, V, l, F0, max(s.ro, mix(.12, .05, s.wet))) * t
       +(any_ > 0. ? s.tr : vec3(0.)) / PI * max(-dot(N, l), 0.) * .6);
-    ind += dif * pc * min(at, 1.) * .05;
+    ind += probed * dif * pc * min(at, 1.) * .05;
   }
   // diffuse indirect
   Gi gi_ = giGet(lit, gN);
-  vec3 E = giEval(gi_, N) * uGIK;
+  vec3 E = giEval(gi_, N);
+  // the relief turns this light as it turns that of the probes
+  vec3 flat_ = giEval(gi_, gN);
+  float reach = lum(found.rgb) / max(lum(flat_), 1e-6);
+  E = mix(E, found.rgb * clamp(E / max(flat_, 1e-6), 0., 2.), found.a);
+  E *= uGIK;
   if (under) E *= exp(-vec3(.75, .38, .44) * dep * 1.1);
   ind += dif * E * s.ao;
   if (any_ > 0.) ind += s.tr * .45 * uGIK * giEval(gi_, -N);
@@ -304,6 +312,8 @@ void main() {
     // a sun patch or an opening far brighter than its surroundings: a rough surface spreads it, no sharp glint
     e *= min(1., mix(200., 2.5, smoothstep(.25, .65, k)) * (lum(el) + 1e-4) / (lum(e) + 1e-4));
     sp = mix(e * mix(min(rt, 1.3), rt, k), g, smoothstep(.55, .95, k));
+    // a corner that receives little has little to mirror
+    sp *= mix(1., clamp(reach, .15, 1.2), found.a * smoothstep(.1, .5, k));
   }
 #ifdef WINDOWS
   if (s.film > .02 && zv > 0 && uRefl < .5) {
@@ -335,7 +345,7 @@ void main() {
       * giRaw(vec3(vW.x, uWaterY + .4, vW.z), vec3(0., 1., 0.), 1.);
     col = col * T + scat * (1. - T) * 1.4;
   }
-  float il = lum(ind) + lum(is) * (1. - s.wet) * .6;
+  float il = (lum(ind) + lum(is) * (1. - s.wet) * .6) * (.25 + .75 * probed); // the rays already know the corners
 #ifdef BODY
   if (vC.z > .5) col += uTorchCol * vec3(1.6, 1.45, 1.15) * (.25 + 3. * pow(sat(dot(gN, V)), 6.));
 #endif
