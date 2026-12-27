@@ -432,7 +432,7 @@ void main() {
     w *= abs(l) + 1e-5;
     a = textureLod(tA, vUv, 0.).g + dot(l, w) / (w.x + w.y + w.z + 1e-9);
   }
-  gl_FragColor = vec4(e.y, a, 0., 1.);
+  gl_FragColor = vec4(e.y, a, e.x, 1.);
 }
 `;
 const FINAL =
@@ -440,17 +440,20 @@ const FINAL =
   /* glsl */ `
 uniform sampler2D tFus;
 uniform vec2 uFp;
+uniform vec4 uFu;
 // guided upsampling: the ratio between the image and its fused version is fitted over nine points, then applied to
 // each pixel
 float fus(vec2 uv, float l, float k_) {
-  float y0 = dsp(l), mx = 0., my = 0., m2 = 0., mc = 0., ws = 0.;
+  float y0 = dsp(l), mx = 0., my = 0., m2 = 0., mc = 0., md = 0., ws = 0.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 o = vec2(x, y), t = textureLod(tFus, uv + o * uFp, 0.).rg;
+    vec2 o = vec2(x, y);
+    vec3 t = textureLod(tFus, uv + o * uFp, 0.).rgb;
     float w = exp(-1.02 * dot(o, o));
     mx += t.x * w;
     my += t.y * w;
     m2 += t.x * t.x * w;
     mc += t.x * t.y * w;
+    md += t.z * w;
     ws += w;
   }
   mx /= ws;
@@ -461,6 +464,12 @@ float fus(vec2 uv, float l, float k_) {
   float y = clamp(A * (y0 - mx) + my, .35 * k * y0, .985);
   y = max(y, y0 * mix(.95, .45, smoothstep(.10, .36, y0))); // the shadows keep their depth
   y = mix(y0, y, min(1., k_ * (1. + .45 * smoothstep(.0, .08, y0 - y))) * smoothstep(0., .03, y0));
+  // a patch of sun is white all over in the middle exposure: its texture is that of the dark one
+  float white = smoothstep(.8, .95, mx);
+  if (white > 0.) {
+    float mean = inv(md / ws) * exp2(uFu.x);
+    y = mix(y, dsp(inv(mix(mx, my, min(1., k_ * 1.35))) * clamp(l / max(mean, 1e-4), .3, 1.3)), white);
+  }
   return inv(y) / max(l, 1e-5);
 }
 uniform sampler2D tBloom, tExpo, tLow, tVel;
@@ -770,6 +779,7 @@ export class Pipeline {
         ...this.tones,
         tFus: n(),
         uFp: { value: new T.Vector2() },
+        uFu: this.fu,
         tVel: n(),
         tBloom: n(),
         tExpo: n(),

@@ -78,6 +78,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - The indirect light settles while the materials compile: a game used to open with patches on the walls, which took up to two minutes to fade.
 - A small patch of sun lights a whole room evenly. Part of the rays of the indirect light now go straight to the patches the sun draws indoors, through windows, holes and coloured glass: what took a hundred passes now takes one, with the same brightness.
 - The indirect light asks far less of the graphics card: each ray is lit in its own pixel, and the rays aimed at the sun are cast again only when it has moved. Four times faster to settle, and 3 ms less per image with the flashlight on a laptop RTX 5070.
+- A patch of sun keeps the texture of the floor instead of turning into a flat bright shape: it is taken from the darker of the three exposures that make the image.
 
 ### Fixed
 
