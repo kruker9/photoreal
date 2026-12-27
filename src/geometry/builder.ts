@@ -284,11 +284,20 @@ export class Builder {
       });
       cen.push(P[i]);
     }
-    const ac = [0, 0.92, 1, 0.9, 0.85, 0.1, 0.05, 0.02],
-      uv = (j: number, x: number): [number, number] => {
-        const u =
-            b0 + bw * (0.05 + 0.9 * Math.min(1, w / (bw * q.s)) * ac[j] + 0.9 * Math.max(0, 1 - w / (bw * q.s)) * r[1]),
-          l = x / q.s + r[0] * 7;
+    // each face takes its own width of plank: the sides of a tall piece would otherwise be stretched, grain across
+    const strips = [w, bv, h, bv, w, bv, h, bv].map((side, j) => {
+      const f = Math.min(0.94, side / (bw * q.s)),
+        start = 0.03 + (0.94 - f) * ((r[1] + (j >> 1) * 0.37) % 1);
+      return [start, start + f];
+    });
+    const uv = (j: number, edge: number, x: number): [number, number] => {
+        const u = b0 + bw * strips[j][edge],
+          l = x / q.s + r[0] * 7 + (j >> 1) * 0.31;
+        return q.layer ? [l, u] : [u, l];
+      },
+      end = (j: number): [number, number] => {
+        const u = b0 + bw * (0.03 + Math.min(0.94, w / (bw * q.s)) * (sec[j][0] * 0.5 + 0.5)),
+          l = (sec[j][1] * h * 0.5) / q.s + r[0] * 7;
         return q.layer ? [l, u] : [u, l];
       };
     const tri = (
@@ -330,10 +339,10 @@ export class Builder {
           b = A[i].v[j2],
           e = A[i + 1].v[j2],
           f = A[i + 1].v[j],
-          u0 = uv(j, A[i].s),
-          u1 = uv(j2 || 7, A[i].s),
-          u2 = uv(j2 || 7, A[i + 1].s),
-          u3 = uv(j, A[i + 1].s);
+          u0 = uv(j, 0, A[i].s),
+          u1 = uv(j, 1, A[i].s),
+          u2 = uv(j, 1, A[i + 1].s),
+          u3 = uv(j, 0, A[i + 1].s);
         tri(a, b, e, u0, u1, u2, m);
         tri(a, e, f, u0, u2, u3, m);
       }
@@ -347,8 +356,7 @@ export class Builder {
           .sub(P[Math.max(0, i - 1)])
           .normalize(),
         m = P[i].clone().addScaledVector(d, -sg * 0.5);
-      for (let j = 1; j < 7; j++)
-        tri(A[i].v[0], A[i].v[j], A[i].v[j + 1], uv(0, A[i].s), uv(j, A[i].s + 0.02), uv(j + 1, A[i].s + 0.04), m);
+      for (let j = 1; j < 7; j++) tri(A[i].v[0], A[i].v[j], A[i].v[j + 1], end(0), end(j), end(j + 1), m);
     }
   }
 
