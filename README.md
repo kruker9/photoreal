@@ -6,7 +6,7 @@ A photorealistic first-person game engine for the web, on top of [three.js](http
 
 ![An abandoned swimming pool at sunset: the sun comes through tall arched windows, crosses the dust and lights a painted sign that reads PhotoReal Engine](docs/images/pool-sign-sunset-4k.webp)
 
-From noon to midnight, in two places of the game AfterDusk, both built with the engine. Everything is captured in the browser, and the light is computed live.
+From noon to midnight, in two places of the game AfterDusk, both built with the engine. Every picture comes from the game itself, and the light is computed live.
 
 **The boathouse.** The sun crosses a wall of stained glass, then paper lanterns drift out onto the lake.
 
@@ -35,6 +35,7 @@ From noon to midnight, in two places of the game AfterDusk, both built with the 
 - **A photographic image.** Temporal smoothing, ambient occlusion, light shafts, bloom, local exposure, automatic white balance, grading, grain, optional lens distortion. `engine.photograph()` takes a clean 4K picture.
 - **A player with a body.** Walking, running, crouching, stairs, collisions, a flashlight with real shadows, and an animated body that appears in shadows and reflections. Or a bare camera if you prefer.
 - **Synthesised sound.** Footsteps by surface, wind, drips, birds, fires, creaks, room echo. No audio file.
+- **On a computer.** One command opens a finished game in its own window, another makes the Windows application, with nothing to install for the player. See [On a computer](docs/desktop.md).
 - **Short waits.** The programs of a finished game are compiled ahead, light textures come first, and the light settles while the rest loads.
 
 The engine knows nothing about your game: its rules, its story and its interface stay on your side.
@@ -53,16 +54,18 @@ The [changelog](CHANGELOG.md) says when each of them arrives.
 
 ## Quick start
 
-You need Node 20 or later and a browser with WebGL 2.
+You need Node 22.12 or later.
 
 ```sh
 git clone https://github.com/kruker9/photoreal
 cd photoreal
 npm install
-npm run dev
+npm run desktop
 ```
 
-Then open **Room**, the smallest complete level, **Storeroom**, the same with scanned objects, **Sundial**, a small game where you move the sun, or **Embed**, a scene inside an ordinary page.
+The examples open in the desktop application, which is how the engine is tried, measured and tested. `npm run dev` shows them in a browser instead, and follows the changes of the code as you write it.
+
+Open **Room**, the smallest complete level, **Storeroom**, the same with scanned objects, **Sundial**, a small game where you move the sun, or **Embed**, a scene inside an ordinary page.
 
 To use the engine in your own Vite project:
 
@@ -88,6 +91,19 @@ document.body.onclick = () => engine.controls.enter();
 engine.hour = 18.5; // sunset
 ```
 
+### Make the application
+
+```sh
+npm install --save-dev electron @electron/packager
+npx vite build
+npx photoreal-desktop run dist     # try it
+npx photoreal-desktop build dist   # make the Windows application, in desktop/
+```
+
+The folder in `desktop/` is complete: copy it to any computer with Windows and start the game. [On a computer](docs/desktop.md) covers the name, the options and the tests.
+
+### Go further
+
 [Getting started](docs/getting-started.md) builds a first level step by step. [In a web page](docs/web-page.md) shows how to embed a scene in a site, with a light download and automatic quality.
 
 ## Working with an AI assistant
@@ -103,7 +119,7 @@ Until version 1.0, the API can still change between minor versions, and the chan
 - Player collisions only, no general physics.
 - No animated characters other than the player.
 - No editor: levels are written in code.
-- Checked in Chrome on desktop. Phones have not been tried.
+- Checked in the desktop application on Windows, and in Chrome. Phones have not been tried.
 
 ## Origin and licence
 

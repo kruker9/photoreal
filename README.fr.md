@@ -6,7 +6,7 @@ Un moteur de jeu photoréaliste à la première personne pour le web, au-dessus 
 
 ![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées, traverse la poussière et éclaire une enseigne peinte, PhotoReal Engine](docs/images/pool-sign-sunset-4k.webp)
 
-De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec le moteur. Tout est capturé dans le navigateur, et la lumière est calculée en direct.
+De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec le moteur. Chaque image vient du jeu lui-même, et la lumière est calculée en direct.
 
 **La cale aux vitraux.** Le soleil traverse un mur de vitraux, puis des lanternes de papier partent à la dérive sur le lac.
 
@@ -34,6 +34,7 @@ De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec l
 - **Eau et reflets.** Houle, éclats nets, miroirs pour l'eau et les sols mouillés, lumière qui danse sur les murs, objets qui flottent, dérivent et s'entrechoquent.
 - **Une image de photographe.** Exposition locale, balance des blancs automatique, rayons dans la poussière, étalonnage, grain. `engine.photograph()` prend une photo 4K sans bruit.
 - **Un joueur avec un corps** et une lampe torche, et des **sons synthétisés**, sans aucun fichier audio.
+- **Sur ordinateur.** Une commande ouvre le jeu fini dans sa propre fenêtre, une autre fabrique l'application Windows, sans rien à installer pour le joueur. [Explications](docs/desktop.md), en anglais.
 - **Des attentes courtes.** Les programmes d'un jeu fini sont compilés d'avance, les textures légères arrivent d'abord, et la lumière se pose pendant que le reste charge.
 
 Le moteur ne connaît rien du jeu : ses règles, son histoire et son interface restent de ton côté.
@@ -56,14 +57,29 @@ Le [journal des versions](CHANGELOG.md), en anglais, dit quand chacun arrive.
 git clone https://github.com/kruker9/photoreal
 cd photoreal
 npm install
-npm run dev
+npm run desktop
 ```
+
+Il faut Node 22.12 ou plus récent. Les exemples s'ouvrent dans l'application pour ordinateur : c'est là que le moteur s'essaie, se mesure et se teste. `npm run dev` les montre plutôt dans un navigateur, et suit les changements du code au fil de l'écriture.
 
 **Room** est le plus petit lieu complet. **Storeroom** y ajoute des objets scannés. **Sundial** est un petit jeu où l'on déplace le soleil. **Embed** montre une scène dans une page web ordinaire, chargée au clic : [explications](docs/web-page.md), en anglais.
 
+## Fabriquer l'application
+
+Dans le dossier de ton jeu :
+
+```sh
+npm install --save-dev electron @electron/packager
+npx vite build
+npx photoreal-desktop run dist     # l'essayer
+npx photoreal-desktop build dist   # fabriquer l'application Windows, dans desktop/
+```
+
+Le dossier créé dans `desktop/` est complet : copie-le sur n'importe quel ordinateur sous Windows et lance le jeu.
+
 ## Limites actuelles
 
-Un seul lieu à la fois, 8 lumières ponctuelles au plus, pas de physique au-delà des collisions du joueur, pas de personnages animés autres que le joueur, pas d'éditeur. Vérifié dans Chrome sur ordinateur, pas sur téléphone.
+Un seul lieu à la fois, 8 lumières ponctuelles au plus, pas de physique au-delà des collisions du joueur, pas de personnages animés autres que le joueur, pas d'éditeur. Vérifié dans l'application sous Windows et dans Chrome, pas sur téléphone.
 
 ## Licence
 

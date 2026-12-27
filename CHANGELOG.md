@@ -4,6 +4,17 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+A game made with the engine is now also an application for the computer.
+
+### Added
+
+- `photoreal-desktop run dist` opens a built game in its own window, and `photoreal-desktop build dist` makes the Windows application, from any system. Add `electron` and `@electron/packager` to your game first: [On a computer](docs/desktop.md).
+- `desktop`: what a game can ask of the application around it, such as `desktop.quit()`. It is undefined in a browser.
+
+### Changed
+
+- The examples are drawn and compared in the desktop application, no longer in a browser. `npm run desktop` opens them there.
+
 ## [0.3.1] - 2026-12-27
 
 Nothing changes in the engine itself: this version makes the next ones safer to follow.

@@ -14,6 +14,7 @@ Not in the engine yet: multiplayer, general physics, characters other than the p
 - [Scanned objects](docs/objects.md): prepare .glb and .gltf models, place them, lighter versions
 - [The player's body](docs/character.md): disable or replace it, file formats
 - [Performance](docs/performance.md): measuring, settings, costs
+- [On a computer](docs/desktop.md): try and package a game as a desktop application
 - [In a web page](docs/web-page.md): embed a scene, download less, adapt to the machine, touch
 - [Guide for coding assistants](AGENTS.md): map of the code, rules, traps
 

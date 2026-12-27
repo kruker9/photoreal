@@ -1,0 +1,6 @@
+{
+  "name": "photoreal-desktop",
+  "productName": "PhotoReal",
+  "type": "module",
+  "main": "main.js"
+}

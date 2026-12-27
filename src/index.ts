@@ -6,6 +6,7 @@ export { RECIPES } from './materials/recipes';
 export { usedScans } from './materials/compiler';
 export type { Settings } from './render/pipeline';
 export { inspectDevice, type Device } from './device';
+export { desktop, type Desktop } from './desktop';
 export { type Quality, type Smoothness } from './quality';
 export { download } from './files';
 export type { Mover } from './render/stage';
