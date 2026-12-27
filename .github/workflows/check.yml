@@ -23,7 +23,7 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # the examples drawn in Chrome, compared with tests/image.json
+  # the examples drawn in the desktop application, compared with tests/image.json
   image:
     runs-on: ubuntu-latest
     steps:

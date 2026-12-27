@@ -1,12 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { chromium, type Browser } from 'playwright-core';
-import { preview, type PreviewServer } from 'vite';
+import { fileURLToPath } from 'node:url';
+import electron from 'electron';
+import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { Engine } from '../src/engine';
 
 /**
- * Draws the examples built by `npm run build` in Chrome, without a graphics card, and compares them with image.json:
- * the mean colour of 16 × 9 tiles. After a change of image that is wanted, look at the pictures, then rewrite the file:
+ * Draws the examples built by `npm run build` in the desktop application, without a screen or a graphics card, and
+ * compares them with image.json: the mean colour of 16 × 9 tiles. After a change of image that is wanted, look at the
+ * pictures, then rewrite the file:
  *   UPDATE=1 npm run test:image      (KEEP=<folder> also saves the pictures)
  */
 const VIEWS = [
@@ -16,28 +18,29 @@ const VIEWS = [
   { level: 'storeroom', hour: 17 },
   { level: 'sundial', hour: 11 },
 ];
-const { UPDATE, KEEP, CHROME } = process.env,
+const { UPDATE, KEEP } = process.env,
   FILE = new URL('image.json', import.meta.url),
   expected: Record<string, number[]> = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {};
-let server: PreviewServer, browser: Browser;
+let app: ElectronApplication, page: Page;
+const errors: string[] = [];
 
 beforeAll(async () => {
-  server = await preview({ build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 4186 } });
-  browser = await chromium.launch({
-    ...(CHROME ? { executablePath: CHROME } : { channel: 'chrome' }),
+  const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+  app = await _electron.launch({
+    executablePath: electron as unknown as string, // outside Electron, the package gives the path of its program
+    args: [
+      path('../tools/window'),
+      `--game=${path('../dist')}`,
+      '--window=640x360',
+      '--ozone-platform=headless',
+      '--no-sandbox',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+    ],
     timeout: 80_000,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
-}, 90_000);
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  if (UPDATE) writeFileSync(FILE, JSON.stringify(expected).replaceAll('],', '],\n') + '\n');
-});
-
-test.for(VIEWS)('$level at $hour:00', { timeout: 240_000 }, async ({ level, hour }) => {
-  const page = await browser.newPage({ viewport: { width: 320, height: 180 } }),
-    errors: string[] = [];
+  page = await app.firstWindow();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()));
   // the same grain and the same dust every time
@@ -45,7 +48,23 @@ test.for(VIEWS)('$level at $hour:00', { timeout: 240_000 }, async ({ level, hour
     let a = 1;
     Math.random = () => (a = (a * 48271) % 2147483647) / 2147483647;
   });
-  await page.goto(`http://127.0.0.1:4186/${level}/?test`);
+}, 90_000);
+afterAll(async () => {
+  await app?.close();
+  if (UPDATE) writeFileSync(FILE, JSON.stringify(expected).replaceAll('],', '],\n') + '\n');
+});
+
+test('the application serves the game and nothing else', async () => {
+  const status = (url: string) => page.evaluate(async (url) => (await fetch(url)).status, url);
+  expect(await status('app://game/room/')).toBe(200);
+  expect(await status('app://game/none.bin')).toBe(404);
+  expect(await status('app://game/..%2fpackage.json')).toBe(404);
+  expect(await status('app://game/..%5cpackage.json')).toBe(404);
+});
+
+test.for(VIEWS)('$level at $hour:00', { timeout: 240_000 }, async ({ level, hour }) => {
+  errors.length = 0;
+  await page.goto(`app://game/${level}/?test`);
   await page.waitForFunction(() => 'engine' in window, null, { timeout: 200_000 });
   const { tiles, png } = await page.evaluate((hour) => {
     const { engine } = window as unknown as { engine: Engine };
@@ -71,7 +90,6 @@ test.for(VIEWS)('$level at $hour:00', { timeout: 240_000 }, async ({ level, hour
     });
     return { tiles: tiles.map(Math.round), png: image.toDataURL('image/png') };
   }, hour);
-  await page.close();
   const name = `${level} ${hour}:00`;
   if (KEEP) writeFileSync(`${KEEP}/${level}-${hour}.png`, Buffer.from(png.split(',')[1], 'base64'));
   expect(errors).toEqual([]);
