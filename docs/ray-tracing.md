@@ -10,9 +10,10 @@ The probes know how much light crosses a room. They do not know what happens bet
 - the sun that lands on a floor lights the wall beside it with its shape and its colours;
 - a thin wall no longer lets a little light through;
 - polished and damp surfaces mirror what really stands around them, and an object hides the window behind it, where the engine otherwise uses one picture of the whole level;
+- lamps, candles and fires cast exact shadows, sharp where an object touches the floor and softer further on;
 - the relief of a wall or a floor turns towards the side its light comes from, pixel by pixel.
 
-Puddles, water, the air and the light that comes straight from the sun and the lamps are drawn as without rays.
+Puddles, water, the air and the shadows of the sun and of the flashlight are drawn as without rays: their maps follow what they light closely enough.
 
 ## When it is on
 
@@ -50,10 +51,10 @@ The light itself is written once, in the GLSL of the engine and of the level. `s
 |---|---|
 | `patches`, `sums` | where the sun enters: rays leave from the sun, so that the others can aim at what they light |
 | `learn` | each cell of the grid of the probes remembers from which directions its light comes |
-| `gather` | for each pixel, one ray drawn from that memory or at random, and one towards the sun that enters, and one towards what the surface mirrors; the light further away comes from the probes |
+| `gather` | for each pixel, one ray drawn from that memory or at random, and one towards the sun that enters, one towards what the surface mirrors and one towards a lamp; the light further away comes from the probes |
 | `remember` | adds this image to the previous ones, found again where they showed the same place |
 | `doubt`, `smooth` | averages the pixels of a same surface, wider where the result is still uncertain |
-| `send` | light and where it comes from, reflection, depth and normal, sixteen bytes a pixel |
+| `send` | light and where it comes from, reflection, shadow of the lamps, depth and normal, sixteen bytes a pixel |
 
 The rays work at half the resolution of the image, beside it: the image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
 

@@ -54,6 +54,34 @@ test('the rays give the room as much light as the probes, and more of its corner
   expect(errors).toEqual([]);
 });
 
+test(
+  'the lamp on the bench lights a part of the room, and leaves the rest in the shade',
+  { timeout: 60_000 },
+  async () => {
+    const { lit, shaded } = await page.evaluate(async () => {
+      const { engine } = window as unknown as { engine: Engine },
+        rtx = engine.rtx!;
+      engine.hour = 23;
+      engine.relight();
+      engine.render(1 / 60, 320, 180);
+      await rtx.latest;
+      for (let i = 0; i < 10; i++) await rtx.update(engine.camera, 320, 180, 1);
+      // share of the lamps that reaches each pixel, as the materials read it: see RAY_LIGHT
+      const { data } = (rtx as unknown as { texture: { image: { data: Uint32Array } } }).texture.image,
+        seen = Array.from({ length: data.length / 4 }, (_, i) => i * 4)
+          .filter((i) => data[i + 1])
+          .map((i) => (data[i + 3] >> 16) & 255);
+      return {
+        lit: seen.filter((v) => v > 215).length / seen.length,
+        shaded: seen.filter((v) => v < 40).length / seen.length,
+      };
+    });
+    expect(lit).toBeGreaterThan(0.1);
+    expect(shaded).toBeGreaterThan(0.1);
+    expect(errors).toEqual([]);
+  },
+);
+
 test('the game goes on when the program stops', { timeout: 60_000 }, async () => {
   const failed = await page.evaluate(async () => {
     const { engine } = window as unknown as { engine: Engine },

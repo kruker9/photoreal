@@ -15,8 +15,8 @@ const RINGS = 8,
 export const SHADOWS = 2;
 /** Roughness of the highlight the reflections are found for, between that of a waxed floor and that of worn metal. */
 export const POLISH = 0.35;
-/** What a pixel keeps, in pairs of whole numbers: its light, where it comes from, what it mirrors. */
-export const KEPT = 3;
+/** What a pixel keeps, in pairs of whole numbers: its light, where it comes from, what it mirrors, what hides from it. */
+export const KEPT = 4;
 /** Smoothing passes: each one looks twice as far as the one before. */
 export const SMOOTHINGS = 5;
 
@@ -141,6 +141,32 @@ vec4 half4(uvec2 v) {
 uvec2 toHalf4(vec4 v) {
   v = clamp(v, -6e4, 6e4);
   return uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));
+}
+// light and mirrored light of a pixel, where the light comes from, shares of the lamps and of the windows that reach it,
+// and how much the first three still tremble
+struct Pixel {
+  vec3 light, mirrored, way;
+  vec2 open_;
+  vec3 doubt;
+};
+uint small(vec3 n) {
+  uvec2 e = uvec2(round((octE(n) * .5 + .5) * 255.));
+  return e.x | e.y << 8;
+}
+uvec4 packPixel(Pixel p) {
+  uvec2 o = uvec2(clamp(p.open_, 0., 1.) * 255. + .5);
+  uvec3 d = uvec3(clamp((log2(max(p.doubt, 1e-6)) + 20.) * 33., 0., 1023.));
+  return uvec4(packLight(max(p.light, 1e-6)), packLight(max(p.mirrored, 1e-6)), small(p.way) | o.x << 16 | o.y << 24,
+    d.x | d.y << 10 | d.z << 20);
+}
+Pixel unpackPixel(uvec4 v) {
+  Pixel p;
+  p.light = unpackLight(v.x);
+  p.mirrored = unpackLight(v.y);
+  p.way = octD(vec2(v.z & 255u, v.z >> 8 & 255u) / 255. * 2. - 1.);
+  p.open_ = vec2(v.z >> 16 & 255u, v.z >> 24) / 255.;
+  p.doubt = exp2(vec3(v.w & 1023u, v.w >> 10 & 1023u, v.w >> 20) / 33. - 20.);
+  return p;
 }
 `;
 
@@ -274,6 +300,27 @@ bool drawPatch(out vec3 P) {
   P = p.xyz;
   return dot(p, p) > 0.;
 }
+// one lamp among those that light a surface, drawn according to what it brings. all_: what they bring together;
+// best: colour of the one drawn, for a brightness of one
+int drawLamp(vec3 P, vec3 n, out float all_, out vec3 best) {
+  int one = -1;
+  all_ = 0.;
+  best = vec3(0.);
+  for (int i = 0; i < 8; i++) {
+    if (uPtC[i].r <= 0.) continue;
+    vec3 l = uPtP[i].xyz - P;
+    float d2 = dot(l, l), dl = sqrt(d2), nl = dot(n, l) / dl;
+    if (dl > abs(uPtP[i].w) || nl <= 0.) continue;
+    vec3 c = uPtC[i] * (ptFall(d2, i) * barrier(P, uPtP[i].xyz) * nl / PI);
+    float w = lum(c);
+    all_ += w;
+    if (draw() * all_ < w) {
+      one = i;
+      best = c / max(w, 1e-9);
+    }
+  }
+  return one;
+}
 // light sent back towards O by what a ray meets. chance: that a ray sent to the sun finds the same point; gone: it left
 // the room
 vec3 meet(vec3 O, vec3 d, bool met, Hit h, out float chance, out bool gone) {
@@ -302,23 +349,9 @@ vec3 meet(vec3 O, vec3 d, bool met, Hit h, out float chance, out bool gone) {
         float reach = ((uShadowM * vec4(Q, 1.)).z * .5 + .5) * uShadowInfo.y;
         if (reach <= 0. || !blocked(Q, normalize(l), reach)) E += uSunCol * sunFilter(P + n * .02, .01) * (cs / PI);
       }
-      // one lamp only, drawn according to what it would bring
-      float all_ = 0.;
-      int one = -1;
-      vec3 best = vec3(0.);
-      for (int i = 0; i < 8; i++) {
-        if (uPtC[i].r <= 0.) continue;
-        vec3 l = uPtP[i].xyz - P;
-        float d2 = dot(l, l), dl = sqrt(d2), nl = dot(n, l) / dl;
-        if (dl > abs(uPtP[i].w) || nl <= 0.) continue;
-        vec3 c = uPtC[i] * (ptFall(d2, i) * barrier(P, uPtP[i].xyz) * nl / PI);
-        float w = lum(c);
-        all_ += w;
-        if (draw() * all_ < w) {
-          one = i;
-          best = c / max(w, 1e-9);
-        }
-      }
+      float all_;
+      vec3 best;
+      int one = drawLamp(P, n, all_, best);
       if (one >= 0) {
         vec3 l = uPtP[one].xyz - Q;
         float dl = length(l);
@@ -412,8 +445,22 @@ void main() {
   uNew[k * ${KEPT}] = toHalf4(vec4(E * held, 0.));
   uNew[k * ${KEPT} + 1] = toHalf4(vec4(W * held, 0.));
 
+  // does a lamp reach this place? Its flame is about 1 cm in radius: a shadow is sharp at the contact, softer further on
+  vec3 best;
+  int one = drawLamp(P, n, all_, best);
+  float lit = 1.;
+  if (one >= 0) {
+    vec3 l = uPtP[one].xyz - Q;
+    around(normalize(l), X, Y);
+    float a = draw() * 6.2831853, r = sqrt(draw()) * .011;
+    l += X * (cos(a) * r) + Y * (sin(a) * r);
+    float dl = length(l);
+    lit = lampVis1(one, l / dl, dl);
+  }
+
   // what the surface mirrors, if it is half polished: a ray within its highlight, as the eye sees it
   const float A = ${(POLISH * POLISH).toFixed(4)};
+  around(n, X, Y);
   own = pcg(own);
   u = vec2((own & 0xffffu) + uDraw * 49471u & 0xffffu, (own >> 16) + uDraw * 37345u & 0xffffu) / 65536.;
   vec3 v = vec3(-dot(d, X), -dot(d, Y), max(-dot(d, n), .02)), w = normalize(vec3(v.xy * A, v.z));
@@ -432,7 +479,7 @@ void main() {
 #ifdef WINDOWS
   if (windows(P, o, 0.).a > .5) seen = gone ? 1. : 0.;
 #endif
-  uNew[k * ${KEPT} + 1].y = packHalf2x16(vec2(W.z * held, seen));
+  uNew[k * ${KEPT} + 3] = toHalf4(vec4(lit, seen, 0., 0.));
   // the outdoors is held back in a mirror as it is through the windows
   if (gone) L *= zone(Q) == 0 ? .6 : mix(uOutdoorExposure, 1., .25);
   uNew[k * ${KEPT} + 2] = toHalf4(vec4(L * min(1., usual / max(lum(L), 1e-6)), 0.));
@@ -486,9 +533,12 @@ void main() {
   }
   vec2 a = 1. / (held + 1.);
   uSum[kk] = toHalf4(vec4(mix(past[0].rgb, now[0].rgb, a.x), held.x + 1.));
-  float seen = sw > .01 ? past[1].a : 1.;
-  if (now[1].a >= 0.) seen = mix(seen, now[1].a, max(a.y, .04));
-  uSum[kk + 1] = toHalf4(vec4(mix(past[1].xyz, now[1].xyz, a.x), seen));
+  // a lamp or a door that moves must not drag its shadow behind it
+  vec2 open_ = sw > .01 ? past[3].xy : vec2(now[3].x, 1.);
+  open_.x = mix(open_.x, now[3].x, max(a.x, .04));
+  if (now[3].y >= 0.) open_.y = mix(open_.y, now[3].y, max(a.y, .04));
+  uSum[kk + 1] = toHalf4(mix(past[1], now[1], a.x));
+  uSum[kk + 3] = toHalf4(vec4(open_, 0., 0.));
   uSum[kk + 2] = toHalf4(vec4(mix(past[2].rgb, now[2].rgb, a.y), held.y + 1.));
   uMoments[k] = toHalf4(mix(m, vec4(l, l * l), a.xyxy));
 }
@@ -501,17 +551,18 @@ void main() {
   int k = at(px), kk = k * ${KEPT};
   uvec2 g = uGeo[k];
   if (g.x == 0u) {
-    for (int i = 0; i < ${KEPT}; i++) uTo[kk + i] = uvec2(0u);
+    uTo[k] = uvec4(0u);
     return;
   }
-  vec4 v = half4(uSum[kk]), way = half4(uSum[kk + 1]), r = half4(uSum[kk + 2]), m = half4(uMoments[k]);
-  vec2 held = max(vec2(v.a, r.a), 1.), doubt = max(m.zw - m.xy * m.xy, 0.) / held, old = smoothstep(8., 40., held);
+  vec4 v = half4(uSum[kk]), r = half4(uSum[kk + 2]), m = half4(uMoments[k]);
+  vec3 way = half4(uSum[kk + 1]).xyz, n = placeNormal(g);
+  vec2 open_ = half4(uSum[kk + 3]).xy, held = max(vec2(v.a, r.a), 1.), doubt = max(m.zw - m.xy * m.xy, 0.) / held,
+    old = smoothstep(8., 40., held);
   // a short past has not met the rare bright rays yet and believes itself sure: the neighbours know better
   if (min(old.x, old.y) < 1.) {
     float z = uintBitsToFloat(g.x), w = 1.;
-    vec2 l = vec2(lum(v.rgb), lum(r.rgb)), a = l, a2 = l * l;
-    vec3 n = placeNormal(g), P = placeOf(px, z), c = v.rgb, cr = r.rgb;
-    vec4 cw = way;
+    vec2 l = vec2(lum(v.rgb), lum(r.rgb)), a = l, a2 = l * l, co = open_;
+    vec3 P = placeOf(px, z), c = v.rgb, cw = way, cr = r.rgb;
     for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
       ivec2 e = px + ivec2(x, y);
       if ((x == 0 && y == 0) || any(lessThan(e, ivec2(0))) || any(greaterThanEqual(e, uSize))) continue;
@@ -523,8 +574,9 @@ void main() {
       vec3 s = half4(uSum[j]).rgb, t = half4(uSum[j + 2]).rgb;
       l = vec2(lum(s), lum(t));
       c += s;
-      cw += half4(uSum[j + 1]);
+      cw += half4(uSum[j + 1]).xyz;
       cr += t;
+      co += half4(uSum[j + 3]).xy;
       a += l;
       a2 += l * l;
       w += 1.;
@@ -535,10 +587,10 @@ void main() {
     v.rgb = mix(v.rgb, c / w, young.x);
     way = mix(way, cw / w, young.x);
     r.rgb = mix(r.rgb, cr / w, young.y);
+    open_ = mix(open_, co / w, young);
   }
-  uTo[kk] = toHalf4(vec4(v.rgb, sqrt(doubt.x)));
-  uTo[kk + 1] = toHalf4(way);
-  uTo[kk + 2] = toHalf4(vec4(r.rgb, sqrt(doubt.y)));
+  uTo[k] = packPixel(Pixel(v.rgb, r.rgb, dot(way, way) > 0. ? normalize(way) : n, open_,
+    sqrt(vec3(doubt, max(open_.x * (1. - open_.x), .002) / min(held.x, 24.)))));
 }
 `;
 /** Averages pixels of the same surface, further apart at each pass, as long as their light is alike. */
@@ -546,26 +598,26 @@ const SMOOTH = (step: number) => /* glsl */ `
 void main() {
   ivec2 px = ivec2(gl_GlobalInvocationID.xy);
   if (any(greaterThanEqual(px, uSize))) return;
-  int k = at(px), kk = k * ${KEPT};
+  int k = at(px);
   uvec2 g = uGeo[k];
   if (g.x == 0u) {
-    for (int i = 0; i < ${KEPT}; i++) uTo[kk + i] = uvec2(0u);
+    uTo[k] = uvec4(0u);
     return;
   }
-  vec4 v = half4(uFrom[kk]), r = half4(uFrom[kk + 2]);
-  float z = uintBitsToFloat(g.x), wn = 2.;
-  vec2 l = vec2(lum(v.rgb), lum(r.rgb)), doubt = vec2(v.a, r.a), sw = vec2(1.), sv = doubt * doubt, near = doubt * 2.;
-  vec3 n = placeNormal(g), P = placeOf(px, z), c = v.rgb, cr = r.rgb;
-  vec4 way = half4(uFrom[kk + 1]);
+  Pixel v = unpackPixel(uFrom[k]);
+  float z = uintBitsToFloat(g.x), wn = 2., mine = lum(v.light);
+  // for the light, the reflection and the lamps: brightness, how much it trembles, weight of the neighbours
+  vec3 l = vec3(mine, lum(v.mirrored), v.open_.x), sw = vec3(1.), sv = v.doubt * v.doubt, near = v.doubt * 2.;
+  vec3 n = placeNormal(g), P = placeOf(px, z), c = v.light, cr = v.mirrored, way = v.way * mine;
+  vec2 open_ = v.open_;
   // the doubt itself trembles: read around
   for (int i = 0; i < 4; i++) {
     ivec2 e = px + ivec2(i < 2 ? i * 2 - 1 : 0, i < 2 ? 0 : i * 2 - 5);
     if (any(lessThan(e, ivec2(0))) || any(greaterThanEqual(e, uSize)) || uGeo[at(e)].x == 0u) continue;
-    int j = at(e) * ${KEPT};
-    near += vec2(half4(uFrom[j]).a, half4(uFrom[j + 2]).a);
+    near += unpackPixel(uFrom[at(e)]).doubt;
     wn += 1.;
   }
-  vec2 allowed = 4. * near / wn + 1e-4 + l * .01;
+  vec3 allowed = vec3(4., 4., 2.) * near / wn + vec3(1e-4 + l.xy * .01, .01);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     if (x == 0 && y == 0) continue;
     ivec2 e = px + ivec2(x, y) * ${step};
@@ -573,45 +625,34 @@ void main() {
     int j = at(e);
     uvec2 o = uGeo[j];
     if (o.x == 0u) continue;
-    j *= ${KEPT};
     vec3 on = placeNormal(o), D = placeOf(e, uintBitsToFloat(o.x)) - P;
-    vec4 u = half4(uFrom[j]), t = half4(uFrom[j + 2]);
     float alike = pow(max(dot(on, n), 0.), 32.);
+    if (alike < .001) continue;
+    Pixel u = unpackPixel(uFrom[j]);
+    float ul = lum(u.light);
     // a rounded shape mirrors something else a little further on
-    vec2 w = (x == 0 || y == 0 ? .5 : .25) * vec2(alike, alike * alike * alike)
-      * exp(-abs(dot(D, n)) / (.004 * z + .002) - abs(vec2(lum(u.rgb), lum(t.rgb)) - l) / allowed);
-    c += u.rgb * w.x;
-    way += half4(uFrom[j + 1]) * w.x;
-    cr += t.rgb * w.y;
-    sv += vec2(u.a, t.a) * vec2(u.a, t.a) * w * w;
+    vec3 w = (x == 0 || y == 0 ? .5 : .25) * vec3(alike, alike * alike * alike, alike)
+      * exp(-abs(dot(D, n)) / (.004 * z + .002) - abs(vec3(ul, lum(u.mirrored), u.open_.x) - l) / allowed);
+    c += u.light * w.x;
+    way += u.way * (ul * w.x);
+    cr += u.mirrored * w.y;
+    open_ += u.open_ * w.zy;
+    sv += u.doubt * u.doubt * w * w;
     sw += w;
   }
-  sv = sqrt(sv) / sw;
-  uTo[kk] = toHalf4(vec4(c / sw.x, sv.x));
-  uTo[kk + 1] = toHalf4(way / sw.x);
-  uTo[kk + 2] = toHalf4(vec4(cr / sw.y, sv.y));
+  uTo[k] = packPixel(Pixel(c / sw.x, cr / sw.y, dot(way, way) > 0. ? normalize(way) : n, open_ / sw.zy, sqrt(sv) / sw));
 }
 `;
-/** What the page receives, in four whole numbers: light, depth and normal, mirrored light, where the light comes from. */
+/** What the page receives, in four whole numbers: light, depth and normal, mirrored light, way and shares of a pixel. */
 const SEND = /* glsl */ `
-uint small(vec3 n) {
-  uvec2 e = uvec2(round((octE(n) * .5 + .5) * 255.));
-  return e.x | e.y << 8;
-}
 void main() {
   ivec2 px = ivec2(gl_GlobalInvocationID.xy);
   if (any(greaterThanEqual(px, uSize))) return;
-  int k = at(px), kk = k * ${KEPT};
+  int k = at(px);
   uvec2 g = uGeo[k];
-  if (g.x == 0u) {
-    uSent[k] = uvec4(0u);
-    return;
-  }
-  vec4 way = half4(uFrom[kk + 1]);
-  vec3 n = placeNormal(g), l = dot(way.xyz, way.xyz) > 0. ? normalize(way.xyz) : n;
-  uSent[k] = uvec4(packLight(max(half4(uFrom[kk]).rgb, 1e-6)),
-    packHalf2x16(vec2(uintBitsToFloat(g.x), 0.)) & 0xffffu | small(n) << 16,
-    packLight(max(half4(uFrom[kk + 2]).rgb, 1e-6)), small(l) | uint(clamp(way.a, 0., 1.) * 255. + .5) << 16);
+  uvec4 v = uFrom[k];
+  uSent[k] = g.x == 0u ? uvec4(0u)
+    : uvec4(v.x, packHalf2x16(vec2(uintBitsToFloat(g.x), 0.)) & 0xffffu | small(placeNormal(g)) << 16, v.yz);
 }
 `;
 
@@ -655,8 +696,8 @@ export function programs(block: Block, repeats: (texture: string) => boolean): O
       };
     },
     geo = buffer('uGeo', 'uvec2'),
-    from = buffer('uFrom', 'uvec2'),
-    to = buffer('uTo', 'uvec2', true);
+    from = buffer('uFrom', 'uvec4'),
+    to = buffer('uTo', 'uvec4', true);
   return [
     make('patches', PATCHES, [buffer('uPatches', 'vec4', true)], true),
     ...START.map((_, l) =>

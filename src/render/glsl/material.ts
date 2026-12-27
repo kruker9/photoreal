@@ -195,7 +195,7 @@ void main() {
   vec3 direct = vec3(0.), ind = vec3(0.);
   // what the rays found here, in place of the probes and of the approximations that go with them (rtx/rays.ts)
   vec3 way = gN, mirrored_ = vec3(0.);
-  float open_ = 1.;
+  vec2 open_ = vec2(1.);
   vec4 found = uRefl < .5 && !pane ? rayLight(vW, gN, max(dot(gN, V), 0.), way, mirrored_, open_) : vec4(0.);
   float probed = 1. - found.a;
   // sun or moon
@@ -283,7 +283,7 @@ void main() {
     float t = sat(dot(Nl, l));
     if (any_ <= 0.) t *= smoothstep(-.02, .08, gz);
     if (t <= 0. && any_ <= 0.) continue; // its back to the lamp: a wall between them would let the light through
-    float bs = lampVis(i, l, dl, gN, gl_FragCoord.xy);
+    float bs = found.a < 1. ? mix(lampVis(i, l, dl, gN, gl_FragCoord.xy), open_.x, found.a) : open_.x;
 #ifndef BODY
     if (bs > 0. && t > 0. && uCapN > .5 && uPtP[i].w > 0.) bs *= bodyShadowT(vW, l, dl - .05);
 #endif
@@ -327,7 +327,7 @@ void main() {
 #ifdef WINDOWS
   if (s.film > .02 && zv > 0 && uRefl < .5) {
     vec4 w = mirrored(vW, V, N, s.ro, gl_FragCoord.xy);
-    w.rgb *= mix(1., open_, found.a);
+    w.rgb *= mix(1., open_.y, found.a);
     sp = mix(sp, around * (1. - w.a) + w.rgb * mix(uOutdoorExposure, 1., .25), sat(s.film * 1.6));
   }
 #endif
