@@ -99,6 +99,7 @@ void main() {
   float dep = uWaterY - vW.y;
   int wk_ = dep > 0. ? water(vW) : 0;
   bool under = wk_ > 0;
+  if (under) s.wet = 0.; // the surface of the water reflects, not the film on what lies below
   {
     vec3 nx = dFdx(s.n), ny = dFdy(s.n);
     s.ro = sqrt(min(s.ro * s.ro + min((dot(nx, nx) + dot(ny, ny)) * .35, .16) * (1. - s.wet), 1.));
@@ -145,7 +146,7 @@ void main() {
     if (cn > .001) {
       float t = sat(dot(N, l));
       if (t > 0. || any_ > 0.) {
-        float sh = torchShadow(vW + gN * .01, gl_FragCoord.xy);
+        float sh = torchShadow(vW, gN, gl_FragCoord.xy);
         vec3 tc = uTorchCol * cn * sh / (d2 + .5);
         direct += tc * (dif / PI * t + brdfSpec(N, V, l, F0, max(s.ro, .09)) * t + (any_ > 0. ? s.tr : vec3(0.)) / PI
           * max(-dot(N, l), 0.) * .5);

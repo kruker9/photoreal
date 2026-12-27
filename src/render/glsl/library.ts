@@ -44,9 +44,9 @@ vec3 sat(vec3 x) {
 float lum(vec3 c) {
   return dot(c, vec3(.2126, .7152, .0722));
 }
+// golden-ratio steps from one image to the next: their average over time leaves no pattern
 float ign(vec2 p) {
-  p += 5.588238 * mod(uFrame, 64.);
-  return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715))));
+  return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715))) + .61803399 * mod(uFrame, 512.));
 }
 vec4 h42(vec2 p) {
   vec4 q = fract(p.xyxy * vec4(.1031, .1030, .0973, .1099));
@@ -208,9 +208,6 @@ vec3 mist(vec3 c, vec3 p) {
 }
 
 // ---- sun shadow, variable penumbra ----
-float shadowTap(vec2 uv, float z) {
-  return step(z, textureLod(uShadow, uv, 0.).r);
-}
 float sunVis1(vec3 p) {
   vec3 q = (uShadowM * vec4(p, 1.)).xyz * .5 + .5;
   if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
@@ -223,41 +220,45 @@ float sunVisJ(vec3 p, vec2 o) {
   if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
   return step(q.z - .0008, textureLod(uShadowS, q.xy, 0.).r);
 }
+// A flat receiver is a plane in the shadow map as well: g is its slope there, and each reading is compared with the
+// depth this plane has at the centre of the texel read. A few millimetres of margin are then enough, instead of ten
+// centimetres under a low sun: pebbles keep their shadow, and penumbras do not darken their own floor.
+// Positive: something hides the sun, that far away.
+float sunBlocker(vec2 u, vec3 q, vec2 g) {
+  vec2 c = (floor(u / uShadowInfo.z) + .5) * uShadowInfo.z;
+  return q.z + dot(c - q.xy, g) - textureLod(uShadow, c, 0.).r;
+}
 float sunShadow(vec3 p, vec3 n, vec2 px) {
-  vec3 q = (uShadowM * vec4(p + n * .022 + uSunDir * .012, 1.)).xyz * .5 + .5;
+  vec3 q = (uShadowM * vec4(p + n * .005 + uSunDir * .004, 1.)).xyz * .5 + .5;
   if (any(lessThan(q.xy, vec2(.002))) || any(greaterThan(q.xy, vec2(.998)))) return 1.;
-  float z = q.z - .00022;
+  float W = uShadowInfo.x, D = uShadowInfo.y;
+  vec3 X = vec3(uShadowM[0].x, uShadowM[1].x, uShadowM[2].x), Y = vec3(uShadowM[0].y, uShadowM[1].y, uShadowM[2].y);
+  vec2 g = vec2(dot(n, X), dot(n, Y)) * (.5 * W * W / (max(dot(n, uSunDir), .04) * D));
+  q.z -= .12 * uShadowInfo.z * (abs(g.x) + abs(g.y));
+  float a = ign(px) * 6.2831853, s = 0.;
   if (uRefl > .5) {
-    float a = ign(px) * 6.2831853, s = 0.;
     for (int i = 0; i < 8; i++) {
       float t = a + float(i) * 2.399963;
-      s += shadowTap(q.xy + vec2(cos(t), sin(t)) * sqrt((float(i) + .5) / 8.) * .045 / uShadowInfo.x, z);
+      s += step(sunBlocker(q.xy + vec2(cos(t), sin(t)) * sqrt((float(i) + .5) / 8.) * .045 / W, q, g), .006 / D);
     }
     return s / 8.;
   }
-  float a = ign(px) * 6.2831853;
+  // the margin grows with the radius: a curved or faceted surface leaves its plane
   float b = 0., c = 0.;
-  float R = .3 / uShadowInfo.x;
-  for (int i = 0; i < 8; i++) {
-    float f = (float(i) + .5) / 8.;
-    float t = a + float(i) * 2.399963;
-    vec2 o = vec2(cos(t), sin(t)) * sqrt(f) * R;
-    float d = textureLod(uShadow, q.xy + o, 0.).r;
-    if (d < z) {
-      b += d;
+  for (int i = 0; i < 10; i++) {
+    float f = sqrt((float(i) + .5) / 10.) * .17, t = a + float(i) * 2.399963,
+      e = sunBlocker(q.xy + vec2(cos(t), sin(t)) * (f / W), q, g) * D;
+    if (e > .004 + .1 * f) {
+      b += e;
       c += 1.;
     }
   }
   if (c < .5) return 1.;
-  if (c > 7.5) return 0.;
-  b /= c;
-  float pen = clamp((z - b) * uShadowInfo.y * .0052, .004, .2) / uShadowInfo.x;
-  pen = max(pen, 1.1 * uShadowInfo.z);
-  float s = 0.;
+  if (c > 9.5) return 0.;
+  float pen = max(clamp(b / c * .0052, .004, .2), 1.05 * uShadowInfo.z * W);
   for (int i = 0; i < 28; i++) {
-    float f = (float(i) + .5) / 28.;
-    float t = a + 1.3 + float(i) * 2.399963;
-    s += shadowTap(q.xy + vec2(cos(t), sin(t)) * sqrt(f) * pen, z);
+    float f = sqrt((float(i) + .5) / 28.) * pen, t = a + 1.3 + float(i) * 2.399963;
+    s += step(sunBlocker(q.xy + vec2(cos(t), sin(t)) * (f / W), q, g) * D, .004 + .1 * f);
   }
   return s / 28.;
 }
@@ -344,19 +345,45 @@ vec3 envBRDF(vec3 F0, float ro, float nv) {
 float torchDepth(vec2 u) {
   return textureLod(uTorchSh, vec2(min(u.x, .9995) * .5, u.y), 0.).r;
 }
-float torchShadow(vec3 p, vec2 px) {
+// Same principle as the sun, in perspective: a plane stays a plane there. The head of the lamp is 4 cm wide: its
+// shadow is sharp at the contact and softens with the distance of what casts it. The camera sees 74 degrees, from
+// 6 cm to 40 m.
+float torchShadow(vec3 p, vec3 n, vec2 px) {
+  n *= dot(n, uTorchPos - p) < 0. ? -1. : 1.;
+  p += n * .004;
   vec4 q = uTorchM * vec4(p, 1.);
-  if (q.w <= 0.) return 0.;
+  if (q.w <= .07) return 0.;
   vec3 s = q.xyz / q.w * .5 + .5;
   if (any(lessThan(s.xy, vec2(0.))) || any(greaterThan(s.xy, vec2(1.)))) return 0.;
-  float z = s.z - .00006 - .0012 / max(q.w, .4) * .12;
-  float a = ign(px + 17.) * 6.283, v = 0.;
-  for (int i = 0; i < 6; i++) {
-    float f = (float(i) + .5) / 6.;
-    float t = a + float(i) * 2.399963;
-    v += step(z, torchDepth(s.xy + vec2(cos(t), sin(t)) * sqrt(f) * .0025));
+  // slope of the receiver, from two neighbours on its plane
+  vec3 A = normalize(cross(n, abs(n.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), B = cross(n, A);
+  vec4 qa = uTorchM * vec4(p + A * .02 * q.w, 1.), qb = uTorchM * vec4(p + B * .02 * q.w, 1.);
+  vec3 da = qa.xyz / qa.w * .5 + .5 - s, db = qb.xyz / qb.w * .5 + .5 - s;
+  float det = da.x * db.y - da.y * db.x;
+  vec2 g = abs(det) < 1e-10 ? vec2(0.)
+    : clamp(vec2(da.z * db.y - db.z * da.y, da.x * db.z - db.x * da.z) / det, -4., 4.);
+  // depth of one metre here, width of the beam, side of the map
+  float m = .0601 / (q.w * q.w), w = 1.507 * q.w, S = float(textureSize(uTorchSh, 0).y);
+  float a = ign(px + 17.) * 6.2831853, b = 0., c = 0.;
+  for (int i = 0; i < 5; i++) {
+    float f = sqrt((float(i) + .5) / 5.) * .012, t = a + float(i) * 2.399963;
+    vec2 u = (floor((s.xy + vec2(cos(t), sin(t)) * f) * S) + .5) / S;
+    float d = torchDepth(u);
+    if (d < s.z + dot(u - s.xy, g) - m * (.004 + .1 * f * w)) {
+      b += .06 / max(1. - d * .9985, .0015);
+      c += 1.;
+    }
   }
-  return v / 6.;
+  if (c < .5) return 1.;
+  if (c > 4.5 && torchDepth(s.xy) < s.z - m * .02) return 0.;
+  b /= c;
+  float pen = clamp(.022 * max(q.w - b, 0.) / max(b, .05) / w, .0006, .014), v = 0.;
+  for (int i = 0; i < 10; i++) {
+    float f = sqrt((float(i) + .5) / 10.) * pen, t = a + 1.3 + float(i) * 2.399963;
+    vec2 u = (floor((s.xy + vec2(cos(t), sin(t)) * f) * S) + .5) / S;
+    v += step(s.z + dot(u - s.xy, g) - m * (.004 + .1 * f * w), torchDepth(u));
+  }
+  return v / 10.;
 }
 // profile of a real reflector lamp: oval off-centre hot spot, soft corona, filament rings, crisp cut at the edge
 const float TORCH = .64; // tangent of the half-angle of the beam

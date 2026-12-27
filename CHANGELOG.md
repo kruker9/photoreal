@@ -43,6 +43,9 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A floor lit by a lamp laid on it no longer looks embossed.
 - With `textures: 'progressive'`, no more hitches of 60 to 75 ms while the full scans arrive: images are sent in strips, one per frame.
 - Writing `engine.hour` with the value it already has no longer restarts the indirect light.
+- Sun shadows follow the plane of what receives them: pebbles keep their shadow under a low sun, and penumbras no longer show a regular weave.
+- Flashlight shadows are sharp at the contact and soften with distance.
+- What lies under water no longer shines like a wet floor.
 
 ## [0.1.0] - 2026-12-26
 
