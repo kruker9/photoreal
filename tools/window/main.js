@@ -2,8 +2,11 @@
 //   --game=<folder>        the built game (by default, the one packaged with the application)
 //   --page=<page>          page to open, index.html by default, with its options: index.html?level=2
 //   --window=1600x900      in a window of that size instead of the full screen
+//   --rtx=off              without ray tracing, to compare
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron';
-import { createReadStream } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
@@ -95,6 +98,33 @@ function open() {
   window.loadURL(home + (option('page') || 'index.html'));
 }
 
+/** @type {Promise<{ port: number, key: string } | null> | undefined} */
+let rays;
+/** Starts the program that casts rays (native/), once. It ends with the application, whose input it reads. */
+function startRays() {
+  const name = `photoreal-rtx${process.platform === 'win32' ? '.exe' : ''}`,
+    program = [
+      process.env.PHOTOREAL_RTX,
+      join(here, name), // in an application
+      resolve(here, '../../native/target/release', name), // in the repository of the engine
+    ].find((f) => f && existsSync(f)),
+    key = randomBytes(24).toString('hex');
+  if (!program || option('rtx') === 'off') return Promise.resolve(null);
+  return new Promise((ok) => {
+    const child = spawn(program, {
+      env: { ...process.env, PHOTOREAL_RTX_KEY: key },
+      stdio: ['pipe', 'pipe', 'inherit'],
+      windowsHide: true,
+    });
+    child.on('error', () => ok(null));
+    child.on('exit', () => {
+      rays = undefined;
+      ok(null);
+    });
+    child.stdout.once('data', (said) => ok({ port: Number(String(said).match(/^PORT (\d+)/)?.[1]), key }));
+  });
+}
+ipcMain.handle('rays', () => (rays ??= startRays()));
 ipcMain.on('quit', () => app.quit());
 app.on('window-all-closed', () => app.quit());
 if (!app.requestSingleInstanceLock()) app.quit();

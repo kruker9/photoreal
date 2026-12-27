@@ -4,6 +4,7 @@
 
 - [three.js](https://github.com/mrdoob/three.js), MIT licence
 - [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), MIT licence, used to build the triangle tree
+- [wgpu](https://github.com/gfx-rs/wgpu), [tungstenite](https://github.com/snapview/tungstenite-rs), [serde](https://github.com/serde-rs/serde), [bytemuck](https://github.com/Lokathor/bytemuck) and [pollster](https://github.com/zesterer/pollster), MIT or Apache 2.0 licence, and [glslang](https://github.com/KhronosGroup/glslang), BSD and similar licences, through [its Rust package](https://github.com/SnowflakePowered/glslang-rs): in `photoreal-rtx`, the program that casts rays
 
 ## Assets, all CC0
 
