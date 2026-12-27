@@ -18,8 +18,8 @@ export interface Paint {
   cells: boolean;
 }
 /**
- * colors: the mesh carries one tint per vertex. instanced: for a T.InstancedMesh. mover: moving part, its wear follows
- * it.
+ * colors: the mesh carries one tint per vertex. instanced: for copies (see render/batching.ts). mover: moving part, a
+ * T.InstancedMesh, its wear follows it.
  */
 export type Variant = { colors?: boolean; instanced?: boolean; mover?: boolean };
 type Flags = Record<string, string | number>;
@@ -94,6 +94,8 @@ export class MaterialCompiler {
     private globalFlags: Flags = {},
     /** Textures one program can read. */
     private units = 16,
+    /** Can one call draw several pieces? */
+    private multiDraw = true,
   ) {
     this.vertex = compact(VERTEX_HEAD + vertexShader(level.glsl?.wind));
     this.wear = wear(level.glsl ?? {});
@@ -129,9 +131,9 @@ export class MaterialCompiler {
     if (def.doubleSided ?? recipe.doubleSided) flags.TWO_SIDED = 1;
     const defines: Flags = { ...this.globalFlags },
       own: Case['flags'] = [];
-    if (mover) defines.MOVER = 1;
-    if (mover || instanced) defines.USE_INSTANCING = 1;
-    if (instanced) defines.USE_INSTANCING_COLOR = 1;
+    if (mover) defines.MOVER = defines.USE_INSTANCING = 1;
+    if (instanced) defines.COPIES = 1;
+    if (instanced && !this.multiDraw) defines.DRAW_LOOP = 1;
     for (const [k, v] of Object.entries(flags).sort(([a], [b]) => (a < b ? -1 : 1)))
       if (new RegExp(`\\b${k}\\b`).test(this.shared)) defines[k] = v;
       else own.push([k, v]);

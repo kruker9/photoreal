@@ -1,6 +1,68 @@
 import * as T from 'three';
 import type { Instances } from '../level';
 
+/** Place of a shape in a joined geometry: first index, number of indices. */
+export type Range = { start: number; count: number };
+/** Several shapes end to end, with the place of each. Compact formats are kept when every shape has the same one. */
+export function join(shapes: T.BufferGeometry[]): { geometry: T.BufferGeometry; ranges: Range[] } {
+  const points = shapes.map((g) => g.attributes.position.count),
+    total = points.reduce((a, b) => a + b, 0),
+    corners = shapes.map((g, i) => g.index?.count ?? points[i]),
+    geometry = new T.BufferGeometry(),
+    ranges: Range[] = [];
+  for (const [name, size, blank] of [
+    ['position', 3, 0],
+    ['normal', 3, 0],
+    ['uv', 2, 0],
+    ['color', 3, 1],
+  ] as const) {
+    const all = shapes.map((g) => g.attributes[name] as T.BufferAttribute | undefined),
+      first = all.find((a) => a);
+    if (!first) continue;
+    const same = all.every(
+      (a) =>
+        a &&
+        a.array.constructor === first.array.constructor &&
+        a.itemSize === first.itemSize &&
+        a.normalized === first.normalized,
+    );
+    let w = 0;
+    if (same) {
+      const d = new (first.array.constructor as Float32ArrayConstructor)(total * first.itemSize);
+      for (const a of all) {
+        d.set(a!.array, w);
+        w += a!.array.length;
+      }
+      geometry.setAttribute(name, new T.BufferAttribute(d, first.itemSize, first.normalized));
+      continue;
+    }
+    // directions fit in two bytes per axis; the rest goes back to floats
+    const short = name === 'normal',
+      step = short ? 4 : size,
+      d = short ? new Int16Array(total * 4) : new Float32Array(total * size);
+    all.forEach((a, i) => {
+      for (let v = 0; v < points[i]; v++, w += step)
+        for (let k = 0; k < size; k++) {
+          const x = a ? a.getComponent(v, k) : blank;
+          d[w + k] = short ? Math.round(Math.max(-1, Math.min(1, x)) * 32767) : x;
+        }
+    });
+    geometry.setAttribute(name, new T.BufferAttribute(d, step, short));
+  }
+  const index = new (total < 65536 ? Uint16Array : Uint32Array)(corners.reduce((a, b) => a + b, 0));
+  let start = 0,
+    v = 0;
+  shapes.forEach((g, i) => {
+    const from = g.index?.array;
+    for (let k = 0; k < corners[i]; k++) index[start + k] = v + (from ? from[k] : k);
+    ranges.push({ start, count: corners[i] });
+    start += corners[i];
+    v += points[i];
+  });
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  return { geometry, ranges };
+}
+
 /** A piece placed n times, keeping only the copies whose radius lies between min and max (in metres). */
 export type Pose = { geo: T.BufferGeometry; it: Instances; min?: number; max?: number };
 /**

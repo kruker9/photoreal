@@ -146,13 +146,15 @@ export class Shadows {
     cam.lookAt(o.clone().add(dir));
     cam.updateMatrixWorld(true);
     this.G.uTorchM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    stage.batching.reach = { p: o, r: 16 };
     this.fill(stage, this.torchRT, cam, (d) =>
       d.body
         ? !!d.light && d.body === 1
         : !!d.d &&
           !d.far &&
           (!d.nearest || d.role === 'shadow') &&
-          ((!d.role && !(d.o as any).isInstancedMesh) || d.center.distanceTo(o) < 16),
+          (!(d.o as T.InstancedMesh).isInstancedMesh || d.center.distanceTo(o) < 16),
     );
+    stage.batching.reach = null;
   }
 }

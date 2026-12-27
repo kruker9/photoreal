@@ -32,6 +32,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Large levels are built faster: merged batches take a sixth of the time.
 - A first load is much shorter on Windows: up to six recipes share a program, and depth passes share one, so far fewer programs are compiled. Nothing changes for your recipes.
 - Programs are compiled while the scene is built and the images arrive, instead of after.
+- Far less work for the processor at each image: everything that shares a material leaves in one draw call. A pool of 1,400 calls goes down to 260. A level describes its world as before.
 
 ### Fixed
 

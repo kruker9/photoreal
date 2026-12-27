@@ -4,12 +4,13 @@ import type { Decal, Instances, Level, World, MovingPart, Uniforms } from '../le
 import { DECALS, type MaterialCompiler } from '../materials/compiler';
 import { FADE } from './fade';
 import { Crowd } from './crowd';
+import { Batching, scattered } from './batching';
 import { waterSurface, GLASS } from './glsl/water';
 import { SKY_VERT, vertexShader } from './glsl/vertex';
 import { SKY_FRAG } from './landscape';
 import { dust } from './dust';
 
-/** One draw call. */
+/** One mesh, drawn in one call; most of them hold many pieces (see batching.ts). */
 export interface Draw {
   o: T.Mesh;
   /** Material of the image, then of the depth (shadows and first pass). */
@@ -26,6 +27,8 @@ export interface Draw {
   body?: number;
   light?: boolean;
   os?: number[][];
+  /** Nothing to show for now. */
+  empty?: () => boolean;
 }
 
 /** Moving part placed in the world. */
@@ -75,6 +78,7 @@ export class Stage {
   readonly draws: Draw[] = [];
   readonly movers = new Map<string, Mover>();
   readonly crowd: Crowd;
+  readonly batching: Batching;
   private panes: T.Mesh | null = null;
   private transparents: T.Object3D[] = [];
   private dome: T.Mesh;
@@ -90,8 +94,10 @@ export class Stage {
     common: string,
     sky: Uniforms,
     onMove: (m: Mover) => void,
+    renderer: T.WebGLRenderer,
   ) {
     this.scene.matrixWorldAutoUpdate = false;
+    this.batching = new Batching(renderer, this.scene);
     const add = (o: T.Mesh, q: { m: T.Material; d: T.Material | null } & Partial<Draw>): Draw => {
       this.scene.add(o);
       const e: Draw = { o, nearest: 0, shadow: false, center: new T.Vector3(), ...q };
@@ -101,11 +107,8 @@ export class Stage {
     const fixed = (geos: Map<string, T.BufferGeometry>, far: boolean) => {
       for (const [k, g] of geos) {
         const { m, d, def } = compiler.get(k, { colors: true });
-        for (const z of far ? [g] : splitByZone(g, 12, 9.75)) {
-          const o = new T.Mesh(z, m);
-          o.frustumCulled = far || z !== g;
-          add(o, { m, d, far, shadow: !far && def.shadow !== false });
-        }
+        if (far) add(new T.Mesh(g, m), { m, d, far });
+        else add(this.batching.zones(splitByZone(g, 12, 9.75), m), { m, d, shadow: def.shadow !== false });
       }
     };
     fixed(world.geos, false);
@@ -153,20 +156,14 @@ export class Stage {
 
   /** Repeated objects. Those with lighter versions go through the crowd; the others are sorted by zones. */
   private repeat(insts: Instances[], add: (o: T.Mesh, q: any) => Draw) {
-    const { compiler } = this,
+    const { compiler, batching } = this,
       shadows: Pose[] = [],
       leaves: Record<string, Pose[]> = {},
       mirror: Record<string, Pose[]> = {},
       merged = (gs: T.BufferGeometry[], m: T.Material, d: T.Material, role: 'shadow' | 'reflection') => {
-        for (const g of gs)
-          add(new T.Mesh(g, m), {
-            m,
-            d,
-            nearest: 1e9,
-            shadow: role === 'shadow',
-            center: g.boundingSphere!.center.clone(),
-            role,
-          });
+        if (!gs.length) return;
+        const shadow = role === 'shadow';
+        add(batching.zones(gs, m, shadow), { m, d, nearest: 1e9, shadow, role });
       };
     for (const it of insts) {
       if (!it.lod || !it.shadow || compiler.get(it.mat).def.reflection === false) continue;
@@ -189,34 +186,26 @@ export class Stage {
       merged(merge(l, ZX / 2, ZZ, true, o), m, d, 'reflection');
     }
     const crowd = new Crowd(
+      batching,
       insts.filter((i) => i.lod),
       (k) => compiler.get(k, { instanced: true }).m,
       (k) => compiler.get(k, { instanced: true }).cells,
       (o, k) => {
         const { m, d } = compiler.get(k, { instanced: true });
-        add(o, { m, d, nearest: 1e9 });
+        add(o.mesh, { m, d, nearest: 1e9, empty: () => !o.n });
       },
     );
+    const alike = new Map<string, Instances[]>();
     for (const it of insts) {
       if (it.lod) continue;
-      const cells = new Map<string, number[]>();
-      for (let i = 0; i < it.m.length / 16; i++) {
-        const k = Math.floor(it.m[i * 16 + 12] / ZX) + ',' + Math.floor(it.m[i * 16 + 14] / ZZ);
-        let a = cells.get(k);
-        if (!a) cells.set(k, (a = []));
-        a.push(i);
-      }
-      const { m, d } = compiler.get(it.mat, { instanced: true });
-      for (const ids of cells.values()) {
-        const o = new T.InstancedMesh(it.geo, m, ids.length);
-        o.instanceColor = new T.InstancedBufferAttribute(new Float32Array(ids.length * 3), 3);
-        ids.forEach((id, j) => {
-          for (let k = 0; k < 16; k++) o.instanceMatrix.array[j * 16 + k] = it.m[id * 16 + k];
-          for (let k = 0; k < 3; k++) o.instanceColor!.array[j * 3 + k] = it.c[id * 3 + k];
-        });
-        o.computeBoundingSphere();
-        add(o, { m, d, nearest: it.near ?? 0, shadow: it.shadow, center: o.boundingSphere!.center.clone() });
-      }
+      const k = [it.mat, it.shadow, it.near ?? 0].join();
+      alike.set(k, [...(alike.get(k) ?? []), it]);
+    }
+    for (const its of alike.values()) {
+      const { mat, shadow, near = 0 } = its[0],
+        { m, d } = compiler.get(mat, { instanced: true });
+      // the distance is measured to the middle of a zone: 7 m is half of one
+      add(scattered(batching, m, its, [ZX, ZZ], near && near + 7).mesh, { m, d, nearest: near, shadow });
     }
     return crowd;
   }
@@ -340,7 +329,7 @@ export class Stage {
   }
   /** Chooses what gets drawn. transparents: 'panes' keeps only the panes, for reflections. */
   show(filter: (d: Draw) => boolean, transparents: boolean | 'panes', sky: boolean) {
-    for (const d of this.draws) d.o.visible = filter(d);
+    for (const d of this.draws) d.o.visible = !d.empty?.() && filter(d);
     for (const t of this.transparents) t.visible = transparents === true;
     if (transparents === 'panes' && this.panes) this.panes.visible = true;
     this.dome.visible = sky;

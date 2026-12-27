@@ -28,7 +28,8 @@ Run `check` and `format` before every commit.
 | `src/engine.ts` | `createEngine` and the `Engine` class: loading, frame loop, public controls |
 | `src/render/rtgi.ts` | real-time indirect light: probe grid, ray tracing in fragment shaders |
 | `src/render/pipeline.ts` | screen passes, from raw scene to final image; `Settings` |
-| `src/render/stage.ts` | everything that gets drawn: zones, batches, movers, water, panes |
+| `src/render/stage.ts` | everything that gets drawn: zones, movers, water, panes |
+| `src/render/batching.ts` | one draw call per material: fixed zones, and copies read from a texture by the vertices |
 | `src/render/{shadows,lamps,reflections,hour,celestial,landscape,dust,crowd}.ts` | one subject each |
 | `src/render/glsl/` | shared GLSL: `library` (light, sky, shadows, water), `hooks` (what the level supplies), `material`, `vertex`, `water` |
 | `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader, several recipes per program), `cases` (keeps the recipes of one program apart) |
@@ -54,6 +55,7 @@ Run `check` and `format` before every commit.
 - The uniforms of all materials are shared objects. Change `.value`, never replace the entry.
 - A software renderer (`--use-angle=swiftshader`) has an 8192-pixel texture limit and is slow: pass `rays: 48`.
 - With `test: true`, random draws are not seeded for you. Replace `Math.random` in the page if you need images identical to the pixel.
+- An isolated mesh costs a draw call in every pass. Fixed geometry goes through `Batching.zones`, repeated objects through `Copies`.
 - Shader errors are silent by default. Pass `checkShaders: true` (implied by `test`).
 
 ## Checking an image without a GPU

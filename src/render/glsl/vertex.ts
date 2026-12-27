@@ -7,6 +7,11 @@ const PRECISION = ['float', 'int']
   .map((t) => `precision highp ${t};\n`)
   .join('');
 export const VERTEX_HEAD = /* glsl */ `
+#ifdef COPIES
+#ifndef DRAW_LOOP
+#extension GL_ANGLE_multi_draw : require
+#endif
+#endif
 ${PRECISION}
 #define attribute in
 #define varying out
@@ -16,9 +21,6 @@ attribute vec3 position, normal;
 attribute vec2 uv;
 #ifdef USE_INSTANCING
 attribute mat4 instanceMatrix;
-#endif
-#ifdef USE_INSTANCING_COLOR
-attribute vec3 instanceColor;
 #endif
 `;
 export const FRAGMENT_HEAD = /* glsl */ `
@@ -55,6 +57,19 @@ uniform float uTime, uSway;
 uniform float uTint; // 1: the vertices carry a colour
 uniform vec2 uBend; // 1 or 0: scanned plant, whose top moves and foot holds; card or blade, uv.y is 1 at the tip
 invariant gl_Position;
+#ifdef COPIES
+// thousands of copies in one call: their placements and tints, and which of them each piece shows
+uniform highp sampler2D tCopies;
+uniform highp usampler2D tPicks;
+#ifdef DRAW_LOOP
+uniform int uDraw;
+#else
+#define uDraw gl_DrawID
+#endif
+int pick(int i) {
+  return int(texelFetch(tPicks, ivec2(i & 1023, i >> 10), 0).r);
+}
+#endif
 float wind(vec3 p) {
   ${wind}
 }
@@ -66,17 +81,25 @@ void main() {
 #ifdef MOVER
   vL = position;
 #endif
+#ifdef COPIES
+  int copy = pick(pick(uDraw) + gl_InstanceID);
+  ivec2 at = ivec2((copy & 255) << 2, copy >> 8);
+  vec4 r0 = texelFetch(tCopies, at, 0), r1 = texelFetch(tCopies, at + ivec2(1, 0), 0),
+    r2 = texelFetch(tCopies, at + ivec2(2, 0), 0);
+  mat4 place = transpose(mat4(r0, r1, r2, vec4(0., 0., 0., 1.)));
+  vC *= texelFetch(tCopies, at + ivec2(3, 0), 0).rgb;
+#endif
 #ifdef USE_INSTANCING
-  p = instanceMatrix * p;
-  mat3 im = mat3(instanceMatrix);
+  mat4 place = instanceMatrix;
+#endif
+#if defined(COPIES) || defined(USE_INSTANCING)
+  p = place * p;
+  mat3 im = mat3(place);
   n = im * (n / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
-#ifdef USE_INSTANCING_COLOR
-  vC *= instanceColor;
-#endif
+  vec3 o = place[3].xyz;
 #ifndef MOVER
-  vH = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.98, 78.23, 37.7))) * 43758.5);
+  vH = fract(sin(dot(o, vec3(12.98, 78.23, 37.7))) * 43758.5);
 #endif
-  vec3 o = instanceMatrix[3].xyz;
   if (uBend.x > .5) {
     float w = sin(uTime * 1.3 + o.x * .9 + o.z * .7) + .5 * sin(uTime * 3.1 + o.z * 2. + vH * 6.);
     p.xyz += vec3(.6, 0., 1.) * w * max(p.y - o.y, 0.) * uSway * .8;

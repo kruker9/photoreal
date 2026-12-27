@@ -398,10 +398,7 @@ export class Engine<L extends Level = Level> {
     const halfAngle = Math.atan(Math.hypot(1 / jittered.elements[0], 1 / jittered.elements[5]));
     stage.crowd.update(cam, halfAngle, image.frame < 3);
     character?.aimAt(cam);
-    const visible = (d: (typeof stage.draws)[number]) =>
-      d.body
-        ? character!.visible(d, !!this.freeView)
-        : !d.role && (!d.nearest || d.center.distanceTo(cam.position) < d.nearest + 7);
+    const visible = (d: (typeof stage.draws)[number]) => (d.body ? character!.visible(d, !!this.freeView) : !d.role);
     r.setRenderTarget(image.main);
     r.clear();
     stage.depth(true);
@@ -789,7 +786,16 @@ export async function createEngine<L extends Level>(
     horizon: look.horizon,
   });
   const U: Uniforms = { ...G, uSetA: { value: layers.A }, uSetB: { value: layers.B }, ...reflections.uniforms },
-    compiler = new MaterialCompiler(level, library, U, props ?? null, names, o.flags, r.capabilities.maxTextures),
+    compiler = new MaterialCompiler(
+      level,
+      library,
+      U,
+      props ?? null,
+      names,
+      o.flags,
+      r.capabilities.maxTextures,
+      r.extensions.has('WEBGL_multi_draw'),
+    ),
     clouds = new T.Vector3(),
     { sky } = level,
     image = new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
@@ -809,6 +815,7 @@ export async function createEngine<L extends Level>(
       uNu: v4(sky?.offset ?? 0, sky?.drift ?? 0.0000035, sky ? (sky.density ?? 1) : 0, 0),
     },
     (m) => engine?.moverChanged(m),
+    r,
   );
   warmer?.stage(stage);
   await progress('indirect light', 0.35);
