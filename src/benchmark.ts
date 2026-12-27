@@ -11,6 +11,7 @@ export class Benchmark {
   private t = 0;
   private durations: number[] = [];
   private lines: string[] = [];
+  private rays = 0;
   private before: {
     hour: number;
     timeScale: number;
@@ -45,6 +46,7 @@ export class Benchmark {
       m.flashlight.lit = !!e.flashlight;
       this.durations = [];
       m.pacer.measures = [];
+      this.rays = m.rtx?.received ?? 0;
     }
     this.t += dt;
     const u = Math.min(1, this.t / DURATION),
@@ -58,8 +60,15 @@ export class Benchmark {
       average = d.reduce((x, y) => x + y, 0) / d.length,
       g = [...m.pacer.measures].sort((x, y) => x - y)[m.pacer.measures.length >> 1],
       fps = String(Math.round(1 / average)).padStart(4),
-      worst = (d[Math.floor(d.length * 0.01)] * 1000).toFixed(1);
-    this.lines.push(`${e.name.padEnd(30)} ${fps} fps   99% under ${worst} ms${g ? `   GPU ${g.toFixed(1)} ms` : ''}`);
+      worst = (d[Math.floor(d.length * 0.01)] * 1000).toFixed(1),
+      { rtx } = m,
+      rays =
+        rtx && !rtx.failed
+          ? `   rays ${rtx.cost.toFixed(1)} ms, ${Math.round((rtx.received - this.rays) / this.t)} times a second`
+          : '';
+    this.lines.push(
+      `${e.name.padEnd(30)} ${fps} fps   99% under ${worst} ms${g ? `   GPU ${g.toFixed(1)} ms` : ''}${rays}`,
+    );
     this.t = 0;
     if (++this.k < this.stops.length) return true;
     const a = this.before;
