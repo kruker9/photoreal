@@ -118,12 +118,12 @@ vec3 raysColour(uint v) {
   return vec3(v & 511u, v >> 9 & 511u, v >> 18 & 511u) * exp2(float(int(v >> 27) - 29));
 }
 // light the rays have found around p, and how sure it is: nothing where they saw something else, or were not cast. way:
-// where it comes from; mirrored: what a surface of roughness POLISH sends back towards the eye; open: share of the
-// windows it would mirror that nothing hides
-vec4 rayLight(vec3 p, vec3 n, float nv, out vec3 way, out vec3 mirrored, out float open_) {
+// where it comes from; mirrored: what a surface of roughness POLISH sends back towards the eye; open: shares of
+// the lamps that light this place and of the windows it would mirror, that nothing hides
+vec4 rayLight(vec3 p, vec3 n, float nv, out vec3 way, out vec3 mirrored, out vec2 open_) {
   vec4 q = uRaysView * vec4(p, 1.), c = vec4(0.);
   way = mirrored = vec3(0.);
-  open_ = 0.;
+  open_ = vec2(0.);
   if (uRaysInfo.w <= 0. || q.w <= .02) return c;
   vec2 s = (q.xy / q.w * .5 + .5) * uRaysInfo.xy - .5, b = floor(s), f = s - b;
   if (any(lessThan(s, vec2(-.5))) || any(greaterThan(s, uRaysInfo.xy - .5))) return c;
@@ -137,7 +137,7 @@ vec4 rayLight(vec3 p, vec3 n, float nv, out vec3 way, out vec3 mirrored, out flo
     c += vec4(raysColour(t.x), 1.) * w;
     mirrored += raysColour(t.z) * w;
     way += raysWay(t.w) * w;
-    open_ += float(t.w >> 16 & 255u) / 255. * w;
+    open_ += vec2(t.w >> 16 & 255u, t.w >> 24) / 255. * w;
   }
   if (c.a <= 1e-4) return vec4(0.);
   mirrored /= c.a;
@@ -356,8 +356,9 @@ export class Rays {
     this.forget = true;
     const pair = w * h * 8;
     return Object.entries({
-      ...{ geo0: pair, geo1: pair, moments0: pair, moments1: pair, sent: pair * 2 },
-      ...{ new: pair * KEPT, sum0: pair * KEPT, sum1: pair * KEPT, smooth0: pair * KEPT, smooth1: pair * KEPT },
+      ...{ geo0: pair, geo1: pair, moments0: pair, moments1: pair },
+      ...{ new: pair * KEPT, sum0: pair * KEPT, sum1: pair * KEPT },
+      ...{ smooth0: pair * 2, smooth1: pair * 2, sent: pair * 2 },
     }).map(([name, length]) => ({ op: 'buffer', name, length }));
   }
   /** Moving parts at their current place, when one has moved. */

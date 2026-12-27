@@ -27,7 +27,7 @@ From noon to midnight, in two places of the game AfterDusk, both built with the 
 ## What it does
 
 - **Real-time indirect light.** A grid of probes casts rays on the GPU and relights itself every frame, over several bounces. Nothing is precomputed: move the sun, open a door or carve a wall, and the light follows.
-- **Ray tracing on RTX cards.** In the desktop application, the dedicated cores of the graphics card find the light of every pixel: what a window sends across a floor, the shade under a table, the colour a wall lends to its neighbour. Without such a card, or when it cannot keep up, the engine lights the scene with its probes, on its own. See [Ray tracing](docs/ray-tracing.md).
+- **Ray tracing on RTX cards.** In the desktop application, the dedicated cores of the graphics card find the light of every pixel: what a window sends across a floor, the shade under a table, what a damp floor mirrors, the exact shadow of a lantern. Without such a card, or when it cannot keep up, the engine lights the scene with its probes, on its own. See [Ray tracing](docs/ray-tracing.md).
 - **Any hour of the day.** Set `engine.hour` and the sun, moon, sky, shadows, mist and colour grading all change together. Nights have their stars, their navy shadows and lamps that keep their colour.
 - **Lanterns, candles and stoves.** `level.lamps` declares them: they light up at their hour, flicker, and cast soft shadows, their own body included.
 - **Scanned materials.** 31 photographed surfaces and a library of recipes (peeling plaster, aggregate concrete, wood, rust, mossy stone…), with wear, damp, dust and puddles. You can write your own recipe in a few lines of GLSL.
@@ -45,7 +45,6 @@ The engine knows nothing about your game: its rules, its story and its interface
 
 PhotoReal Engine is meant to become a complete game engine, not only a renderer. Everything above exists today. These parts are planned, and none of them is in the engine yet:
 
-- **More of the image traced by rays** on RTX cards: reflections, then the shadows of the sun and the lamps. Today the rays compute the indirect light only.
 - **A core without an image**, that a game server can run too: a fixed time step, entities, and a single way of moving and colliding for the player and the server.
 - **Multiplayer**: a server that decides, and players kept in step with it.
 - **General physics**, beyond the collisions of the player and the things that float.
