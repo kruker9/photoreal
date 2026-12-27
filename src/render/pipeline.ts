@@ -226,7 +226,7 @@ void main() {
 `;
 const TAA = /* glsl */ `
 uniform sampler2D tHist, tVel;
-uniform float uReset, uStill;
+uniform float uReset, uStill, uTravel; // uTravel: way of the camera since the previous image, in metres
 vec3 yc(vec3 c) {
   return vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0., -.5)), dot(c, vec3(-.25, .5, -.25)));
 }
@@ -253,7 +253,8 @@ vec3 hist(vec2 uv) {
 void main() {
   // long exposure: exact average, nothing moves
   if (uStill > 0.) {
-    gl_FragColor = vec4(it(mix(tm(textureLod(tHist, vUv, 0.).rgb), tm(textureLod(tCol, vUv, 0.).rgb), uStill)), 1.);
+    vec4 past = textureLod(tHist, vUv, 0.);
+    gl_FragColor = vec4(it(mix(tm(past.rgb), tm(textureLod(tCol, vUv, 0.).rgb), uStill)), past.a);
     return;
   }
   vec3 m = vec3(0.), m2 = vec3(0.), c0 = vec3(0.);
@@ -280,20 +281,34 @@ void main() {
   if (body) pu = vUv - bv.rg;
   vec2 vel = (vUv - pu) / uPix;
   float sp = length(vel);
-  // kept in the opacity: was this point something that moves? Its past says nothing of the scenery it uncovers, and
-  // would leave a ghost outline behind the arms
-  float me = body ? 0. : 1.;
+  // kept in the opacity: the distance of the point, negative for something that moves
+  float z = -vpos(vUv + dv, dm).z, me = body ? -1e4 : z;
   if (uReset > .5 || q.w <= 0. || pu.x < 0. || pu.y < 0. || pu.x > 1. || pu.y > 1.) {
     gl_FragColor = vec4(it(cy(c0)), me);
     return;
   }
-  float bare = body ? 0. : 1. - smoothstep(.2, .9, textureLod(tHist, pu, 0.).a);
+  // has something nearer, or something that moves, just uncovered this point? Its past shows that thing, and would leave
+  // copies of it behind a buoy or a post one walks past, or a ghost outline behind the arms
+  float bare = 0.;
+  if (!body) {
+    float past = textureLod(tHist, pu, 0.).a, here = past / q.w, around = 0., k = q.w / max(z, 1e-3);
+    for (int i = 0; i < 4; i++) {
+      vec2 o = vec2(i < 2 ? -2. : 2., (i & 1) == 0 ? -2. : 2.) * uPix;
+      around = max(around, textureLod(tHist, pu + o, 0.).a / (-vpos(vUv + o, dep(vUv + o)).z * k));
+    }
+    // at rest, an edge that trembles by half a pixel uncovers nothing: the four neighbours must agree. On the move, the
+    // point alone is enough once both planes slide apart by more than a pixel
+    float r = mix(max(around, here), here,
+      smoothstep(.5, 1.5, uTravel * uP[0][0] * .5 / (uPix.x * max(past, .2))));
+    bare = max(smoothstep(.1, .8, -past * 1e-4), 1. - smoothstep(.75, .9, r));
+    c0 = mix(c0, m, .6 * bare);
+  }
   vec3 h = yc(tm(hist(pu)));
   float g = mix(mix(1.6, 1.05, sat(sp * .15)), .6, bare);
-  vec3 e = sd * g + .0015, dl = h - m;
+  vec3 e = sd * g + .0015 * (1. - bare), dl = h - m;
   float t = max(max(abs(dl.x / e.x), abs(dl.y / e.y)), abs(dl.z / e.z));
   if (t > 1.) h = m + dl / t;
-  float a = mix(mix(.055, body ? .2 : .13, sat(sp * .06)), .6, bare);
+  float a = mix(mix(.055, body ? .2 : .13, sat(sp * .06)), .9, bare);
   gl_FragColor = vec4(it(cy(mix(h, c0, a))), me);
 }
 `;
@@ -737,6 +752,8 @@ export class Pipeline {
   m: Record<string, T.ShaderMaterial> = {};
   pvp = new T.Matrix4();
   private hi = 0;
+  /** Where the camera was in the previous image. */
+  private eye = new T.Vector3();
   constructor(
     public r: T.WebGLRenderer,
     public G: U,
@@ -768,7 +785,7 @@ export class Pipeline {
         uBg: { value: new T.Vector2(0.05, 0.18) },
       }),
       comp: mk(COMP, { tAO: n(), tVol: n(), uHalf: { value: new T.Vector2() }, uAO: { value: 1 }, uDbg: { value: 0 } }),
-      taa: mk(TAA, { tHist: n(), tVel: n(), uReset: { value: 1 }, uStill: { value: 0 } }),
+      taa: mk(TAA, { tHist: n(), tVel: n(), uReset: { value: 1 }, uStill: { value: 0 }, uTravel: { value: 0 } }),
       down: mk(DOWN, { uK: { value: 0 } }),
       up: mk(UP, { tLow: n(), uMix: { value: 0.5 } }),
       expo: mk(EXPO, { tLow: n(), tPrev: n(), uDt: { value: 0 }, uReset: { value: 1 }, ...this.tones }),
@@ -947,6 +964,8 @@ export class Pipeline {
     m.taa.uniforms.tVel.value = m.end.uniforms.tVel.value = this.vel.texture;
     m.taa.uniforms.uReset.value = this.reset ? 1 : 0;
     m.taa.uniforms.uStill.value = this.still ? 1 / this.still++ : 0;
+    m.taa.uniforms.uTravel.value = this.eye.distanceTo(cam.position);
+    this.eye.copy(cam.position);
     this.pass('taa', dst);
     this.hi = 1 - this.hi;
     let p: T.WebGLRenderTarget = dst;
