@@ -84,6 +84,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Objects keep their full version farther on tall images, and as far as needed in a photograph.
 - Stones and other scanned objects are wet a hand above the water they stand in.
 - Forests of `landscape()`: needles and shade between the trees instead of a lawn.
+- Materials without a film of water no longer carry the reflections of the windows: a little less work per pixel.
 
 ### Fixed
 

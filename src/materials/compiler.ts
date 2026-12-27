@@ -67,6 +67,8 @@ export function usedScans(level: Level): string[] {
  * side.
  */
 const TOGETHER = 6;
+/** Only the recipes that lay a film of water follow rays to the windows: the others leave that code out. */
+const DRY = '\n#undef WINDOWS\n';
 interface Program {
   fragmentShader: string;
   defines: Flags;
@@ -210,7 +212,14 @@ export class MaterialCompiler {
   private program(defines: Flags, cases: Case[]): Program {
     const p = {
       defines,
-      fragmentShader: compact(FRAGMENT_HEAD + this.common + HEAD + together(cases) + LIGHTING),
+      fragmentShader: compact(
+        FRAGMENT_HEAD +
+          this.common +
+          HEAD +
+          together(cases) +
+          (cases.some((c) => /\.film\b/.test(c.code)) ? '' : DRY) +
+          LIGHTING,
+      ),
       cases: new Map(cases.map((c, i) => [c.key, i])),
       samplers: new Set(cases.flatMap((c) => [...this.samplers(c.code)])),
     };
@@ -286,7 +295,12 @@ export class MaterialCompiler {
         vertexShader: this.vertex,
         // it has its own scans: the shared tools that read the level's are of no use here
         fragmentShader: compact(
-          FRAGMENT_HEAD + this.common + HEAD + recipeCode(this.wear, surface, functions).replace(SCAN, '0.') + LIGHTING,
+          FRAGMENT_HEAD +
+            this.common +
+            HEAD +
+            recipeCode(this.wear, surface, functions).replace(SCAN, '0.') +
+            DRY +
+            LIGHTING,
         ),
         uniforms: { ...all, uKind: { value: new T.Vector3(1, 0, 0) } },
         defines,
