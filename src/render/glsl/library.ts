@@ -428,12 +428,16 @@ const vec4 OND[11] = vec4[11](vec4(2.344, 1.166, 2.534, 0.423), vec4(-3.154, 0.7
   vec4(7.501, 0.335, 4.291, 0.486), vec4(-3.840, 8.437, 4.768, 0.486), vec4(-1.100, -11.391, 5.298, 0.360),
   vec4(7.966, 11.669, 5.886, 0.360), vec4(-17.382, -1.446, 6.540, 0.360), vec4(18.550, -10.936, 7.267, 0.360));
 vec2 swell(vec2 p, float t) {
-  vec2 g = vec2(0.), q = p + (textureLod(uNoise, p * .037 + t * .0005, 5.).rg - .5) * uWaves.x;
+  // open water: each swell has its own gusts, otherwise the crests line up to the horizon
+  bool open = water(vec3(p.x, uWaterY - .01, p.y)) == 2;
+  vec2 g = vec2(0.), q = p + (textureLod(uNoise, p * .037 + t * .0005, 5.).rg - .5) * (open ? 5. : uWaves.x);
+  vec4 k = textureLod(uNoise, p * (open ? .0127 : .031) + t * .0011, 4.);
+  k = mix(vec4(1.), open ? .15 + 1.7 * k : vec4(.4 + 1.2 * k.r), uWaves.w);
   for (int i = 0; i < 11; i++) {
     vec4 o = OND[i];
-    g += o.xy * inversesqrt(dot(o.xy, o.xy)) * o.w * cos(dot(o.xy, q) - o.z * uWaves.y * t + float(i) * 1.7);
+    g += o.xy * inversesqrt(dot(o.xy, o.xy)) * o.w * k[i & 3] * cos(dot(o.xy, q) - o.z * uWaves.y * t + float(i) * 1.7);
   }
-  return g * mix(1., .4 + 1.2 * textureLod(uNoise, p * .031 + t * .0011, 4.).r, uWaves.w);
+  return g;
 }
 vec2 ripples(vec2 p) {
   vec2 n = vec2(0.);

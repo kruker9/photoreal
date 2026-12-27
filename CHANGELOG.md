@@ -25,6 +25,9 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Real night skies: thousands of faint stars, a few bright ones, hidden by the clouds. By day, whiter clouds on a deeper blue; `sky.sunlit`, `sky.shaded` and `sky.blue` set them.
 - The trees of `landscape()` shade themselves: light crosses their leaves from the side the sun is on. Their atlas is twice as fine.
 - The body of a lamp shapes its light: `setLight` takes the posts of a storm lantern or the barred window of a stove, and they cast their shadow.
+- Damp floors mirror the windows: give the openings in the `windows` hook, and their light stretches on the wet concrete towards the viewer.
+- Two waters in one level, `water.pool` and `water.open`: colour, light lost on the way down and back, caustics, silt. `water.depth` makes the bottom of a lake fade where it is deep, sooner at a grazing angle, and each swell of a lake has its own gusts.
+- Tinted panes: `glass`. The `canopy` hook puts the shade of a tree on them.
 
 ### Changed
 
@@ -39,6 +42,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A first load is much shorter on Windows: up to six recipes share a program, and depth passes share one, so far fewer programs are compiled. Nothing changes for your recipes.
 - Programs are compiled while the scene is built and the images arrive, instead of after.
 - Far less work for the processor at each image: everything that shares a material leaves in one draw call. A pool of 1,400 calls goes down to 260. A level describes its world as before.
+- `water.absorption` is now `water.pool.sunlight`, `water.pool` is `water.pool.colour`, and `water.uncapped` is `water.open.colour`.
 
 ### Fixed
 

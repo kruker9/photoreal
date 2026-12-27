@@ -68,6 +68,15 @@ export class Mover {
 const attribute = (g: T.BufferGeometry, n: string, v: number[] | Float32Array, k: number) =>
   g.setAttribute(n, new T.Float32BufferAttribute(v, k));
 
+/** Two triangles, facing up. */
+const QUAD = [
+  [0, 1],
+  [1, 1],
+  [1, 0],
+  [0, 1],
+  [1, 0],
+  [0, 0],
+];
 /** Zones of the world, in metres: what is out of view is not drawn. */
 const ZX = 12,
   ZZ = 6.5;
@@ -128,7 +137,7 @@ export class Stage {
       for (const { e } of batches) c.getCenter(e.center);
     }
     if (world.decals?.items.length) this.stick(world.decals.items, add);
-    if (world.panes?.length) this.panes = this.glaze(world.panes, U, common);
+    if (world.panes?.length) this.panes = this.glaze(world.panes, level, U, common);
     if (level.water) this.addWater(level, U, common);
     for (const { o, m, d } of world.meshes?.({ uniforms: U, common }) ?? []) add(o, { m, d, far: true });
     if (world.far) fixed(world.far, true);
@@ -257,7 +266,7 @@ export class Stage {
   }
 
   /** Dirty panes: the grime catches the light. */
-  private glaze(panes: NonNullable<World['panes']>, U: Uniforms, common: string) {
+  private glaze(panes: NonNullable<World['panes']>, { glass }: Level, U: Uniforms, common: string) {
     const pos: number[] = [],
       nor: number[] = [],
       col: number[] = [];
@@ -277,15 +286,28 @@ export class Stage {
       panes.flatMap((p) => p.uv),
       2,
     );
-    return this.transparent(g, 'pane', common + GLASS, { ...U, uTint: { value: 1 } }, {}, 10);
+    const uGlass = { value: new T.Vector4(...(glass?.tint ?? [1, 1, 1]), glass?.clear ?? 1) };
+    return this.transparent(g, 'pane', common + GLASS, { ...U, uTint: { value: 1 }, uGlass }, {}, 10);
   }
 
   /** A single water sheet, made of rectangles. */
   private addWater({ water, glsl }: Level, U: Uniforms, common: string) {
-    const pos = water!.sheets.flatMap(([x0, z0, x1, z1]) =>
-        [x0, z1, x1, z1, x1, z0, x0, z1, x1, z0, x0, z0].flatMap((v, i, a) => (i % 2 ? [] : [v, water!.y, a[i + 1]])),
-      ),
-      g = new T.BufferGeometry();
+    const { y, sheets, depth } = water!,
+      pos: number[] = [],
+      bottom: number[] = [];
+    for (const [x0, z0, x1, z1, step = Infinity] of sheets) {
+      const nx = Math.max(1, Math.round((x1 - x0) / step)),
+        nz = Math.max(1, Math.round((z1 - z0) / step));
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < nz; j++)
+          for (const [a, b] of QUAD) {
+            const x = x0 + ((x1 - x0) * (i + a)) / nx,
+              z = z0 + ((z1 - z0) * (j + b)) / nz;
+            pos.push(x, y, z);
+            bottom.push(depth?.(x, z) ?? 0, 0, 0);
+          }
+    }
+    const g = new T.BufferGeometry();
     attribute(g, 'position', pos, 3);
     attribute(
       g,
@@ -294,7 +316,8 @@ export class Stage {
       3,
     );
     attribute(g, 'uv', new Float32Array((pos.length / 3) * 2), 2);
-    this.transparent(g, 'water', common + waterSurface(glsl), U, { WATER_SHEET: 1 }, 11);
+    attribute(g, 'color', bottom, 3);
+    this.transparent(g, 'water', common + waterSurface(glsl), { ...U, uTint: { value: 1 } }, { WATER_SHEET: 1 }, 11);
   }
 
   private transparent(

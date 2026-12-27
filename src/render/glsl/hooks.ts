@@ -1,4 +1,4 @@
-import type { Box, Hooks, Water } from '../../level';
+import type { Box, Hooks, Water, WaterBody } from '../../level';
 
 /** Number written for GLSL. */
 export const n = (v: number) => {
@@ -26,6 +26,36 @@ const boxes = (rooms: Box[]) =>
   'a = vec3(-1e3);\n  b = vec3(1e3);\n  ' +
   rooms.map((s, i) => `if (z == ${i + 1}) {\n    a = ${v3(s.min)};\n    b = ${v3(s.max)};\n  }`).join('\n  ');
 
+/** Water of a covered pool, then of a lake. */
+const POOL: Required<WaterBody> = {
+    colour: [0.038, 0.075, 0.07],
+    sunlight: [0.56, 0.3, 0.34],
+    view: [0.54, 0.27, 0.315],
+    sight: 6,
+    caustics: [0.45, 5.333],
+    silt: 0,
+  },
+  OPEN: Required<WaterBody> = {
+    colour: [0.032, 0.054, 0.044],
+    sunlight: [0.555, 0.3, 0.375],
+    view: [0.54, 0.285, 0.33],
+    sight: 24,
+    caustics: [0.6, 2.8],
+    silt: 0,
+  };
+const bodies = ({ pool, open }: Partial<Water> = {}) => {
+  const b = [
+      { ...POOL, ...pool },
+      { ...OPEN, ...open },
+    ],
+    each = (f: (w: Required<WaterBody>) => string) => b.map(f).join(', ');
+  return `// pool, then open water. WATER_LOOK: sight in metres, light between the caustics, their strength, silt
+const vec3 WATER_COLOUR[2] = vec3[2](${each((w) => v3(w.colour))});
+const vec3 WATER_SUN[2] = vec3[2](${each((w) => v3(w.sunlight))});
+const vec3 WATER_VIEW[2] = vec3[2](${each((w) => v3(w.view))});
+const vec4 WATER_LOOK[2] = vec4[2](${each((w) => `vec4(${[w.sight, ...w.caustics, w.silt].map(n).join(', ')})`)});`;
+};
+
 export interface Constants {
   rooms?: Box[];
   water?: Water;
@@ -39,7 +69,7 @@ export function hooks(c: Hooks, k: Constants = {}): string {
   return /* glsl */ `
 const float HORIZON = ${n(k.horizon ?? 1)};
 const float MIRROR0 = ${n(k.mirrors?.[0] ?? 0)}, MIRROR1 = ${n(k.mirrors?.[1] ?? -999)};
-const vec3 WATER_SUN = ${v3(k.water?.absorption ?? [0.56, 0.3, 0.34])}, WATER_POOL = ${v3(k.water?.pool ?? [0.038, 0.075, 0.07])}, WATER_OPEN = ${v3(k.water?.uncapped ?? [0.032, 0.054, 0.044])};
+${bodies(k.water)}
 ${c.header ?? ''}
 int zone(vec3 p) {
   ${c.zone ?? zones(rooms)}
@@ -62,10 +92,14 @@ vec3 sunFilter(vec3 p, float blur) {
 vec3 sunFilterFine(vec3 p, vec2 px) {
   ${c.sunFilterFine ?? 'return sunFilter(p, .004);'}
 }
+float canopy(vec3 p, float blur) {
+  ${c.canopy ?? 'return 1.;'}
+}
 // what a floor or a deck lets through between W, on the water, and p, which its light reaches
 float bounce(vec3 p, vec3 W) {
   ${c.bounce ?? 'return 1.;'}
 }
+${c.windows ? `#define WINDOWS\nvec4 windows(vec3 p, vec3 R, float spread) {\n  ${c.windows}\n}` : ''}
 // an edge (pool, low wall) stops the light of fires placed on the other side
 float barrier(vec3 p, vec3 l) {
   ${c.barrier ?? 'return 1.;'}
@@ -83,6 +117,9 @@ float dampness(vec3 p) {
 }
 float moss(vec3 p) {
   ${c.moss ?? 'return 0.;'}
+}
+float litter(vec3 p) {
+  ${c.litter ?? 'return 0.;'}
 }
 float dust(vec3 p) {
   ${c.dust ?? 'return 1.;'}

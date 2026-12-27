@@ -26,6 +26,7 @@ struct S {
   float me;
   float ao;
   float wet;
+  float film; // damp floor: how much of the windows it mirrors
   vec3 tr;
   float spec;
 };
@@ -61,6 +62,7 @@ S surface() {
   s.me = 0.;
   s.ao = 1.;
   s.wet = 0.;
+  s.film = 0.;
   s.tr = vec3(0.);
   s.spec = 1.;
   s.alb = vC;
@@ -75,6 +77,26 @@ ${surface}
 export const LIGHTING = /* glsl */ `
 #ifdef HOLE
 uniform vec3 uHoleA, uHoleB;
+#endif
+#ifdef WINDOWS
+// A damp floor mirrors the windows: five rays drawn within its highlight, which stretches towards the viewer as on real
+// wet concrete, are followed to the openings. a: share of the rays that go out
+vec4 mirrored(vec3 p, vec3 V, vec3 N, float ro, vec2 px) {
+  float a = max(ro * ro, .004), j = ign(px + 3.), q = ign2(px + 29.);
+  vec3 X = normalize(vec3(N.y, -N.x, 0.)), Y = cross(N, X);
+  vec4 c = vec4(0.);
+  for (int i = 0; i < 5; i++) {
+    float u = (float(i) + j) / 5. * .94, f = 6.2831853 * fract(q + float(i) * .618034),
+      z = sqrt((1. - u) / (1. + (a * a - 1.) * u)), s = sqrt(max(1. - z * z, 0.));
+    vec3 R = reflect(-V, X * (cos(f) * s) + Y * (sin(f) * s) + N * z);
+    if (R.y < .01) continue;
+    vec4 w = windows(p, R, a * .5);
+    if (w.a <= 0.) continue;
+    float g = max(dot(R, uSunDir), 0.);
+    c += vec4(w.rgb * (sky(R) + uSunCol * (.045 + .3 * pow(g, 10.)) * (1. - uNight * .5)), w.a);
+  }
+  return c / 5.;
+}
 #endif
 void main() {
 #ifdef HOLE
@@ -99,7 +121,12 @@ void main() {
   float dep = uWaterY - vW.y;
   int wk_ = dep > 0. ? water(vW) : 0;
   bool under = wk_ > 0;
-  if (under) s.wet = 0.; // the surface of the water reflects, not the film on what lies below
+  int body = wk_ == 2 ? 1 : 0;
+  if (under) {
+    s.wet = s.film = 0.; // the surface of the water reflects, not the film on what lies below
+    float silt = WATER_LOOK[body].w;
+    s.alb = mix(s.alb, vec3(lum(s.alb)), silt) * (1. + vec3(-.09, 0., .09) * silt);
+  }
   {
     vec3 nx = dFdx(s.n), ny = dFdy(s.n);
     s.ro = sqrt(min(s.ro * s.ro + min((dot(nx, nx) + dot(ny, ny)) * .35, .16) * (1. - s.wet), 1.));
@@ -129,8 +156,8 @@ void main() {
     if (sh > 0. && uRefl < .5) sh *= bodySun(vW, gN, gl_FragCoord.xy) * gMic;
     vec3 sc = uSunCol * sh * sunFilterFine(vW + gN * .01, gl_FragCoord.xy);
     if (under) {
-      vec3 T = exp(-WATER_SUN * dep / max(uSunDir.y, .35));
-      sc *= T * (.45 + 2.4 * caustic(vW.xz - uSunDir.xz * dep, uTime));
+      vec3 T = exp(-WATER_SUN[body] * dep / max(uSunDir.y, .35));
+      sc *= T * WATER_LOOK[body].y * (1. + WATER_LOOK[body].z * caustic(vW.xz - uSunDir.xz * dep, uTime));
     }
     float ne = max(nl, 0.);
     direct += sc * (dif / PI * ne * (1.9 - .9 * ne) * sat(gl * 8. + .5) + brdfSpec(N, V, uSunDir, F0, max(s.ro, .045))
@@ -238,6 +265,12 @@ void main() {
     e *= min(1., mix(200., 2.5, smoothstep(.25, .65, k)) * (lum(el) + 1e-4) / (lum(e) + 1e-4));
     sp = mix(e * mix(min(rt, 1.3), rt, k), g, smoothstep(.55, .95, k));
   }
+#ifdef WINDOWS
+  if (s.film > .02 && zv > 0 && uRefl < .5) {
+    vec4 w = mirrored(vW, V, N, s.ro, gl_FragCoord.xy);
+    sp = mix(sp, giEval(gi_, R) * (1. - w.a) + w.rgb * mix(uOutdoorExposure, 1., .25), sat(s.film * 1.6));
+  }
+#endif
   if (s.wet > .02 && uRefl < .5) {
     bool m1 = abs(vW.y - MIRROR1) < abs(vW.y - MIRROR0);
     vec4 q = m1 ? uPlanM1 * vec4(vW, 1.) : uPlanM0 * vec4(vW, 1.);
@@ -256,8 +289,8 @@ void main() {
   }
   if (under && uRefl < .5) {
     float path = dep / max(V.y, .12);
-    vec3 T = exp(-vec3(.72, .36, .42) * min(path, 6.) * .75);
-    vec3 scat = (wk_ == 2 ? WATER_OPEN : WATER_POOL) * giRaw(vec3(vW.x, uWaterY + .4, vW.z),
+    vec3 T = exp(-WATER_VIEW[body] * min(path, WATER_LOOK[body].x));
+    vec3 scat = WATER_COLOUR[body] * giRaw(vec3(vW.x, uWaterY + .4, vW.z),
       vec3(0., 1., 0.), 1.);
     col = col * T + scat * (1. - T) * 1.4;
   }

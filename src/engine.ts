@@ -849,10 +849,10 @@ export async function createEngine<L extends Level>(
       uClouds: { value: sky?.clouds ?? pixel() },
       uNua: { value: clouds },
       uNu: v4(sky?.offset ?? 0, sky?.drift ?? 0.0000035, sky ? (sky.density ?? 1) : 0, 0),
+      uAir: { value: new T.Vector3(sky?.sunlit ?? 2.6, sky?.shaded ?? 1.6, sky ? (sky.blue ?? 0.6) : 0) },
     },
     (m) => engine?.moverChanged(m),
     r,
-      uAir: { value: new T.Vector3(sky?.sunlit ?? 2.6, sky?.shaded ?? 1.6, sky ? (sky.blue ?? 0.6) : 0) },
   );
   warmer.stage(stage);
   await progress('indirect light', 0.35);

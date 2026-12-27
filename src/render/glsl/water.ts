@@ -23,6 +23,7 @@ layout(location = 0) out highp vec4 oCol;
 in vec3 vW, vN, vC;
 in vec2 vUv;
 in float vH;
+uniform vec4 uGlass; // tint, clarity
 void main() {
   if (uRefl > .5 && vW.y < uClipY) discard;
   vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
@@ -32,7 +33,7 @@ void main() {
   vec2 p = abs(I.x) > .6 ? vW.zy : abs(I.z) > .6 ? vW.xy : vW.xz;
   float a = grime(p, vUv, vC.r);
   bool in_ = zone(cameraPosition) > 0;
-  float sh = sunVis1(vW + uSunDir * .1);
+  float sh = sunVis1(vW + uSunDir * .1) * canopy(vW, .012);
   vec3 lit = uSunCol * sh * (.16 * pow(sat(dot(-V, uSunDir)), 7.) + .014) + giRaw(vW - I * .7, -N, 1.)
     * .55 + giRaw(vW + I * .45, N, 1.) * .25;
   vec3 R = reflect(-V, N);
@@ -40,7 +41,10 @@ void main() {
   vec3 rf = (in_ ? textureLod(uEnv, R, 2.4).rgb : sky(R)) * F;
   vec3 dc = mix(vec3(.30, .25, .16), vec3(.15, .165, .10), texture(uNoise, p * .21).r)
     * mix(1., .34, smoothstep(.34, .86, a));
-  oCol = vec4(lit * dc * a * (in_ ? uOutdoorExposure : 1.) + rf * (1. - a * .6), a);
+  // tinted glass: it takes away more of what is behind it, then gives back a share of it in its own colour
+  vec3 through = in_ ? sky(-V) * uOutdoorExposure : giRaw(vW - V * .8, -V, 1.) * .6 * uIndoorExposure;
+  oCol = vec4(lit * dc * a * (in_ ? uOutdoorExposure : 1.) + rf * (1. - a * .6)
+    + through * (1. - a) * (uGlass.rgb - uGlass.w), 1. - (1. - a) * uGlass.w);
 }
 `;
 
@@ -124,8 +128,9 @@ void main() {
   vec3 c = r * F * (1. - film) + (fc * film + sp * (1. - film)) * (lake ? uOutdoorExposure : uIndoorExposure);
   // the deep lake: offshore, the bottom is no longer visible, only the colour of the water lit by the sky
   if (lake) {
-    float pr = deep(vW);
-    vec3 base_ = WATER_OPEN * giRaw(vec3(vW.x, uWaterY + .4, vW.z), vec3(0., 1., 0.), 1.) * 1.4 * (1. - F) * uOutdoorExposure;
+    // offshore or at a grazing angle. vC.x: depth
+    float pr = max(deep(vW), 1. - exp(-1.6 * max(.33 * vC.x / max(V.y, .02) - 1.6, 0.)));
+    vec3 base_ = WATER_COLOUR[1] * giRaw(vec3(vW.x, uWaterY + .4, vW.z), vec3(0., 1., 0.), 1.) * 1.4 * (1. - F) * uOutdoorExposure;
     c += base_ * pr * (1. - a);
     a = mix(a, 1., pr);
     vec4 bm = vec4(mist(c / uOutdoorExposure / max(a, .02), vW), 1.);

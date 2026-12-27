@@ -35,6 +35,13 @@ export interface Hooks {
   /** float barrier(vec3 p, vec3 l): 0 if an edge stops the point light l before p. */
   barrier?: string;
   /**
+   * vec4 windows(vec3 p, vec3 R, float spread): the openings, for the wet floors that reflect them. rgb: what comes
+   * through in direction R from p, times the share that is open; a: that share. spread: blur per metre travelled.
+   */
+  windows?: string;
+  /** float canopy(vec3 p, float blur): share of the sun that passes between the leaves in front of the panes. */
+  canopy?: string;
+  /**
    * float bounce(vec3 p, vec3 W): share of the light sent back by the water at W that reaches p, 0 if a floor or a deck
    * hides p from it. 1 by default.
    */
@@ -54,6 +61,8 @@ export interface Hooks {
   dampness?: string;
   /** float moss(vec3 p): extra moss on floors. */
   moss?: string;
+  /** float litter(vec3 p): dead leaves and soil that the wind and the walls keep, 0 to 1. For the LITTER flag. */
+  litter?: string;
   /** float dust(vec3 p): settled dust, 1 by default. */
   dust?: string;
   /** float wear(vec3 p): repeated footfall, 0 to 1. */
@@ -77,17 +86,30 @@ export interface Hooks {
   transmit?: string;
 }
 
-/** Tints and absorption of the water, per metre. */
+/** What a stretch of water does to the light that crosses it. */
+export interface WaterBody {
+  /** Its own colour, seen where it is deep. */
+  colour?: V3;
+  /** Red, green and blue lost per metre: from the sun down to the bottom, then from the bottom to the eye. */
+  sunlight?: V3;
+  view?: V3;
+  /** Metres of water beyond which nothing more is lost: the bottom stays readable at a grazing angle. */
+  sight?: number;
+  /** Sunlight on the bottom between the caustics, then how much the waves concentrate it. */
+  caustics?: readonly [number, number];
+  /** How much silt dulls the colours of the bottom, 0 to 1. */
+  silt?: number;
+}
+/** The water of the level: a pool (the `water` hook returns 1) and open water (2) can share one sheet. */
 export interface Water {
   /** Water level. */
   y: number;
-  /** Sheets: [x0, z0, x1, z1]. */
-  sheets: readonly (readonly [number, number, number, number])[];
-  /** Absorption of sunlight. */
-  absorption?: V3;
-  /** Own colour of a pool, then of open water. */
-  pool?: V3;
-  uncapped?: V3;
+  /** Sheets: [x0, z0, x1, z1], and the step in metres at which to cut the sheet so that it follows `depth`. */
+  sheets: readonly (readonly [number, number, number, number] | readonly [number, number, number, number, number])[];
+  /** Depth under (x, z), for open water: the bottom fades out where it is deep, and sooner at a grazing angle. */
+  depth?(x: number, z: number): number;
+  pool?: WaterBody;
+  open?: WaterBody;
   /**
    * The sun, the moon and the flashlight bounce off the water and dance on the walls: slope of the waves that carry
    * them, 0.0125 by default; 0 turns it off.

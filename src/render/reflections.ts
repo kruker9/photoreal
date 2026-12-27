@@ -53,7 +53,7 @@ export class Reflections {
     const { water, mirrors } = level;
     this.mirrors = [
       mirrors?.puddles ?? null,
-      mirrors?.water ?? (water ? { y: water.y, cells: water.sheets.map((n) => [...n, 9]) } : null),
+      mirrors?.water ?? (water ? { y: water.y, cells: water.sheets.map((n) => [...n.slice(0, 4), 9]) } : null),
     ];
   }
   /** Uniforms read by the materials. */
