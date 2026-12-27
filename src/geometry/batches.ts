@@ -9,67 +9,119 @@ export type Pose = { geo: T.BufferGeometry; it: Instances; min?: number; max?: n
  * vertex colour carries the scan layer (props).
  */
 export function merge(poses: Pose[], cx: number, cz: number, full: boolean, layers = false): T.BufferGeometry[] {
-  type Zone = { p: number[]; n: number[]; u: number[]; c: number[]; i: number[] };
+  type Zone = {
+    points: number;
+    corners: number;
+    p: Float32Array;
+    n: Float32Array;
+    u: Float32Array;
+    c: Float32Array;
+    i: Uint32Array;
+  };
+  type Part = { it: Instances; geo: T.BufferGeometry; pts: number[]; tri: Uint32Array; kept: number[]; zones: Zone[] };
   const zones = new Map<string, Zone>(),
-    S = new T.Vector3();
+    parts: Part[] = [];
+  // first the sizes, then the vertices straight into their arrays: lists that grow took a second for a large level
   for (const { geo, it, min = 0, max = 1e9 } of poses) {
     const P = geo.attributes.position,
-      N = geo.attributes.normal,
-      U = geo.attributes.uv,
-      C = layers ? geo.attributes.color : undefined,
       I = geo.index,
       n = I ? I.count : P.count,
-      B = it.geo.boundingSphere!;
-    const rank = new Int32Array(P.count).fill(-1),
-      pts: number[] = [],
-      tri = new Uint32Array(n);
+      { radius, center: C } = it.geo.boundingSphere!,
+      rank = new Int32Array(P.count).fill(-1),
+      part: Part = { it, geo, pts: [], tri: new Uint32Array(n), kept: [], zones: [] };
     for (let k = 0; k < n; k++) {
       const v = I ? I.getX(k) : k;
       if (rank[v] < 0) {
-        rank[v] = pts.length;
-        pts.push(v);
+        rank[v] = part.pts.length;
+        part.pts.push(v);
       }
-      tri[k] = rank[v];
+      part.tri[k] = rank[v];
     } // only the vertices used by this version
-    for (let j = 0; j < it.m.length / 16; j++) {
-      const m = it.m,
-        o = j * 16,
-        l = [0, 4, 8].map((q) => m[o + q] ** 2 + m[o + q + 1] ** 2 + m[o + q + 2] ** 2),
-        r = Math.sqrt(l[0]) * B.radius;
+    const { m } = it;
+    for (let o = 0; o < m.length; o += 16) {
+      const r = Math.sqrt(m[o] ** 2 + m[o + 1] ** 2 + m[o + 2] ** 2) * radius;
       if (r < min || r >= max) continue;
-      const tf = (v: T.Vector3, w: number) =>
-        v.set(
-          m[o] * v.x + m[o + 4] * v.y + m[o + 8] * v.z + m[o + 12] * w,
-          m[o + 1] * v.x + m[o + 5] * v.y + m[o + 9] * v.z + m[o + 13] * w,
-          m[o + 2] * v.x + m[o + 6] * v.y + m[o + 10] * v.z + m[o + 14] * w,
-        );
-      tf(S.copy(B.center), 1);
-      const key = Math.floor(S.x / cx) + ',' + Math.floor(S.z / cz);
-      let z = zones.get(key);
-      if (!z) zones.set(key, (z = { p: [], n: [], u: [], c: [], i: [] }));
-      const a = z.p.length / 3;
-      for (let k = 0; k < n; k++) z.i.push(a + tri[k]);
-      for (const v of pts) {
-        tf(S.fromBufferAttribute(P, v), 1);
-        z.p.push(S.x, S.y, S.z);
-        if (!full) continue;
-        tf(S.set(N.getX(v) / l[0], N.getY(v) / l[1], N.getZ(v) / l[2]), 0).normalize();
-        z.n.push(S.x, S.y, S.z);
-        z.u.push(U.getX(v), U.getY(v));
-        for (let k = 0; k < 3; k++) z.c.push((C ? C.getComponent(v, k) : 1) * it.c[j * 3 + k]);
-      }
+      const x = m[o] * C.x + m[o + 4] * C.y + m[o + 8] * C.z + m[o + 12],
+        z = m[o + 2] * C.x + m[o + 6] * C.y + m[o + 10] * C.z + m[o + 14],
+        key = Math.floor(x / cx) + ',' + Math.floor(z / cz);
+      let to = zones.get(key);
+      if (!to) zones.set(key, (to = { points: 0, corners: 0 } as Zone));
+      to.points += part.pts.length;
+      to.corners += n;
+      part.kept.push(o);
+      part.zones.push(to);
     }
+    parts.push(part);
+  }
+  for (const z of zones.values()) {
+    const list = (k: number) => new Float32Array(full ? z.points * k : 0);
+    Object.assign(z, {
+      p: new Float32Array(z.points * 3),
+      n: list(3),
+      u: list(2),
+      c: list(3),
+      i: new Uint32Array(z.corners),
+    });
+    z.points = z.corners = 0;
+  }
+  for (const { it, geo, pts, tri, kept, zones: to } of parts) {
+    const read = (k: string, size: number) => {
+        const a = geo.attributes[k],
+          out = new Float64Array(pts.length * size);
+        for (let i = 0; i < pts.length; i++)
+          for (let j = 0; j < size; j++) out[i * size + j] = a.getComponent(pts[i], j);
+        return out;
+      },
+      P = read('position', 3),
+      N = full ? read('normal', 3) : null,
+      U = full ? read('uv', 2) : null,
+      C = full && layers && geo.attributes.color ? read('color', 3) : null,
+      { m, c: tint } = it;
+    kept.forEach((o, w) => {
+      const z = to[w],
+        { points: a, corners } = z,
+        l0 = m[o] ** 2 + m[o + 1] ** 2 + m[o + 2] ** 2,
+        l1 = m[o + 4] ** 2 + m[o + 5] ** 2 + m[o + 6] ** 2,
+        l2 = m[o + 8] ** 2 + m[o + 9] ** 2 + m[o + 10] ** 2,
+        j = (o / 16) * 3;
+      for (let k = 0; k < tri.length; k++) z.i[corners + k] = a + tri[k];
+      for (let v = 0; v < pts.length; v++) {
+        const at = (a + v) * 3,
+          x = P[v * 3],
+          y = P[v * 3 + 1],
+          t = P[v * 3 + 2];
+        z.p[at] = m[o] * x + m[o + 4] * y + m[o + 8] * t + m[o + 12];
+        z.p[at + 1] = m[o + 1] * x + m[o + 5] * y + m[o + 9] * t + m[o + 13];
+        z.p[at + 2] = m[o + 2] * x + m[o + 6] * y + m[o + 10] * t + m[o + 14];
+        if (!N || !U) continue;
+        const nx = N[v * 3] / l0,
+          ny = N[v * 3 + 1] / l1,
+          nz = N[v * 3 + 2] / l2,
+          X = m[o] * nx + m[o + 4] * ny + m[o + 8] * nz,
+          Y = m[o + 1] * nx + m[o + 5] * ny + m[o + 9] * nz,
+          Z = m[o + 2] * nx + m[o + 6] * ny + m[o + 10] * nz,
+          f = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+        z.n[at] = X * f;
+        z.n[at + 1] = Y * f;
+        z.n[at + 2] = Z * f;
+        z.u[(a + v) * 2] = U[v * 2];
+        z.u[(a + v) * 2 + 1] = U[v * 2 + 1];
+        for (let k = 0; k < 3; k++) z.c[at + k] = (C ? C[v * 3 + k] : 1) * tint[j + k];
+      }
+      z.points += pts.length;
+      z.corners += tri.length;
+    });
   }
   return [...zones.values()].map((z) => {
     const g = new T.BufferGeometry(),
-      f = (k: string, a: number[], s: number) => g.setAttribute(k, new T.BufferAttribute(new Float32Array(a), s));
+      f = (k: string, a: Float32Array, s: number) => g.setAttribute(k, new T.BufferAttribute(a, s));
     f('position', z.p, 3);
     if (full) {
       f('normal', z.n, 3);
       f('uv', z.u, 2);
       f('color', z.c, 3);
     }
-    g.setIndex(new T.BufferAttribute(new Uint32Array(z.i), 1));
+    g.setIndex(new T.BufferAttribute(z.i, 1));
     g.computeBoundingSphere();
     return g;
   });

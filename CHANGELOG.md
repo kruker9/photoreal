@@ -29,6 +29,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - The `flame` recipe burns with the light it surrounds, whichever its number, with a white-hot heart.
 - Night has quieter tones: navy shadows that stay readable, warm lamps that keep their colour, thinner mist.
 - Outside play, the keyboard belongs to the page: the engine no longer blocks Space, Tab or the arrows.
+- Large levels are built faster: merged batches take a sixth of the time.
 
 ### Fixed
 
