@@ -4,6 +4,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 A game made with the engine is now also an application for the computer.
 
 ### Added
