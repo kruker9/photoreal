@@ -163,7 +163,7 @@ void main() {
     vec3 li = sun * (o ? 1. - .8 * uNight : 1. + 6. * uNight)
       * (sunVisJ(p, vec2(cos(ja), sin(ja)) * jr * uShafts.w) * (o ? phOut : ph)) * sunFilter(p, mix(.045, .02, uHaze));
     if (!o) {
-      if (i % 4 == 0) gi = giRaw(p + D * dt * 1.5, D, .3) * mix(uBg.x, uBg.y, uNight);
+      if (i % 4 == 0) gi = giRaw(inward(p + D * dt * 1.5, .55), D, .3) * mix(uBg.x, uBg.y, uNight);
       li = (li + gi) * uIndoorExposure;
     } else li = (li + uSkyHor * mix(.05, .16 * mix(1., .3, uNight), uHaze)) * uOutdoorExposure;
     // in front of the outdoors, the dust gets the same exposure as the outdoors

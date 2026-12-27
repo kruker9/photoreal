@@ -43,6 +43,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `engine.photograph` takes `{ images, patience }`: seconds given to the light to settle, so that a player who takes a picture does not wait. A photograph is always at full quality, whatever the quality in play.
 - `engine.guide(steps)`: a guided tour. The player walks from step to step as in play, footsteps and water included; each step can turn the head, wait, bring an hour, light the flashlight or call your code.
 - What the hand can reach: `engine.player.within(points, reach)` finds the lantern to light or the drawer to open.
+- Thin roofs and floors: the hooks `probeZone`, `inward`, `underFloor` and `covered` keep the light from leaking through boards and slates thinner than the grid of the indirect light or than the shadow map.
 
 ### Changed
 
@@ -84,6 +85,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A lamp no longer tints the metal that touches it.
 - No more ghost outline behind the arms of the player when they uncover the scenery.
 - A lamp no longer lights the back of the wall it stands behind.
+- No ring of sun under a floor when the roof above is pierced, no bright edge on faces almost in line with the sun.
 
 ## [0.1.0] - 2026-12-26
 

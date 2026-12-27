@@ -65,19 +65,20 @@ Everything is synthesised. `ambience` sets the background, or a function of the 
 
 Hooks are GLSL function bodies in `level.glsl`. Each is optional and has a neutral default. `p` is a world position.
 
-| Hook                                                    | Use                                                     |
-| ------------------------------------------------------- | ------------------------------------------------------- |
-| `header`                                                | uniforms, constants and functions for the other hooks   |
-| `zone`, `opening`, `nook`, `box`                        | shape of the rooms                                      |
-| `sunFilter`, `sunFilterFine`, `transmit`                | stained glass and tarpaulins that colour the sun        |
-| `barrier`                                               | edges that stop point lights                            |
-| `canopy`                                                | shade of the leaves in front of the panes               |
-| `windows`                                               | openings that damp floors mirror                        |
-| `water`, `shore`, `deep`, `waterGlints`                 | water                                                   |
-| `bounce`                                                | what a deck hides from the light sent back by the water |
-| `air`, `wind`                                           | dust density, wind on plants                            |
-| `puddles`, `dampness`, `moss`, `litter`, `dust`, `wear` | wear read by the material recipes                       |
-| `skyRay`, `rayStop`                                     | what the indirect light rays see beyond the world       |
+| Hook                                                    | Use                                                        |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| `header`                                                | uniforms, constants and functions for the other hooks      |
+| `zone`, `opening`, `nook`, `box`                        | shape of the rooms                                         |
+| `sunFilter`, `sunFilterFine`, `transmit`                | stained glass and tarpaulins that colour the sun           |
+| `barrier`                                               | edges that stop point lights                               |
+| `canopy`                                                | shade of the leaves in front of the panes                  |
+| `windows`                                               | openings that damp floors mirror                           |
+| `water`, `shore`, `deep`, `waterGlints`                 | water                                                      |
+| `bounce`                                                | what a deck hides from the light sent back by the water    |
+| `air`, `wind`                                           | dust density, wind on plants                               |
+| `puddles`, `dampness`, `moss`, `litter`, `dust`, `wear` | wear read by the material recipes                          |
+| `probeZone`, `inward`, `underFloor`, `covered`          | roofs, walls and floors thinner than the grid of the light |
+| `skyRay`, `rayStop`                                     | what the indirect light rays see beyond the world          |
 
 Values that change during play go through `level.uniforms`, declared in `header`.
 

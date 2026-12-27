@@ -25,6 +25,18 @@ export interface Hooks {
   zone?: string;
   /** float opening(vec3 p): 1 in an opening between two zones, 0 elsewhere. */
   opening?: string;
+  // ---- roofs, walls and floors thinner than the probe grid (0.5 m) or than a texel of the shadow map (1 to 2 cm)
+  /**
+   * int probeZone(vec3 p): room of a probe. One caught in the thickness of a roof sees the sky: count it as outdoors,
+   * or it draws a white line on the beams. Default: zone.
+   */
+  probeZone?: string;
+  /** vec3 inward(vec3 p, float margin): brings p back into the room, at this distance from a thin roof or wall. */
+  inward?: string;
+  /** bool underFloor(vec3 p): does the ray from p to the sun cross a floor, hidden from the sun by a pierced roof? */
+  underFloor?: string;
+  /** bool covered(vec3 p, vec3 n): edges of boards or slates, closed by something thinner than a texel: no sun. */
+  covered?: string;
   /** float nook(vec3 p): depth inside a nook the probes do not cover, 0 elsewhere. */
   nook?: string;
   /**

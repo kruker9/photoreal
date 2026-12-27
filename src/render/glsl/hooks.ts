@@ -79,6 +79,18 @@ int zone(vec3 p) {
 float opening(vec3 p) {
   ${c.opening ?? 'return 0.;'}
 }
+int probeZone(vec3 p) {
+  ${c.probeZone ?? 'return zone(p);'}
+}
+vec3 inward(vec3 p, float margin) {
+  ${c.inward ?? 'return p;'}
+}
+bool underFloor(vec3 p) {
+  ${c.underFloor ?? 'return false;'}
+}
+bool covered(vec3 p, vec3 n) {
+  ${c.covered ?? 'return false;'}
+}
 float nook(vec3 p) {
   ${c.nook ?? 'return 0.;'}
 }
