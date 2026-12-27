@@ -1009,7 +1009,13 @@ export async function createEngine<L extends Level>(
     uHoleA: v3(0, -99, 0),
     uHoleB: v3(0, -99, 0),
   };
-  const shadows = new Shadows(r, G, level.shadow, test),
+  const shadows = new Shadows(
+      r,
+      G,
+      level.shadow,
+      test,
+      level.water?.shimmer === 0 || level.glsl?.bounce ? [] : level.water?.sheets,
+    ),
     reflections = new Reflections(r, G, level, test),
     shimmer = level.water && level.water.shimmer !== 0 ? new Shimmer(r, G, level.water.shimmer) : null;
   Object.assign(G, level.uniforms);

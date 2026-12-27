@@ -53,7 +53,7 @@ A closed room without windows can be declared with `dark(eye)`: the eye opens th
 
 A level can hold two waters: `water.pool` (the `water` hook returns 1) and `water.open` (it returns 2), each with its colour, the light it loses per metre, its caustics and its silt. For a lake, `depth(x, z)` fades the bottom where it is deep, and `skyline` tells what hides the low sun on the far bank. Where the two meet, the `threshold` hook blends one into the other.
 
-The sun, the moon and the flashlight bounce off the water and dance on the walls: `shimmer` sets the slope of the waves, 0 turns it off.
+The sun, the moon and the flashlight bounce off the water and dance on the walls: `shimmer` sets the slope of the waves, 0 turns it off. Walls, columns and doors stop that light on its way, moving parts included; the `bounce` hook answers in place of the geometry when a level knows better.
 
 `floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through. `banks` keeps them in the water. `mooring` holds one of them near a point.
 
@@ -74,7 +74,7 @@ Hooks are GLSL function bodies in `level.glsl`. Each is optional and has a neutr
 | `canopy`                                                | shade of the leaves in front of the panes                  |
 | `windows`                                               | openings that damp floors mirror                           |
 | `water`, `shore`, `deep`, `waterGlints`                 | water                                                      |
-| `bounce`                                                | what a deck hides from the light sent back by the water    |
+| `bounce`                                                | what hides the light sent back by the water, by hand       |
 | `air`, `wind`                                           | dust density, wind on plants                               |
 | `puddles`, `dampness`, `moss`, `litter`, `dust`, `wear` | wear read by the material recipes                          |
 | `probeZone`, `inward`, `underFloor`, `covered`          | roofs, walls and floors thinner than the grid of the light |

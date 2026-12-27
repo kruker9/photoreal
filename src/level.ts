@@ -57,7 +57,7 @@ export interface Hooks {
   canopy?: string;
   /**
    * float bounce(vec3 p, vec3 W): share of the light sent back by the water at W that reaches p, 0 if a floor or a deck
-   * hides p from it. 1 by default.
+   * hides p from it. By default the engine reads it from a map drawn from under the water.
    */
   bounce?: string;
   /** void box(int z, out vec3 a, out vec3 b): box of room z, for reflections. Default: `rooms`. */

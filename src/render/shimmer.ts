@@ -17,10 +17,32 @@ const WAVES = [2.6, 2.1, 1.7, 1.38, 1.12, 0.92, 0.75, 0.62, 0.51, 0.42, 0.35, 0.
 });
 
 /**
+ * What stands between the water and p on the way of the light it sends back: a map drawn from under the water, along
+ * that light. It sits in the free corner of the lamp shadows and keeps, for each point of the water, the height of the
+ * first obstacle. r: blur in metres. A slanting ray climbs a wall as it slides along the water, hence the margin.
+ */
+const MIRROR = /* glsl */ `
+uniform mat4 uMirror;
+uniform vec4 uMirrorE; // height covered, size of a texel, margin per metre of blur, all in metres
+float mirrorVis(vec3 p, vec2 j, float r) {
+  float m = min(.02 + (r + uMirrorE.y) * uMirrorE.z, .4) / uMirrorE.x, s = 0.;
+  int k = j.x < 0. ? 1 : 4;
+  for (int i = 0; i < k; i++) {
+    float a = j.x + 1. + float(i) * 2.399963, f = j.x < 0. ? 0. : sqrt((float(i) + j.y) / 4.) * r;
+    vec3 q = (uMirror * vec4(p.x + cos(a) * f, p.y, p.z + sin(a) * f, 1.)).xyz;
+    vec2 e = clamp(q.xy, .002, .998); // the blur steps over the edge of the pool; a lake goes on far from the level
+    float b = textureLod(uTorchSh, vec2(.75, .25) + e * .25, 0.).r;
+    s += b >= 1. || distance(e, q.xy) > .1 ? 1. : step(q.z - m, b);
+  }
+  return s / float(k);
+}
+`;
+
+/**
  * The water sends the sun, the moon and the flashlight back to the walls and the ceiling. waterBounce: what reaches p
  * if the water is flat. W: point of the water, t: path from it, j: random angle and step, or j.x < 0 for a probe. shimmer: its average is 1.
  */
-export const SHIMMER = (onWater: string) => /* glsl */ `
+export const SHIMMER = (onWater: string, mirror: boolean) => /* glsl */ `${mirror ? MIRROR : ''}
 uniform sampler2D uShimmer;
 uniform vec4 uShimmerA; // horizontal direction of the sun, 1 / size of the pattern
 bool onWater(vec3 p) {
@@ -35,7 +57,7 @@ vec3 waterBounce(vec3 p, vec2 j, out vec3 W, out float t) {
   if (S.y < .03 || t < .05 || !onWater(W + vec3(o.x, 0., o.y) * (.03 + .012 * t))) return vec3(0.);
   vec3 c = uSunCol * (.02 + .9 * pow(1. - S.y, 5.)) * bounce(p, W) * barrier(p, W + vec3(0., .02, 0.));
   if (c.g <= 1e-5) return vec3(0.);
-  return c * sunFilter(W + vec3(0., .02, 0.), .05 + .015 * t) * sunVisR(W + vec3(0., .05, 0.), j, .02 + .01 * t);
+  ${mirror ? 'c *= mirrorVis(p, j, .02 + .01 * t);\n  if (c.g <= 1e-5) return vec3(0.);\n  ' : ''}return c * sunFilter(W + vec3(0., .02, 0.), .05 + .015 * t) * sunVisR(W + vec3(0., .05, 0.), j, .02 + .01 * t);
 }
 // the longer the path, the more the disc of the sun softens the pattern. h: height above the water
 float shimmer(vec3 W, float t, float h) {

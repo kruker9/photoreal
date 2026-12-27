@@ -114,6 +114,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Planks and beams made with `Builder.wood` keep the grain along their length on every side: the sides of a tall piece were stretched.
 - Damp floors seen from afar no longer sparkle with white dots under a low sun.
 - Automatic quality no longer softens the image for good after a door opens, the hour jumps or a short burst of work: such moments are not judged, and a finer step is tried again later.
+- The sun sent back by the water no longer goes through walls and closed doors: the level itself casts shadows in the light that dances. A level with a `bounce` hook keeps its own answer.
 
 ## [0.1.0] - 2026-12-26
 

@@ -506,7 +506,7 @@ float torchVis1(vec3 p) {
   vec3 s = q.xyz / q.w * .5 + .5;
   return step(s.z - .0001, torchDepth(s.xy));
 }
-${water && water.shimmer !== 0 ? '#define SHIMMER\n' + SHIMMER(onWater) : ''}
+${water && water.shimmer !== 0 ? '#define SHIMMER\n' + SHIMMER(onWater, !c.bounce) : ''}
 // profile of a real reflector lamp: oval off-centre hot spot, soft corona, filament rings, crisp cut at the edge
 const float TORCH = .64; // tangent of the half-angle of the beam
 float torchCone(float c, vec3 l) {
