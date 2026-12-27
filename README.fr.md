@@ -10,12 +10,12 @@ De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec l
 
 **La cale aux vitraux.** Le soleil traverse un mur de vitraux, puis des lanternes de papier partent à la dérive sur le lac.
 
-![Une cale à bateaux le soir : le soleil à travers de hauts vitraux pose des taches arc-en-ciel sur le sol poussiéreux, une barque bleue attend au fond](docs/images/boathouse-stained-glass-4k.webp)
+![Une cale à bateaux le soir : le soleil à travers de hauts vitraux pose des taches arc-en-ciel sur le sol poussiéreux, une barque bleue attend au fond](docs/images/boathouse-evening-sun-4k.webp)
 
 | | |
 |---|---|
-| ![La brune : des rails descendent dans l'eau, les portes s'ouvrent sur le lac et son clocher noyé](docs/images/boathouse-dusk-4k.webp) | ![La nuit : la lune à travers les vitraux, une lanterne sur le quai, de petites lumières sur le lac](docs/images/boathouse-night-4k.webp) |
-| ![L'heure bleue sur le lac : une lanterne pend à son poteau, d'autres s'éloignent](docs/images/boathouse-blue-hour-4k.webp) | ![Une lanterne faite d'une partition flotte sur une eau noire où se reflètent les vitraux](docs/images/boathouse-paper-lantern-4k.webp) |
+| ![La brune : des rails descendent dans l'eau, les portes s'ouvrent sur le lac et son clocher noyé](docs/images/boathouse-afterglow-4k.webp) | ![La nuit : la lune à travers les vitraux, une lanterne sur le quai, de petites lumières sur le lac](docs/images/boathouse-moonlight-4k.webp) |
+| ![L'heure bleue sur le lac, au pied des montagnes : une lanterne pend à son poteau, d'autres dérivent vers un clocher noyé](docs/images/boathouse-lake-4k.webp) | ![Une lanterne faite d'une partition flotte sur une eau noire où se reflètent les vitraux](docs/images/boathouse-song-lantern-4k.webp) |
 
 **La piscine abandonnée.** [Entre dedans depuis ton navigateur](https://photorealengine.com) : allume les lanternes, déplace le soleil.
 

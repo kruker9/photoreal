@@ -10,12 +10,12 @@ From noon to midnight, in two places of the game AfterDusk, both built with the 
 
 **The boathouse.** The sun crosses a wall of stained glass, then paper lanterns drift out onto the lake.
 
-![A boathouse in the evening: the sun through tall stained-glass windows lays rainbow patches across the dusty floor, a blue boat waits at the back](docs/images/boathouse-stained-glass-4k.webp)
+![A boathouse in the evening: the sun through tall stained-glass windows lays rainbow patches across the dusty floor, a blue boat waits at the back](docs/images/boathouse-evening-sun-4k.webp)
 
 | | |
 |---|---|
-| ![Dusk: rails go down into the water, the doors open onto the lake and its drowned steeple](docs/images/boathouse-dusk-4k.webp) | ![Night: moonlight through the stained glass, a lantern on the quay, small lights on the lake](docs/images/boathouse-night-4k.webp) |
-| ![Blue hour on the lake: a lantern hangs from its post, others drift away](docs/images/boathouse-blue-hour-4k.webp) | ![A paper lantern made of sheet music floats on black water that mirrors the windows](docs/images/boathouse-paper-lantern-4k.webp) |
+| ![Dusk: rails go down into the water, the doors open onto the lake and its drowned steeple](docs/images/boathouse-afterglow-4k.webp) | ![Night: moonlight through the stained glass, a lantern on the quay, small lights on the lake](docs/images/boathouse-moonlight-4k.webp) |
+| ![Blue hour on the lake, below the mountains: a lantern hangs from its post, others drift towards a drowned steeple](docs/images/boathouse-lake-4k.webp) | ![A paper lantern made of sheet music floats on black water that mirrors the windows](docs/images/boathouse-song-lantern-4k.webp) |
 
 **The abandoned pool.** [Walk through it in your browser](https://photorealengine.com), light the lanterns and move the sun.
 
