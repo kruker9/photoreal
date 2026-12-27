@@ -117,7 +117,7 @@ export class Lamps {
   private done: (Lamp | null)[] = Array(8).fill(null);
   private faces: T.WebGLRenderTarget;
   private cam = new T.PerspectiveCamera(90, 1, 0.03, 10);
-  private resolve: T.ShaderMaterial;
+  readonly resolve: T.ShaderMaterial;
   constructor(
     private r: T.WebGLRenderer,
     /** Flashlight map: the shadows go to its right half. */

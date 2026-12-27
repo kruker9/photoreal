@@ -11,7 +11,8 @@ export class Character {
   private frustum = new T.Frustum();
   private seen = new Set<number[][]>();
   private motion: Uniforms;
-  private scene = new T.Scene();
+  /** Meshes of the velocity pass. */
+  readonly scene = new T.Scene();
   private arm: { o: T.Mesh; g: number; b: number[][] }[];
   constructor(
     readonly body: Body,

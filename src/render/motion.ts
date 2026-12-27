@@ -5,7 +5,8 @@ import { SOLID_VELOCITY_VERT, VELOCITY } from './glsl/vertex';
 
 /** On-screen velocity of the moving parts: without it, temporal smoothing leaves a trail behind them. */
 export class Motion {
-  private scene = new T.Scene();
+  /** Meshes of this pass. */
+  readonly scene = new T.Scene();
   private shared: Uniforms = {
     uVP: { value: new T.Matrix4() },
     uVP0: { value: new T.Matrix4() },

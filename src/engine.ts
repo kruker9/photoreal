@@ -127,7 +127,7 @@ export class Engine<L extends Level = Level> {
   private benchmark: Benchmark | null = null;
   /** Path of the sun and the moon over this level. */
   readonly celestial: Celestial;
-  private motion: Motion;
+  readonly motion: Motion;
   private sized: boolean | null = null;
   private last = 0;
   /** The loop waits: a photograph is being taken. */
@@ -443,11 +443,10 @@ export class Engine<L extends Level = Level> {
     this.r.setSize(w, h, false);
     return [w, h];
   }
-  /** Compiles everything before entering, then renders a few complete images with the flashlight on. */
+  /** Traces the light before entering, then renders a few complete images with the flashlight on. */
   async prepare(progress: (label: string, part: number) => Promise<void>) {
-    const { r, stage, probes, camera, player, flashlight } = this,
+    const { probes, camera, player, flashlight } = this,
       pieces = this.pieces();
-    await progress('lighting', 0.75);
     if (pieces.length) {
       player.mob = pieces;
       this.editWorld([]);
@@ -460,17 +459,6 @@ export class Engine<L extends Level = Level> {
     player.update(0.001, camera);
     player.setLook(player.yaw, player.pitch);
     if (this.o.test) return;
-    const gl = r.getContext();
-    stage.depth(true);
-    const jobs = [r.compileAsync(stage.scene, camera)];
-    stage.depth(false);
-    jobs.push(r.compileAsync(stage.scene, camera));
-    // without a flush, Chrome keeps the last compilation waiting for more than twenty seconds
-    gl.flush();
-    const timer = setInterval(() => gl.flush(), 50);
-    await progress('compiling materials', 0.8);
-    await Promise.all(jobs);
-    clearInterval(timer);
     flashlight.force(true);
     const [w, h] = this.size();
     for (let i = 0; i < 4; i++) {
@@ -641,6 +629,44 @@ const pixel = () => {
   return t;
 };
 
+/**
+ * Compiles programs side by side, without holding up the page. The meshes of a scene, then materials that fill the
+ * image. Calling it again only adds what is new.
+ */
+class Warmer {
+  private jobs: Promise<unknown>[] = [];
+  private camera = new T.PerspectiveCamera();
+  private quad = new T.PlaneGeometry(2, 2);
+  constructor(private r: T.WebGLRenderer) {}
+  stage(stage: Stage) {
+    for (const depth of [true, false]) {
+      stage.depth(depth);
+      this.start(stage.scene);
+    }
+  }
+  passes(materials: Iterable<T.Material>) {
+    const scene = new T.Scene();
+    for (const m of materials) scene.add(new T.Mesh(this.quad, m));
+    this.start(scene);
+  }
+  start(scene: T.Scene) {
+    this.jobs.push(this.r.compileAsync(scene, this.camera));
+    // without a flush, Chrome keeps the last compilation waiting for more than twenty seconds
+    this.r.getContext().flush();
+  }
+  /** Waits for all of them. tick: share already compiled. */
+  async done(tick: (part: number) => void) {
+    const { r } = this,
+      timer = setInterval(() => {
+        r.getContext().flush();
+        const all = r.info.programs as unknown as { isReady(): boolean }[];
+        tick(all.filter((p) => p.isReady()).length / all.length);
+      }, 50);
+    await Promise.all(this.jobs).finally(() => clearInterval(timer));
+    this.quad.dispose();
+  }
+}
+
 /** Builds a level and returns the engine, ready to play. Then call start(), and controls.enter() from a click. */
 export async function createEngine<L extends Level>(
   create: L | ((e: Toolkit) => L | Promise<L>),
@@ -676,7 +702,6 @@ export async function createEngine<L extends Level>(
     { world, probes: s, glsl = {}, look = {} } = level;
   if (s.n[2] > 96) throw new Error('at most 96 probes along z (probes.n[2])');
 
-  await progress('loading materials', 0.45);
   const detail = o.textures ?? 'full',
     size = o.scans ?? (test || detail === 'light' ? 1024 : 2048),
     // address to load first, then the one that replaces it
@@ -691,20 +716,22 @@ export async function createEngine<L extends Level>(
             scans: asset('character/scans.bin'),
             light: asset('light/character.bin'),
           });
-  // no await inside the loop: everything downloads at the same time
   const [scans, finer] = pick(
       names.map((n) => asset(`scans/${n}.bin`)),
       names.map((n) => asset(`light/${n}.bin`)),
     ),
-    [layers, body, skin, props] = await Promise.all([
-      loadScans(r, size, scans, (k) => o.onProgress?.('loading materials', 0.2 + k * 0.38), finer),
-      character && Body.load(character.model),
+    // everything downloads at the same time, while the rest of the engine is built
+    layers = loadScans(r, size, scans, finer),
+    skin =
       character &&
-        loadLayers(r, size, 6, ...pick(() => character.scans, character.light ? () => character.light! : undefined)),
-      level.props ? loadLayers(r, size, level.props.layers, ...pick(level.props.pack, level.props.light)) : null,
-    ]);
+      loadLayers(r, size, 6, ...pick(() => character.scans, character.light ? () => character.light! : undefined)),
+    props = level.props && loadLayers(r, size, level.props.layers, ...pick(level.props.pack, level.props.light)),
+    model = character && Body.load(character.model),
+    images = Promise.all([layers.ready, skin?.ready, props?.ready]);
+  // a failed download is reported where it is awaited, further down
+  for (const p of [images, model]) p?.catch(() => {});
 
-  await progress('indirect light', 0.6);
+  await progress('building the scene', 0.2);
   const [nx, ny, nz] = s.n,
     [g0, g1, g2] = plates();
   // uniforms shared by every program; those of the shadows and reflections are added to them
@@ -761,24 +788,14 @@ export async function createEngine<L extends Level>(
     mirrors: [reflections.mirrors[0]?.y ?? 0, reflections.mirrors[1]?.y ?? -999],
     horizon: look.horizon,
   });
-  let probes: RTGI | null = null;
-  if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
-    probes = new RTGI(
-      r,
-      { min: s.min, cell: s.cell, n: s.n },
-      triangles(world, level.materials),
-      G,
-      // the hits of the whole grid share one texture: fewer rays on GPUs with small textures or for deep grids
-      Math.min(o.rays ?? 192, Math.floor(r.capabilities.maxTextureSize / s.n[2]) - 6),
-      library,
-      rayHooks(glsl),
-    );
-    probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
-  }
   const U: Uniforms = { ...G, uSetA: { value: layers.A }, uSetB: { value: layers.B }, ...reflections.uniforms },
-    compiler = new MaterialCompiler(level, library, U, props, names, o.flags),
+    compiler = new MaterialCompiler(level, library, U, props ?? null, names, o.flags, r.capabilities.maxTextures),
     clouds = new T.Vector3(),
-    { sky } = level;
+    { sky } = level,
+    image = new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
+    warmer = test ? null : new Warmer(r);
+  warmer?.passes([...compiler.programsAhead(), ...Object.values(image.m), ...shadows.passes]);
+  await progress('building the scene', 0.25);
   let engine: Engine<L> | null = null;
   const stage = new Stage(
     compiler,
@@ -793,6 +810,24 @@ export async function createEngine<L extends Level>(
     },
     (m) => engine?.moverChanged(m),
   );
+  warmer?.stage(stage);
+  await progress('indirect light', 0.35);
+  let probes: RTGI | null = null;
+  if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
+    probes = new RTGI(
+      r,
+      { min: s.min, cell: s.cell, n: s.n },
+      triangles(world, level.materials),
+      G,
+      // the hits of the whole grid share one texture: fewer rays on GPUs with small textures or for deep grids
+      Math.min(o.rays ?? 192, Math.floor(r.capabilities.maxTextureSize / s.n[2]) - 6),
+      library,
+      rayHooks(glsl),
+    );
+    probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
+  }
+  if (probes) warmer?.passes(probes.passes);
+  const body = await model;
   const { position, yaw, pitch = 0 } = level.spawn,
     player = new Player(world.collisions, level);
   player.pos.set(...position);
@@ -807,12 +842,20 @@ export async function createEngine<L extends Level>(
     reflections,
     probes,
     stage,
-    new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
+    image,
     player,
     new Flashlight(G, player, level.wall?.bind(level)),
     body && skin ? new Character(body, stage, compiler, skin) : null,
   );
   engine.refine = [layers.refine, props?.refine, skin?.refine];
+  if (warmer) {
+    if (engine.character) {
+      warmer.stage(stage); // it has just come in
+      warmer.start(engine.character.scene);
+    }
+    warmer.start(engine.motion.scene);
+  }
+  await Promise.all([images, warmer?.done((k) => o.onProgress?.('compiling materials', 0.4 + k * 0.35))]);
   await engine.prepare(progress);
   await progress('ready', 1);
   return engine;

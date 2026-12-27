@@ -72,6 +72,10 @@ export class Shadows {
       uBodyOn: { value: 0 },
     });
   }
+  /** Materials that fill the image, to compile ahead. */
+  get passes() {
+    return [this.copy, this.lamps.resolve];
+  }
   /** The world has changed, at a given place or everywhere: the maps it touches will be redone. */
   invalidate(place?: T.Vector3) {
     this.last.set(9, 9, 9);

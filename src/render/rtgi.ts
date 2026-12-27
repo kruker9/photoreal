@@ -789,6 +789,10 @@ void main() {
     }
   }
   /** Whole grid, several bounces: on loading and when the hour jumps. */
+  /** Materials that fill the image, to compile ahead. */
+  get passes() {
+    return [this.mTrace, this.mState, this.mDonor, this.mLight, this.mOut];
+  }
   full(bounces = 5) {
     this.live();
     this.row = 0;

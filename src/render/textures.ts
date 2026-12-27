@@ -115,6 +115,8 @@ const image = async (p: Pack, k: string, srgb: boolean) => {
 export type Layers = {
   A: T.Texture;
   B: T.Texture;
+  /** The textures exist at once, so that programs can be compiled meanwhile; the images are in them later. */
+  ready: Promise<void>;
   /** Replaces the light scans with the full ones, one image at a time, without stopping play. */
   refine?(alive: () => boolean): Promise<void>;
 };
@@ -123,21 +125,13 @@ export type Layers = {
  * first, then replaced during play by the full ones.
  */
 export type Detail = 'full' | 'light' | 'progressive';
-type Tick = (part: number) => void;
 /** For each layer, the pack and the prefix of its three images (c colour, n relief, h height and cavity). */
 type Source = (l: number) => Promise<[Pack, string]>;
 /** Rows of an image sent to the GPU at once: a whole scan of 2048 pixels would hold up a frame for 24 ms. */
 const STRIP = 512;
 /** Lets a frame pass, so that uploads never pile up in one of them. */
 const breathe = () => new Promise<void>((ok) => setTimeout(ok, 16));
-async function stack(
-  r: T.WebGLRenderer,
-  size: number,
-  layers: number,
-  source: Source,
-  tick: Tick = () => {},
-  finer?: Source,
-): Promise<Layers> {
+function stack(r: T.WebGLRenderer, size: number, layers: number, source: Source, finer?: Source): Layers {
   const opt = {
     type: T.UnsignedByteType,
     minFilter: T.LinearMipmapLinearFilter,
@@ -157,8 +151,7 @@ async function stack(
     depthTest: false,
     depthWrite: false,
   });
-  let next = 0,
-    done = 0;
+  let next = 0;
   const layer = async (l: number) => {
     const [p, k] = await source(l),
       images = await Promise.all([image(p, k + 'c', true), image(p, k + 'n', false), image(p, k + 'h', false)]);
@@ -180,15 +173,17 @@ async function stack(
     r.setRenderTarget(null);
   };
   const worker = async () => {
-    for (let l = next++; l < layers; l = next++) {
-      await layer(l);
-      tick(++done / layers);
-    }
+    for (let l = next++; l < layers; l = next++) await layer(l);
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
-  smaller(A.texture);
-  smaller(B.texture);
-  return { A: A.texture, B: B.texture, refine: finer && ((alive) => replace(r, [A, B], m, finer, alive)) };
+  return {
+    A: A.texture,
+    B: B.texture,
+    ready: Promise.all([worker(), worker(), worker(), worker()]).then(() => {
+      smaller(A.texture);
+      smaller(B.texture);
+    }),
+    refine: finer && ((alive) => replace(r, [A, B], m, finer, alive)),
+  };
 }
 
 /**
@@ -279,13 +274,12 @@ async function replace(
 }
 
 /** One file per scan: the engine's library (assets/scans). */
-export const loadScans = (r: T.WebGLRenderer, size: number, urls: string[], tick?: Tick, finer?: string[]) =>
+export const loadScans = (r: T.WebGLRenderer, size: number, urls: string[], finer?: string[]) =>
   stack(
     r,
     size,
     urls.length,
     async (l) => [await read(urls[l]), ''],
-    tick,
     finer && (async (l) => [await read(finer[l], 'low'), '']),
   );
 
@@ -305,7 +299,6 @@ export function loadLayers(
     size,
     layers,
     async (l) => [await packs[Math.floor(l / 6)], part(l)],
-    undefined,
     // the full packs come one after the other, only one in memory
     finer &&
       (async (l) => {
