@@ -1,6 +1,6 @@
 {
   "name": "photoreal-engine",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Photorealistic first-person game engine for the web, on top of three.js",
   "keywords": [
     "three.js",
