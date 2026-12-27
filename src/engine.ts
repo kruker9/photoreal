@@ -22,7 +22,7 @@ import { jitter } from './render/jitter';
 import { Motion } from './render/motion';
 import { Reflections } from './render/reflections';
 import { RTGI } from './render/rtgi';
-import { type Noise, loadLayers, loadScans, createNoise } from './render/textures';
+import { type Detail, type Noise, loadLayers, loadScans, createNoise } from './render/textures';
 import { Sound } from './sound/sound';
 
 /** What the engine hands to the game to build its level. */
@@ -61,7 +61,12 @@ export interface Options {
   lighting?: 'realtime' | 'flat';
   /** Rays per probe, 192 by default. */
   rays?: number;
-  /** Side of the scans, in pixels. */
+  /**
+   * Scans to load. 'full' by default; 'light': 1024 pixels, a quarter of the download and of the video memory;
+   * 'progressive': light at first, replaced during play by the full ones.
+   */
+  textures?: Detail;
+  /** Side of the scans on the graphics card, in pixels. */
   scans?: number;
   /** Reports shader errors (slower to load). */
   checkShaders?: boolean;
@@ -134,6 +139,8 @@ export class Engine<L extends Level = Level> {
   /** Measures under way: no limit on the number of images. */
   private measuring = 0;
   private watch: IntersectionObserver | null = null;
+  /** @internal Loads the full scans during play, with progressive textures. */
+  refine: (((alive: () => boolean) => Promise<void>) | undefined)[] = [];
 
   /** @internal Use createEngine(). */
   constructor(
@@ -555,6 +562,7 @@ export class Engine<L extends Level = Level> {
       this.hush();
     });
     this.watch.observe(this.o.canvas);
+    void this.sharpen();
     r.setAnimationLoop((t) => {
       if (this.busy) return;
       if (this.resting) {
@@ -593,6 +601,10 @@ export class Engine<L extends Level = Level> {
       await new Promise((ok) => setTimeout(ok, 50));
     this.measuring--;
     return quality.latest ?? { fps: 0, gpu: null, scale: this.settings.scale, smooth: false };
+  }
+  private async sharpen() {
+    const alive = () => !this.closed;
+    for (const refine of this.refine.splice(0)) await refine?.(alive).catch((e) => alive() && console.warn(e));
   }
   /** Measures smoothness along the level's tour and returns a report. */
   runBenchmark(stops = this.level.tour ?? []): Promise<string> {
@@ -664,24 +676,32 @@ export async function createEngine<L extends Level>(
   if (s.n[2] > 96) throw new Error('at most 96 probes along z (probes.n[2])');
 
   await progress('loading materials', 0.45);
-  const size = o.scans ?? (test ? 1024 : 2048),
+  const detail = o.textures ?? 'full',
+    size = o.scans ?? (test || detail === 'light' ? 1024 : 2048),
+    // address to load first, then the one that replaces it
+    pick = <A>(full: A, light?: A): [A, A?] =>
+      detail === 'full' || !light ? [full] : [light, detail === 'progressive' ? full : undefined],
     names = usedScans(level),
     character =
       level.character === false
         ? null
-        : (level.character ?? { model: asset('character/body.bin'), scans: asset('character/scans.bin') });
+        : (level.character ?? {
+            model: asset('character/body.bin'),
+            scans: asset('character/scans.bin'),
+            light: asset('light/character.bin'),
+          });
   // no await inside the loop: everything downloads at the same time
-  const [layers, body, skin, props] = await Promise.all([
-    loadScans(
-      r,
-      size,
+  const [scans, finer] = pick(
       names.map((n) => asset(`scans/${n}.bin`)),
-      (k) => o.onProgress?.('loading materials', 0.2 + k * 0.38),
+      names.map((n) => asset(`light/${n}.bin`)),
     ),
-    character && Body.load(character.model),
-    character && loadLayers(r, size, 6, () => character.scans),
-    level.props ? loadLayers(r, size, level.props.layers, level.props.pack) : null,
-  ]);
+    [layers, body, skin, props] = await Promise.all([
+      loadScans(r, size, scans, (k) => o.onProgress?.('loading materials', 0.2 + k * 0.38), finer),
+      character && Body.load(character.model),
+      character &&
+        loadLayers(r, size, 6, ...pick(() => character.scans, character.light ? () => character.light! : undefined)),
+      level.props ? loadLayers(r, size, level.props.layers, ...pick(level.props.pack, level.props.light)) : null,
+    ]);
 
   await progress('indirect light', 0.6);
   const [nx, ny, nz] = s.n,
@@ -791,6 +811,7 @@ export async function createEngine<L extends Level>(
     new Flashlight(G, player, level.wall?.bind(level)),
     body && skin ? new Character(body, stage, compiler, skin) : null,
   );
+  engine.refine = [layers.refine, props?.refine, skin?.refine];
   await engine.prepare(progress);
   await progress('ready', 1);
   return engine;

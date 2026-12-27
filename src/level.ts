@@ -216,6 +216,8 @@ export interface Character {
   model: string;
   /** Pack of six scan layers. */
   scans: string;
+  /** The same pack, lighter, for the `textures` option. */
+  light?: string;
 }
 
 /** Background sounds, 0 to 1. */
@@ -242,7 +244,15 @@ export interface Level {
   /** Scans in a fixed order; the others follow as the recipes need them. */
   scans?: string[];
   /** Scans of the props placed in the level. */
-  props?: { layers: number; pack: (k: number) => string; cloth?: number; leaves?: number };
+  props?: {
+    layers: number;
+    /** Address of pack k, six scans each. */
+    pack: (k: number) => string;
+    /** The same packs, lighter (see tools/lighten.js), for the `textures` option. */
+    light?: (k: number) => string;
+    cloth?: number;
+    leaves?: number;
+  };
   /** Volume where the indirect light is computed: corner, cell size in metres, number of probes per axis. */
   probes: { min: V3; cell: number; n: V3 };
   /** Volume covered by the sun shadow map; standoff: distance of occluders outside the volume. */

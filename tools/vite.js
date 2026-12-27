@@ -4,20 +4,31 @@ import { fileURLToPath } from 'node:url';
 
 const ASSETS = fileURLToPath(new URL('../assets', import.meta.url));
 
+/** @typedef {'full' | 'light' | 'progressive'} Detail */
+
 /**
  * Vite plugin: serves the engine files (scans, character, landscape) under photoreal/ during development,
  * and copies them into the build.
- * @param {{ folder?: string, scans?: string[], character?: boolean, landscape?: boolean }} [o]
+ * @param {{ folder?: string, scans?: string[], character?: boolean, landscape?: boolean, textures?: Detail }} [o]
  *   scans: copy only these. `usedScans(level)` tells which ones a level needs.
+ *   textures: the value given to createEngine. 'progressive', by default, copies the full scans and the light ones.
  * @returns {import('vite').Plugin}
  */
-export default function photoreal({ folder = 'photoreal', scans, character = true, landscape = true } = {}) {
+export default function photoreal({
+  folder = 'photoreal',
+  scans,
+  character = true,
+  landscape = true,
+  textures = 'progressive',
+} = {}) {
   let out = 'dist',
     building = false;
   const keep = (/** @type {string} */ f) =>
-    (character || !f.startsWith('character')) &&
+    (character || !f.includes('character')) &&
     (landscape || f !== 'landscape.bin') &&
-    (!scans || !f.startsWith('scans/') || scans.includes(f.slice(6, -4)));
+    (textures !== 'full' || !f.startsWith('light/')) &&
+    (textures !== 'light' || !/^scans\/|scans\.bin$/.test(f)) &&
+    (!scans || !/^(scans|light)\/(?!character)/.test(f) || scans.includes(f.slice(6, -4)));
   /** @returns {string[]} */
   const list = (d = '') =>
     readdirSync(join(ASSETS, d), { withFileTypes: true }).flatMap((e) =>

@@ -18,6 +18,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Fingers: a stick under the left thumb, the view under the right. `onStick` tells where to draw the stick, `player.stick` also takes a gamepad.
 - Quality adapted to the machine: `quality: 'auto'` lowers the resolution, then the costliest passes, until play is smooth. `engine.measure()` tells how smooth it is.
 - `inspectDevice()`, from `photoreal-engine/device`: whether this browser can run the engine, and how strong its graphics card is, before downloading anything.
+- Lighter scenes: `textures: 'light'` loads scans of 1024 pixels, about a quarter of the download and of the video memory; `'progressive'` starts with them and brings in the full scans during play. Own packs: `props.light`, made by `tools/lighten.js`.
 
 ### Changed
 

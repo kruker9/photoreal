@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { download } from '../files';
 
 const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
 quad.frustumCulled = false;
@@ -87,10 +88,8 @@ void main() {
 
 /** Image pack: header size (4 bytes), JSON header { name: [start, length] }, then the AVIF images. */
 type Pack = { d: ArrayBuffer; o: number; h: Record<string, [number, number]> };
-const read = async (url: string): Promise<Pack> => {
-  const q = await fetch(url);
-  if (!q.ok) throw new Error(`missing file: ${url}`);
-  const d = await q.arrayBuffer(),
+const read = async (url: string, priority?: RequestPriority): Promise<Pack> => {
+  const d = await download(url, priority),
     n = new DataView(d).getUint32(0, true);
   return { d, o: 4 + n, h: JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, n))) };
 };
@@ -111,15 +110,29 @@ const image = async ({ d, o, h }: Pack, k: string, srgb: boolean) => {
 };
 
 /** The scans of a level on the GPU. A: colour and height; B: relief, roughness, cavity. One layer per scan. */
-export type Layers = { A: T.Texture; B: T.Texture };
+export type Layers = {
+  A: T.Texture;
+  B: T.Texture;
+  /** Replaces the light scans with the full ones, one image at a time, without stopping play. */
+  refine?(alive: () => boolean): Promise<void>;
+};
+/**
+ * full: scans of 2048 pixels. light: 1024 pixels, a quarter of the download and of the memory. progressive: light at
+ * first, then replaced during play by the full ones.
+ */
+export type Detail = 'full' | 'light' | 'progressive';
 type Tick = (part: number) => void;
-/** source: for each layer, the pack and the prefix of its three images (c colour, n relief, h height and cavity). */
+/** For each layer, the pack and the prefix of its three images (c colour, n relief, h height and cavity). */
+type Source = (l: number) => Promise<[Pack, string]>;
+/** Lets a few frames pass, so that uploads never pile up in one of them. */
+const breathe = () => new Promise<void>((ok) => setTimeout(ok, 60));
 async function stack(
   r: T.WebGLRenderer,
   size: number,
   layers: number,
-  source: (l: number) => Promise<[Pack, string]>,
+  source: Source,
   tick: Tick = () => {},
+  finer?: Source,
 ): Promise<Layers> {
   const opt = {
     type: T.UnsignedByteType,
@@ -142,43 +155,89 @@ async function stack(
   });
   let next = 0,
     done = 0;
+  /** pause: between two uploads, so that play goes on. */
+  const layer = async (l: number, from: Source, pause = async () => {}) => {
+    const [p, k] = await from(l),
+      images = await Promise.all([image(p, k + 'c', true), image(p, k + 'n', false), image(p, k + 'h', false)]);
+    ['tC', 'tN', 'tH'].forEach((u, i) => (m.uniforms[u].value = images[i]));
+    await pause();
+    m.uniforms.uPass.value = 0;
+    blit(r, m, A, l);
+    await pause();
+    m.uniforms.uPass.value = 1;
+    blit(r, m, B, l);
+    for (const t of images) {
+      t.dispose();
+      (t.image as any as ImageBitmap).close();
+    }
+  };
+  const smaller = (t: T.Texture) => {
+    const gl = r.getContext() as WebGL2RenderingContext;
+    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, (r.properties.get(t) as any).__webglTexture);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    r.state.reset();
+    r.setRenderTarget(null);
+  };
   const worker = async () => {
-    for (;;) {
-      const l = next++;
-      if (l >= layers) return;
-      const [p, k] = await source(l),
-        threeLayers = await Promise.all([image(p, k + 'c', true), image(p, k + 'n', false), image(p, k + 'h', false)]);
-      ['tC', 'tN', 'tH'].forEach((u, i) => (m.uniforms[u].value = threeLayers[i]));
-      m.uniforms.uPass.value = 0;
-      blit(r, m, A, l);
-      m.uniforms.uPass.value = 1;
-      blit(r, m, B, l);
-      for (const t of threeLayers) {
-        t.dispose();
-        (t.image as any as ImageBitmap).close();
-      }
+    for (let l = next++; l < layers; l = next++) {
+      await layer(l, source);
       tick(++done / layers);
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
-  const gl = r.getContext() as WebGL2RenderingContext;
-  for (const t of [A.texture, B.texture]) {
-    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, (r.properties.get(t) as any).__webglTexture);
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-  }
-  r.state.reset();
-  r.setRenderTarget(null);
-  return { A: A.texture, B: B.texture };
+  smaller(A.texture);
+  smaller(B.texture);
+  return {
+    A: A.texture,
+    B: B.texture,
+    refine:
+      finer &&
+      (async (alive) => {
+        for (let l = 0; l < layers && alive(); l++) await layer(l, finer, breathe);
+        for (const t of [A.texture, B.texture]) {
+          await breathe();
+          if (alive()) smaller(t);
+        }
+      }),
+  };
 }
 
 /** One file per scan: the engine's library (assets/scans). */
-export const loadScans = (r: T.WebGLRenderer, size: number, urls: string[], tick?: Tick) =>
-  stack(r, size, urls.length, async (l) => [await read(urls[l]), ''], tick);
+export const loadScans = (r: T.WebGLRenderer, size: number, urls: string[], tick?: Tick, finer?: string[]) =>
+  stack(
+    r,
+    size,
+    urls.length,
+    async (l) => [await read(urls[l]), ''],
+    tick,
+    finer && (async (l) => [await read(finer[l], 'low'), '']),
+  );
 
 /** Packs of six layers, images named 00c, 00n, 00h, 01c…: props and character. */
-export function loadLayers(r: T.WebGLRenderer, size: number, layers: number, url: (k: number) => string, tick?: Tick) {
-  const p = Array.from({ length: Math.ceil(layers / 6) }, (_, k) => read(url(k)));
-  return stack(r, size, layers, async (l) => [await p[Math.floor(l / 6)], String(l).padStart(2, '0')], tick);
+export function loadLayers(
+  r: T.WebGLRenderer,
+  size: number,
+  layers: number,
+  url: (k: number) => string,
+  finer?: (k: number) => string,
+) {
+  const part = (l: number) => String(l).padStart(2, '0'),
+    packs = Array.from({ length: Math.ceil(layers / 6) }, (_, k) => read(url(k)));
+  let last: [number, Promise<Pack>] | null = null;
+  return stack(
+    r,
+    size,
+    layers,
+    async (l) => [await packs[Math.floor(l / 6)], part(l)],
+    undefined,
+    // the full packs come one after the other, only one in memory
+    finer &&
+      (async (l) => {
+        const k = Math.floor(l / 6);
+        if (last?.[0] !== k) last = [k, read(finer(k), 'low')];
+        return [await last[1], part(l)];
+      }),
+  );
 }
 
 /**
