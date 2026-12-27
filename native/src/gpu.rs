@@ -65,7 +65,8 @@ impl Card {
 pub enum Op {
     /// Room for `length` bytes, at zero.
     Buffer { name: String, length: u64 },
-    /// Writes into a buffer, from `to`.
+    /// Writes into a buffer, from `to`. What runs before is sent to the card on its own: between two parts of a long
+    /// work, it can draw an image of the game.
     Write {
         name: String,
         #[serde(default)]
@@ -258,7 +259,7 @@ impl<'a> Gpu<'a> {
                 .ok_or("data cut short")
         };
         let mut encoder = card.device.create_command_encoder(&Default::default());
-        let (mut runs, mut reads) = (0u32, Vec::<(String, u64)>::new());
+        let (mut runs, mut sent, mut reads) = (0u32, 0u32, Vec::<(String, u64)>::new());
         for op in ops {
             match op {
                 Op::Buffer { name, length } => {
@@ -272,6 +273,12 @@ impl<'a> Gpu<'a> {
                     self.forget();
                 }
                 Op::Write { name, to, at, size } => {
+                    if runs > sent {
+                        let next = card.device.create_command_encoder(&Default::default());
+                        card.queue
+                            .submit([std::mem::replace(&mut encoder, next).finish()]);
+                        sent = runs;
+                    }
                     card.queue
                         .write_buffer(self.buffer(&name)?, to, part(at, size)?);
                 }
