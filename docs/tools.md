@@ -58,7 +58,7 @@ The other skills of that collection stay out. `threejs-scene` relies on three.js
 
 ## Infinigen
 
-[Infinigen](https://github.com/princeton-vl/infinigen) (BSD-3-Clause) grows rocks, plants and furniture from rules, never twice the same. Tried in December 2026, version 1.27.0: a boulder takes less than a minute. Placed in the engine beside a scanned one, it looks painted and the scan wins easily. Ferns and grass look like plastic. From afar, rocks and bushes hold.
+[Infinigen](https://github.com/princeton-vl/infinigen) (BSD-3-Clause) grows rocks, plants and furniture from rules, never twice the same. Tried in December 2026, version 1.27.0: a boulder takes less than a minute. In the engine, at the same spot and in the same light as a scanned one, it shows a single colour and a coarser relief: the scan wins easily. Ferns and grass look like plastic. From afar, rocks and bushes hold.
 
 So: scans first. Infinigen for a shape no scan has, or for variety in the distance.
 
