@@ -44,6 +44,83 @@ Tile tile(vec2 uv, float s) {
 }
 `;
 
+/** Aggregate concrete floor. litter: dead leaves and soil gather where the `litter` hook says. */
+const floor = (litter: boolean) => /* glsl */ `
+  // floors: aggregate concrete, fine embedded rubble, soil, expansion joints; then ochre dust, moss, stains and small
+  // chips
+  vec2 uv = vUv;
+  frame(uv);
+  uv = plx(uv, S_aggregate_concrete, .62, .012);
+  setVar(S_aggregate_concrete, uv * .62, a, b);
+  vec2 o4 = gOf;
+  vec4 a2, b2, a3, b3;
+  setVar(S_fine_rubble, uv * .75 + .3, a2, b2);
+  vec2 o5 = gOf;
+  setTex(S_soil, uv * .7, a3, b3);
+  float n0 = nz(uv * .047 + .13).r, n1 = nz(uv * .15 + .4).g, n2 = nz(uv * .52 + .1).g, n3 = nz(uv * 1.9).a,
+    n4 = nz(uv * .13 + .6).g;
+  float kept = ${litter ? 'litter(vW)' : '0.'};
+  float d = hb(smoothstep(.47, .62, nz(uv * .085).r * .5 + nz(uv * .36).g * .35 + n3 * .15 + .2 * kept), a.a, a2.a, .14);
+  float e = hb(smoothstep(.46, .66, n4 * .6 + nz(uv * .7).a * .4 + .17 * kept), mix(a.a, a2.a, d), a3.a * .5 + .35, .2)
+    * .9;
+  vec2 j = abs(fract(uv / vec2(2.4, 2.17) + .31) - .5);
+  float jw = max(fwidth(uv.x), fwidth(uv.y)) * .3;
+  float jt = (1. - smoothstep(.0015, .0032 + jw, .5 - max(j.x, j.y))) * (.35 + .65 * nz(uv * .6 + .2).g);
+  vec3 m4 = textureLod(uSetA, vec3(uv, S_aggregate_concrete), 9.).rgb;
+  vec3 c = des(mix(m4, a.rgb, .46), .25) * vec3(1.27, 1.17, 1.);
+  c = mix(c, des(a2.rgb, .15) * vec3(1.05, .95, .82), d);
+  c = mix(c, des(a3.rgb, .3) * vec3(.62, .49, .35), e);
+  float hh_ = mix(mix(a.a, a2.a, d), a3.a, e);
+${
+  litter
+    ? `  // rotten leaves, twigs and soil
+  vec4 a4, b4;
+  setTex(S_dead_leaves, uv * .62 + .17, a4, b4);
+  float li = hb(smoothstep(.46, .71, kept * .62 + n1 * .34 + n2 * .2 + n3 * .1), hh_ * .7, a4.a, .1);
+  c = mix(c, des(a4.rgb, .25) * vec3(.86, .78, .66), li);
+  hh_ = mix(hh_, a4.a, li);
+`
+    : ''
+}  float cr = 1. - hh_;
+  // ochre dust in the hollows, moss near the windows and the damp, old stains with crisp edges
+  float oc = smoothstep(.46, .72, nz(uv * .21 + .77).g * .78 + n3 * .12 + cr * .1);
+  c = mix(c, (c * .6 + .055) * vec3(1.2, .91, .6), oc * .62);
+  float mo = smoothstep(.55, .7, nz(uv * .11 + .35).r * .45 + n2 * .25 + n3 * .12 + cr * .2
+    +moss(vW));
+  c = mix(c, vec3(.085, .09, .03) * (.45 + 1.3 * hh_), mo * .85);
+  s.alb = c * mix(vec3(.9, .8, .68), vec3(1.), smoothstep(.35, .7, nz(uv * .11 + .3).r))
+    * (.58 + .55 * nz(uv * .19).g) * (1. - .35 * dampness(vW));
+  s.alb *= 1. - .6 * jt;
+  s.ro = mix(mix(b.z, b2.z, d), .95, max(e, oc));
+  s.n = tn(mix(mix(b.xy * .92, b2.xy * 1.45, d), b3.xy, e));
+  s.ao = mix(mix(b.w, b2.w, d), 1., e) * (1. - .5 * jt);
+${
+  litter
+    ? `  s.ro = mix(s.ro, .95, li);
+  s.n = normalize(mix(s.n, tn(b4.xy * 1.2), li));
+  s.ao = mix(s.ao, b4.w, li);
+`
+    : ''
+}  float st = smoothstep(.545, .6, n4 * .55 + n2 * .25 + n3 * .2);
+  s.alb *= 1. - .5 * st;
+  s.ro = mix(s.ro, .62, st * .6);
+  gMic = d > .5 ? micro(S_fine_rubble, uv * .75 + .3 + o5, .75, a2.a, .016) : micro(S_aggregate_concrete, uv * .62 + o4, .62, a.a, .0075);
+  gMic = mix(gMic, 1., e);
+  float dm;
+  float w = puddle(vW, .5 - hh_ + jt * .8, dm);
+  s.alb *= mix(1., .4, dm);
+  s.ro = mix(s.ro, .25, dm * .85);
+  s.n = normalize(mix(s.n, gN, dm * .65));
+  s.film = dm;
+  chips(s, vUv, (.05 + sat((n0 * .3 + n1 * .45 + n2 * .25 - .5) * 5.)) * (1. - w));
+  s.alb *= mix(1., .6, w);
+  s.ro = mix(s.ro, .02, w);
+  s.wet = w;
+  s.n = normalize(mix(s.n, vec3(0., 1., 0.), w));
+  s.ao = mix(s.ao, 1., w);
+  gMic = mix(gMic, 1., w);
+`;
+
 /**
  * Recipe library. A recipe fills S (colour, relief, roughness, metal, cavities, water) from the scans and the wear.
  * S_<name> is the scan assets/scans/<name>.bin: it is loaded as soon as a material of the level uses it.
@@ -144,6 +221,23 @@ export const RECIPES: Record<string, Recipe> = {
   addDust(s, .8);
 `,
   },
+  /** Cast iron: fine grain, a little rust in the hollows. The tint of the mesh sets how polished it looks. */
+  cast_iron: {
+    surface: /* glsl */ `
+  vec2 uv = vUv;
+  frame(uv);
+  vec4 a2, b2;
+  setTex(S_rusted_sheet, uv * 1.5, a, b);
+  setTex(S_grey_plaster, uv * 3.3, a2, b2);
+  float r = smoothstep(.44, .7, nz(uv * .8 + vW.xz * .05).g * .62 + (1. - a.b * 3.) * .34);
+  s.alb = mix(vC * vec3(.235, .215, .195) * (.55 + .75 * a2.a), a.rgb * vec3(.92, .7, .55), r * .85);
+  s.ro = mix(.4 + .18 * a2.a, .88, r);
+  s.me = .3 * (1. - r);
+  s.n = tn(b2.xy * .32 + b.xy * .7 * r);
+  s.ao = b.w;
+  addDust(s, .35);
+`,
+  },
   /** White painted pipe, active rust. */
   rusty_pipe: {
     surface: /* glsl */ `
@@ -198,63 +292,10 @@ export const RECIPES: Record<string, Recipe> = {
   addDust(s, .5);
 `,
   },
-  /** Aggregate concrete floor: embedded rubble, soil, joints, puddles, small chips. */
-  concrete_floor: {
-    surface: /* glsl */ `
-  // floors: aggregate concrete, fine embedded rubble, soil, expansion joints; then ochre dust, moss, stains and small
-  // chips
-  vec2 uv = vUv;
-  frame(uv);
-  uv = plx(uv, S_aggregate_concrete, .62, .012);
-  setVar(S_aggregate_concrete, uv * .62, a, b);
-  vec2 o4 = gOf;
-  vec4 a2, b2, a3, b3;
-  setVar(S_fine_rubble, uv * .75 + .3, a2, b2);
-  vec2 o5 = gOf;
-  setTex(S_soil, uv * .7, a3, b3);
-  float n0 = nz(uv * .047 + .13).r, n1 = nz(uv * .15 + .4).g, n2 = nz(uv * .52 + .1).g, n3 = nz(uv * 1.9).a,
-    n4 = nz(uv * .13 + .6).g;
-  float d = hb(smoothstep(.47, .62, nz(uv * .085).r * .5 + nz(uv * .36).g * .35 + n3 * .15), a.a, a2.a, .14);
-  float e = hb(smoothstep(.46, .66, n4 * .6 + nz(uv * .7).a * .4), mix(a.a, a2.a, d), a3.a * .5 + .35, .2) * .9;
-  vec2 j = abs(fract(uv / vec2(2.4, 2.17) + .31) - .5);
-  float jw = max(fwidth(uv.x), fwidth(uv.y)) * .3;
-  float jt = (1. - smoothstep(.0015, .0032 + jw, .5 - max(j.x, j.y))) * (.35 + .65 * nz(uv * .6 + .2).g);
-  vec3 m4 = textureLod(uSetA, vec3(uv, S_aggregate_concrete), 9.).rgb;
-  vec3 c = des(mix(m4, a.rgb, .46), .25) * vec3(1.27, 1.17, 1.);
-  c = mix(c, des(a2.rgb, .15) * vec3(1.05, .95, .82), d);
-  c = mix(c, des(a3.rgb, .3) * vec3(.62, .49, .35), e);
-  float hh_ = mix(mix(a.a, a2.a, d), a3.a, e), cr = 1. - hh_;
-  // ochre dust in the hollows, moss near the windows and the damp, old stains with crisp edges
-  float oc = smoothstep(.46, .72, nz(uv * .21 + .77).g * .78 + n3 * .12 + cr * .1);
-  c = mix(c, (c * .6 + .055) * vec3(1.2, .91, .6), oc * .62);
-  float mo = smoothstep(.55, .7, nz(uv * .11 + .35).r * .45 + n2 * .25 + n3 * .12 + cr * .2
-    +moss(vW));
-  c = mix(c, vec3(.085, .09, .03) * (.45 + 1.3 * hh_), mo * .85);
-  s.alb = c * mix(vec3(.9, .8, .68), vec3(1.), smoothstep(.35, .7, nz(uv * .11 + .3).r))
-    * (.58 + .55 * nz(uv * .19).g) * (1. - .35 * dampness(vW));
-  s.alb *= 1. - .6 * jt;
-  s.ro = mix(mix(b.z, b2.z, d), .95, max(e, oc));
-  s.n = tn(mix(mix(b.xy * .92, b2.xy * 1.45, d), b3.xy, e));
-  s.ao = mix(mix(b.w, b2.w, d), 1., e) * (1. - .5 * jt);
-  float st = smoothstep(.545, .6, n4 * .55 + n2 * .25 + n3 * .2);
-  s.alb *= 1. - .5 * st;
-  s.ro = mix(s.ro, .62, st * .6);
-  gMic = d > .5 ? micro(S_fine_rubble, uv * .75 + .3 + o5, .75, a2.a, .016) : micro(S_aggregate_concrete, uv * .62 + o4, .62, a.a, .0075);
-  gMic = mix(gMic, 1., e);
-  float dm;
-  float w = puddle(vW, .5 - hh_ + jt * .8, dm);
-  s.alb *= mix(1., .4, dm);
-  s.ro = mix(s.ro, .25, dm * .85);
-  s.n = normalize(mix(s.n, gN, dm * .65));
-  chips(s, vUv, (.05 + sat((n0 * .3 + n1 * .45 + n2 * .25 - .5) * 5.)) * (1. - w));
-  s.alb *= mix(1., .6, w);
-  s.ro = mix(s.ro, .02, w);
-  s.wet = w;
-  s.n = normalize(mix(s.n, vec3(0., 1., 0.), w));
-  s.ao = mix(s.ao, 1., w);
-  gMic = mix(gMic, 1., w);
-`,
-  },
+  /** Aggregate concrete floor: embedded rubble, soil, joints, puddles, small chips. Damp, it mirrors the windows. */
+  concrete_floor: { surface: floor(false) },
+  /** The same, with dead leaves, twigs and soil where the `litter` hook puts them: along walls, in corners. */
+  littered_floor: { surface: floor(true) },
   /** Formed concrete, streaks. */
   concrete: {
     surface: /* glsl */ `
@@ -414,8 +455,52 @@ export const RECIPES: Record<string, Recipe> = {
   s.alb = mix(s.alb, s.alb * 1.5 + .04, sc * .4);
   s.ro = mix(s.ro, .7, sc * .5);
 #endif
+  s.me = uMetal;
   s.alb = mix(s.alb, vec3(.15, .115, .08), .35 * smoothstep(.45, .75, nz(uv * .6 + vW.xz * .1).g));
   addDust(s, .6);
+`,
+  },
+  /**
+   * Rope or cable: three strands that turn, yarns across them. Texture coordinates: length in turns, then angle from 0
+   * to 1. `metal` and `roughness` make a steel cable of it.
+   */
+  rope: {
+    surface: /* glsl */ `
+  frame(vUv);
+  float ph = 3. * (vUv.y - vUv.x), k = fract(ph) - .5, f = smoothstep(.85, .22, fwidth(ph)),
+    y = sqrt(max(1. - 3.5 * k * k, 0.)), q = (vUv.y * 3. + vUv.x * 4.) * 6.,
+    yarn = sin(q * 6.2832) * smoothstep(.6, .15, fwidth(q)), g = nz(vUv * vec2(.11, .9)).g;
+  s.n = tn(vec2(-.5, 1.) * k * 2.3 * f + vec2(.12, .05) * yarn);
+  s.alb = vC * (.62 + .75 * g) * mix(.74, .24 + .84 * y, f) * (1. + .13 * yarn);
+  s.ro = uRough;
+  s.me = uMetal * (.5 + .5 * y);
+  s.ao = mix(.8, .3 + .7 * y, f);
+`,
+  },
+  /** Printed or written paper: the image is the uniform uTex. Light crosses it. */
+  paper: {
+    doubleSided: true,
+    surface: /* glsl */ `
+  frame(vUv);
+  float g = nz(vUv * 1.9).g;
+  s.alb = texture(uTex, vUv, -.5).rgb * vC * (.78 + .32 * g);
+  s.n = tn((vec2(nz(vUv * 7.).g, nz(vUv * 7. + .37).g) - .5) * .3);
+  s.ro = .86;
+  s.tr = s.alb * vec3(.42, .36, .26);
+#ifdef MOVER
+  float mo = uWaterY - vW.y > -.016 && water(vW) > 0 ? smoothstep(.016, .004, vW.y - uWaterY) : 0.;
+  s.alb *= 1. - .5 * mo;
+  s.ro = mix(s.ro, .3, mo);
+#endif
+`,
+  },
+  /** Candle wax: light sinks into it. */
+  wax: {
+    surface: /* glsl */ `
+  s.alb = vC * (.85 + .25 * nz(vUv * 9.).g);
+  s.n = normalize(gN + vec3(0., .45, 0.));
+  s.ro = .34;
+  s.tr = vC * .5;
 `,
   },
   /**
@@ -722,15 +807,26 @@ export const RECIPES: Record<string, Recipe> = {
   b = texture(uSetB, vec3(vUv, floor(vC.x + .5)), -.6);
   b.xy = b.xy * 2. - 1.;
   frame(vUv);
-  s.alb = a0.rgb * (vC.z < 0. ? -vC.z * vec3(1., .64, .52) : vec3(vC.z));
+  s.alb = vC.z > 9. ? des(a0.rgb, .42) * (vC.z - 10.) : a0.rgb * (vC.z < 0. ? -vC.z * vec3(1., .64, .52) : vec3(vC.z));
   s.me = a0.a;
   s.ro = b.z;
   s.n = tn(b.xy);
   s.ao = b.w;
+  // a part that moves takes its grime along: in the frame of its scan
+#ifdef MOVER
+  vec2 q = vUv * 1.7;
+  float g = nz(q * .9).g * .6 + nz(q * 5.).a * .4, dr = nz(vec2(q.x * 2.1, q.y * .25)).g;
+#else
   vec2 q = abs(gN.y) > .6 ? vW.xz : abs(gN.x) > .6 ? vW.zy : vW.xy;
   float g = nz(q * .9 + vH).g * .6 + nz(q * 5.).a * .4, dr = nz(vec2((vW.x + vW.z) * 2.1 + vH, vW.y * .25)).g;
+#endif
+  float dusty = vC.y;
+  if (dusty > 1.) {
+    dusty -= 1.; // thin cloth: light crosses it
+    s.tr = s.alb * vec3(.6, .52, .4);
+  }
   float gr = sat(smoothstep(.46, .72, g) * .75 + smoothstep(.55, .75, dr) * .5 * sat(1. - abs(gN.y) * 1.5))
-    * (.35 + .6 * vC.y);
+    * (.35 + .6 * dusty);
   s.alb = mix(s.alb, s.alb * vec3(.42, .34, .25) + vec3(.012, .009, .006), gr);
   s.ro = mix(s.ro, .85, gr * .7);
   s.me *= 1. - gr * .6;
@@ -751,10 +847,15 @@ export const RECIPES: Record<string, Recipe> = {
       s.tr = s.alb * vec3(.13, .12, .1);
     } else s.tr = s.alb * vec3(.62, .56, .45);
   }
-  float du = sat((s.n.y - .35) * 1.8) * sat(nz(q * 1.7).g * 1.5 - .35 + .4 * nz(q * 11.).a) * vC.y;
+  float du = sat((s.n.y - .35) * 1.8) * sat(nz(q * 1.7).g * 1.5 - .35 + .4 * nz(q * 11.).a) * dusty;
   s.alb = mix(s.alb, vec3(.21, .18, .14), du * .8);
   s.ro = mix(s.ro, .96, du);
   s.me *= 1. - du;
+#ifdef MOVER
+  float mo = vW.y < uWaterY + .02 && water(vW) > 0 ? smoothstep(.02, .0, vW.y - uWaterY) : 0.;
+  s.alb *= 1. - .45 * mo;
+  s.ro = mix(s.ro, .18, mo);
+#endif
 `,
   },
   /** Scanned foliage, cut out by its transparency. */

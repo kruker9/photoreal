@@ -28,6 +28,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Damp floors mirror the windows: give the openings in the `windows` hook, and their light stretches on the wet concrete towards the viewer.
 - Two waters in one level, `water.pool` and `water.open`: colour, light lost on the way down and back, caustics, silt. `water.depth` makes the bottom of a lake fade where it is deep, sooner at a grazing angle, and each swell of a lake has its own gusts.
 - Tinted panes: `glass`. The `canopy` hook puts the shade of a tree on them.
+- Recipes `littered_floor`, `cast_iron`, `rope`, `paper` and `wax`; `plain` takes `metal`; scanned props can be thin cloth, and those that move take their grime along and darken at the waterline.
 
 ### Changed
 
