@@ -47,7 +47,7 @@ Run `check`, `format` and `test` before every commit, and `test:image` when the 
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls, guided tour; synthesised sound |
 | `tools/` | `vite.js`: plugin that serves and copies `assets`; `objects.js`: scanned objects from .glb and .gltf models, with the lighter versions of `lighter.js`; `lighten.js`: light scans, compressed models; `programs.js`: list of the programs of a game, compiled ahead by `src/materials/prepared.ts` |
 | `tests/` | `boundaries` (who may import what), one file per subject, and `image` with its references in `image.json` |
-| `.github/release.js` | publishes the versions written in the changelog |
+| `.github/release.js` | publishes the version of `package.json`, with its notes from the changelog |
 | `assets/light/` | made from `assets/scans` and `assets/character` by `lighten.js`: never edit, make again |
 
 ## Rules

@@ -43,7 +43,7 @@ jobs:
           name: pictures
           path: pictures
 
-  # a version written in the changelog gets its tag, its notes and its package
+  # a new version in package.json gets its tag, its notes from the changelog and its package
   release:
     needs: [check, image]
     if: github.event_name == 'push'
@@ -52,9 +52,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          filter: blob:none
       - run: node .github/release.js
         env:
           GH_TOKEN: ${{ github.token }}
