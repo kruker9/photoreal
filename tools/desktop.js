@@ -39,7 +39,13 @@ if (command === 'run') {
     { packager } = await import(pathToFileURL(find('@electron/packager')).href),
     stage = mkdtempSync(join(tmpdir(), 'desktop-'));
   try {
+    // the package brings the program that casts rays; in the repository of the engine, it is where cargo leaves it
+    const rays = ['window/photoreal-rtx.exe', '../native/target/x86_64-pc-windows-gnu/release/photoreal-rtx.exe']
+      .map((f) => fileURLToPath(new URL(f, import.meta.url)))
+      .find(existsSync);
     cpSync(shell, stage, { recursive: true });
+    if (rays) cpSync(rays, join(stage, 'photoreal-rtx.exe'));
+    else console.warn('photoreal-rtx.exe is missing: this application will do without ray tracing');
     writeFileSync(
       join(stage, 'package.json'),
       JSON.stringify({ name, productName, version, author, type: 'module', main: 'main.js' }),

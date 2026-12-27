@@ -1,0 +1,4 @@
+# The Windows program can be built from Linux, with the mingw-w64 compiler.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+rustflags = ["-C", "link-args=-static"]
