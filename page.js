@@ -217,13 +217,16 @@ $('#rebonds').addEventListener('click', (e) => { const b = e.currentTarget, on =
 
 /* ---- journal : tout vient de journal.json ---- */
 let journal = null;
-const TYPE = { nouveau: ['Nouveau', 'New'], mieux: ['Amélioré', 'Improved'], corrige: ['Corrigé', 'Fixed'] };
+const TYPE = { nouveau: ['Nouveau', 'New'], mieux: ['Amélioré', 'Improved'], corrige: ['Corrigé', 'Fixed'], note: ['À savoir', 'Note'] };
 function ecrireJournal() {
   if (!journal) return; const en = +(langue === 'en'), l = (o) => o[langue] ?? o.fr;
   $('#versions').replaceChildren(...journal.versions.map((v) => {
     const [y, m, d] = v.date.split('-').map(Number), quand = el('time', new Date(y, m - 1, d).toLocaleDateString(langue === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })); quand.dateTime = v.date;
     const gauche = el('div', '', [el('h3', typeof v.version === 'string' ? v.version : l(v.version)), quand]); if (v.etat) gauche.append(el('p', l(v.etat)));
-    const droite = el('div'); if (v.titre) droite.append(el('h4', l(v.titre))); droite.append(el('ul', '', v.lignes.map((t) => el('li', '', [el('b', TYPE[t.type][en]), el('span', l(t))]))));
+    const droite = el('div'); if (v.titre) droite.append(el('h4', l(v.titre))); const liste = (L) => el('ul', '', L.map((t) => el('li', '', [el('b', TYPE[t.type][en]), el('span', l(t))])));
+    // une longue version montre l'essentiel, le reste se déplie
+    const vues = v.lignes.length > 12 ? 8 : v.lignes.length, reste = v.lignes.slice(vues); droite.append(liste(v.lignes.slice(0, vues)));
+    if (reste.length) droite.append(el('details', '', [el('summary', en ? `See the ${reste.length} other lines` : `Voir les ${reste.length} autres lignes`), liste(reste)]));
     const a = el('article', '', [gauche, droite]); a.className = 'version'; return a; }));
   $('#manques').replaceChildren(...journal.manque.map((t) => el('li', l(t))));
 }

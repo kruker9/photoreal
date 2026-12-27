@@ -1,21 +1,9 @@
 {
   "versions": [
     {
-      "version": {
-        "fr": "Bientôt 0.2",
-        "en": "Next, 0.2"
-      },
+      "version": "0.2.0",
       "date": "2026-12-27",
-      "etat": {
-        "fr": "Déjà dans le dépôt",
-        "en": "Already in the repository"
-      },
       "lignes": [
-        {
-          "type": "nouveau",
-          "fr": "Une scène peut vivre dans une page web, comme celle de ce site : elle se repose hors de l’écran et rend la mémoire en partant.",
-          "en": "A scene can live inside a web page, like the one on this site: it rests off screen and gives the memory back when it leaves."
-        },
         {
           "type": "nouveau",
           "fr": "Les lanternes et les lampes projettent de vraies ombres, plus douces avec la distance.",
@@ -23,18 +11,43 @@
         },
         {
           "type": "nouveau",
-          "fr": "La qualité s’adapte à la machine jusqu’à ce que la partie soit fluide.",
-          "en": "Quality adapts to the machine until play is smooth."
-        },
-        {
-          "type": "nouveau",
-          "fr": "Scènes légères : la piscine de ce site tient dans 23 Mo.",
-          "en": "Lighter scenes: the pool on this site fits in 23 MB."
+          "fr": "L’eau renvoie le soleil, la lune et la lampe torche sur les murs, et les pas du joueur s’y dessinent.",
+          "en": "Water sends the sun, the moon and the flashlight back onto the walls, and the player’s steps ripple through it."
         },
         {
           "type": "nouveau",
           "fr": "Heure bleue : après le coucher du soleil, le ciel passe au bleu profond et l’œil s’ouvre.",
           "en": "Blue hour: after sunset the sky turns deep blue and the eye opens."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Une scène peut vivre dans une page web, comme celle de ce site : elle se repose hors de l’écran et rend la mémoire en partant.",
+          "en": "A scene can live inside a web page, like the one on this site: it rests off screen and gives the memory back when it leaves."
+        },
+        {
+          "type": "nouveau",
+          "fr": "La qualité s’adapte à la machine jusqu’à ce que la partie soit fluide.",
+          "en": "Quality adapts to the machine until play is smooth."
+        },
+        {
+          "type": "mieux",
+          "fr": "Une petite tache de soleil éclaire toute une pièce, et la lumière indirecte se pose quatre fois plus vite.",
+          "en": "A small patch of sun lights a whole room, and indirect light settles four times faster."
+        },
+        {
+          "type": "mieux",
+          "fr": "Premier chargement deux fois plus court dans Chrome sous Windows, et bien moins de travail pour le processeur à chaque image.",
+          "en": "The first load takes half the time in Chrome on Windows, and each image asks far less of the processor."
+        },
+        {
+          "type": "note",
+          "fr": "Pour passer à cette version, trois réglages de l’eau changent de nom : le changelog du dépôt donne la liste.",
+          "en": "To move to this version, three water settings change name: the repository changelog lists them."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Scènes légères : la piscine de ce site tient dans 23 Mo.",
+          "en": "Lighter scenes: the pool on this site fits in 23 MB."
         },
         {
           "type": "nouveau",
@@ -67,14 +80,59 @@
           "en": "engine.photograph(width, height) takes a clean picture of the view, at any size."
         },
         {
-          "type": "mieux",
-          "fr": "Nuits plus sobres : ombres bleu marine lisibles, lampes qui gardent leur couleur.",
-          "en": "Quieter nights: navy shadows that stay readable, lamps that keep their colour."
+          "type": "nouveau",
+          "fr": "Des objets flottent, se cognent et s’écartent quand le joueur passe.",
+          "en": "Objects float, bump into each other and move aside when the player wades through."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Deux eaux dans un même lieu, par exemple un bassin et un lac.",
+          "en": "Two waters in one place, such as a pool and a lake."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Bougies, lanternes et poêles : le moteur les allume à leur heure et les fait vaciller.",
+          "en": "Candles, lanterns and stoves: the engine lights them at their hour and makes them flicker."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Ciels étoilés, que les nuages cachent.",
+          "en": "Starry skies, hidden by the clouds."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Balance des blancs automatique : devant une lumière très orange, l’image se corrige comme un appareil photo.",
+          "en": "Automatic white balance: facing a very orange light, the image adjusts as a camera does."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Le joueur voit son corps quand il baisse les yeux.",
+          "en": "The player sees their own body when looking down."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Visite guidée : engine.guide(étapes) fait marcher le joueur d’un point à l’autre, pour une démonstration ou un film.",
+          "en": "Guided tour: engine.guide(steps) walks the player from point to point, for a demo or a film."
+        },
+        {
+          "type": "nouveau",
+          "fr": "tools/objects.js transforme des modèles .glb et .gltf en objets légers.",
+          "en": "tools/objects.js turns .glb and .gltf models into light objects."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Nouveaux sons : pas sur le bois et l’herbe, porte lourde, clapotis, oiseaux, feu.",
+          "en": "New sounds: footsteps on wood and grass, a heavy door, lapping water, birds, fire."
+        },
+        {
+          "type": "nouveau",
+          "fr": "De quoi empêcher la lumière de fuir à travers les toits et les planchers minces.",
+          "en": "Ways to keep light from leaking through thin roofs and floors."
         },
         {
           "type": "mieux",
-          "fr": "Premier chargement deux fois plus court dans Chrome sous Windows, et bien moins de travail pour le processeur à chaque image.",
-          "en": "The first load takes half the time in Chrome on Windows, and each image asks far less of the processor."
+          "fr": "Nuits plus sobres : ombres bleu marine lisibles, lampes qui gardent leur couleur.",
+          "en": "Quieter nights: navy shadows that stay readable, lamps that keep their colour."
         },
         {
           "type": "mieux",
@@ -90,6 +148,11 @@
           "type": "mieux",
           "fr": "Reflets plus nets sur l’eau et les sols mouillés.",
           "en": "Sharper reflections on water and wet floors."
+        },
+        {
+          "type": "mieux",
+          "fr": "Les ombres sont nettes au contact et s’adoucissent avec la distance.",
+          "en": "Shadows are sharp at the contact and soften with distance."
         },
         {
           "type": "corrige",
@@ -115,8 +178,22 @@
           "type": "corrige",
           "fr": "Un sol éclairé par une lampe posée dessus ne paraît plus gaufré.",
           "en": "A floor lit by a lamp laid on it no longer looks embossed."
+        },
+        {
+          "type": "corrige",
+          "fr": "Les reflets ne s’étirent plus en rayures au bord de l’image.",
+          "en": "Reflections no longer stretch into stripes at the edge of the image."
+        },
+        {
+          "type": "corrige",
+          "fr": "engine.photograph ne fige plus la page.",
+          "en": "engine.photograph no longer freezes the page."
         }
-      ]
+      ],
+      "titre": {
+        "fr": "La lumière d’une soirée entière",
+        "en": "The light of a whole evening"
+      }
     },
     {
       "version": "0.1.0",
@@ -159,8 +236,8 @@
       "en": "Eight point lights at most."
     },
     {
-      "fr": "Pas de physique au-delà des collisions du joueur.",
-      "en": "No physics beyond player collisions."
+      "fr": "Pas de physique générale : le joueur se cogne aux murs, et les objets flottants entre eux.",
+      "en": "No general physics: the player bumps into walls, and floating objects into each other."
     },
     {
       "fr": "Pas de personnages animés autres que le joueur.",
