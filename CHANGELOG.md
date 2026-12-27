@@ -24,6 +24,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - The rooms seen from outside have their own exposure, `indoors` in the grading: an open door is no longer a black hole. `look.haze: 0` gives clear air, which only pales towards the sun.
 - Real night skies: thousands of faint stars, a few bright ones, hidden by the clouds. By day, whiter clouds on a deeper blue; `sky.sunlit`, `sky.shaded` and `sky.blue` set them.
 - The trees of `landscape()` shade themselves: light crosses their leaves from the side the sun is on. Their atlas is twice as fine.
+- The body of a lamp shapes its light: `setLight` takes the posts of a storm lantern or the barred window of a stove, and they cast their shadow.
 
 ### Changed
 

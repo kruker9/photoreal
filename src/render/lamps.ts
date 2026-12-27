@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Uniforms } from '../level';
+import type { Uniforms, V3 } from '../level';
 import type { Stage } from './stage';
 import { blit, FSV } from './textures';
 
@@ -77,6 +77,9 @@ varying vec2 vUv;
 uniform sampler2D tFaces;
 uniform mat4 uFaces[6];
 uniform vec4 uP; // near, far, side of a face in texels
+uniform float uPosts; // direction of the posts of a lantern, in radians; below -8: none
+uniform vec4 uWindow; // closed hearth: direction of its window, its distance (0: none)
+uniform vec4 uBars; // half width and half height of the window, place of its two uprights, half thickness of the bars
 ${UNFOLD}
 float at(ivec2 o, ivec2 c) {
   return texelFetch(tFaces, o + clamp(c, ivec2(0), ivec2(int(uP.z) - 1)), 0).r;
@@ -90,7 +93,20 @@ void main() {
   // depth is linear across a plane on screen: blending four texels gives its exact distance
   float z = mix(mix(at(o, c), at(o, c + ivec2(1, 0)), w.x), mix(at(o, c + ivec2(0, 1)), at(o, c + 1), w.x), w.y);
   float t = uP.x * uP.y / (uP.y - z * (uP.y - uP.x)) / max(a.x, max(a.y, a.z));
-  gl_FragDepth = z >= 1. ? 1. : min(t / uP.y, 1.);
+  float reach = z >= 1. ? 1. : min(t / uP.y, 1.);
+  if (uPosts > -8.) {
+    // the hat, the base and the two posts of the lantern
+    float h = length(d.xz), side = abs(sin(atan(d.z, d.x) - uPosts)) * h;
+    if (d.y > .7 || d.y < -.6 || side < .075) reach = min(reach, .05 / uP.y);
+  }
+  if (uWindow.w > 0.) {
+    float c = dot(uWindow.xyz, d), k = uWindow.w / max(c, .05);
+    vec3 p = d * k - uWindow.xyz * uWindow.w;
+    float u = abs(dot(p, cross(vec3(0., 1., 0.), uWindow.xyz)));
+    if (c < .05 || u > uBars.x || abs(p.y) > uBars.y || abs(u - uBars.z) < uBars.w || abs(p.y) < uBars.w)
+      reach = min(reach, uWindow.w / uP.y);
+  }
+  gl_FragDepth = reach;
   gl_FragColor = vec4(0.);
 }
 `;
@@ -103,17 +119,37 @@ const AXES = [
   [0, 0, -1],
 ].map((a) => new T.Vector3(...a));
 
+/** What surrounds a point light and shapes its light, too small or too close to be read from the scene. */
+export interface LampBody {
+  /** Nothing blocks the light nearer than this, in metres: the body of the lantern, the glass. 0.03 by default. */
+  clearance?: number;
+  /** Storm lantern: direction of its two posts, in radians. Its hat and its base cast their shadow too. */
+  posts?: number;
+  /** Closed stove: its light only leaves through a window with glazing bars. */
+  window?: {
+    /** Horizontal unit vector. */
+    facing: V3;
+    /** From the flame to the glass, in metres. */
+    distance: number;
+    /** Half width and half height. */
+    size: readonly [number, number];
+    /** Place of the two uprights, from the centre, and half thickness of the bars. One bar crosses at mid-height. */
+    bars?: readonly [number, number];
+  };
+}
+
 /** What the shadows of a light were rendered for. */
 interface Lamp {
   at: T.Vector3;
   range: number;
-  clearance: number;
+  body: string;
 }
 
 /** Shadows of the point lights: rendered when a light moves or when something moves around it, then free. */
 export class Lamps {
-  /** Nothing blocks a light nearer than this, in metres: the body of the lantern. */
-  readonly clearance = new Float32Array(8).fill(0.03);
+  /** Body of each light. */
+  private bodies: LampBody[] = Array(8).fill({});
+  private keys: string[] = Array(8).fill('{}');
   private done: (Lamp | null)[] = Array(8).fill(null);
   private faces: T.WebGLRenderTarget;
   private cam = new T.PerspectiveCamera(90, 1, 0.03, 10);
@@ -142,10 +178,18 @@ export class Lamps {
         tFaces: { value: this.faces.depthTexture },
         uFaces: { value: AXES.map(() => new T.Matrix4()) },
         uP: { value: new T.Vector4() },
+        uPosts: { value: -9 },
+        uWindow: { value: new T.Vector4() },
+        uBars: { value: new T.Vector4() },
       },
       depthFunc: T.AlwaysDepth,
       colorWrite: false,
     });
+  }
+  shape(i: number, body: LampBody) {
+    if (this.bodies[i] === body) return;
+    this.bodies[i] = body;
+    this.keys[i] = JSON.stringify(body);
   }
   /** Something moved here: the lights within range will be redone. No place: all of them. */
   invalidate(place?: T.Vector3) {
@@ -158,17 +202,18 @@ export class Lamps {
     for (let i = 0; i < 8; i++) {
       const { x, y, z, w: range } = P[i],
         l = this.done[i],
-        clearance = this.clearance[i];
+        body = this.keys[i];
       if (C[i].x <= 0 || range <= 0) continue;
       const at = new T.Vector3(x, y, z);
       // a flame flickers by a few millimetres: its shadows follow without being redone
-      if (l && l.range === range && l.clearance === clearance && l.at.distanceTo(at) < 0.02) continue;
-      this.render(stage, i, (this.done[i] = { at, range, clearance }));
+      if (l && l.range === range && l.body === body && l.at.distanceTo(at) < 0.02) continue;
+      this.render(stage, i, (this.done[i] = { at, range, body }));
       if (!all) return;
     }
   }
-  private render(stage: Stage, i: number, { at, range, clearance }: Lamp) {
-    const { r, cam, faces, map, resolve, G } = this,
+  private render(stage: Stage, i: number, { at, range }: Lamp) {
+    const { clearance = 0.03, posts = -9, window: w } = this.bodies[i],
+      { r, cam, faces, map, resolve, G } = this,
       side = i < 2 ? this.side : this.side / 2,
       region = (t: T.WebGLRenderTarget, x: number, y: number, w: number, h: number) => {
         t.scissorTest = true;
@@ -197,7 +242,11 @@ export class Lamps {
       r.render(stage.scene, cam);
     });
     stage.depth(false);
-    resolve.uniforms.uP.value.set(clearance, range, side, 0);
+    const { uP, uPosts, uWindow, uBars } = resolve.uniforms;
+    uP.value.set(clearance, range, side, 0);
+    uPosts.value = posts;
+    uWindow.value.set(...(w?.facing ?? [0, 0, 0]), w?.distance ?? 0);
+    uBars.value.set(...(w?.size ?? [0, 0]), ...(w?.bars ?? [9, 0]));
     const u = map.width / 8,
       { viewport: v, scissor: s } = map,
       before = [v.clone(), s.clone()];

@@ -16,6 +16,7 @@ import { common } from './render/glsl/library';
 import { rayHooks } from './render/glsl/hooks';
 import { smoothstep, applyHour } from './render/hour';
 import { develop, grading } from './render/tones';
+import type { LampBody } from './render/lamps';
 import { Shadows } from './render/shadows';
 import { Character } from './render/character';
 import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
@@ -92,6 +93,8 @@ const sizedByPage = (c: HTMLCanvasElement) => {
 };
 /** Passes of the indirect light before a photograph. */
 const GATHERED = 32;
+/** A light with nothing around it. */
+const BARE: LampBody = {};
 const nextTask = () => new Promise<void>((ok) => setTimeout(ok, 0));
 
 /** A running level. Created by createEngine(). */
@@ -283,11 +286,11 @@ export class Engine<L extends Level = Level> {
   }
   /**
    * Point light (fire, lantern, bulb), 8 at most. Range in metres; negative: a fill light, with no halo, no body
-   * shadow and no glint on the water. Zero colour: off. The level casts shadows from it; clearance: nothing blocks it
-   * nearer than this distance, such as the glass of a lantern.
+   * shadow and no glint on the water. Zero colour: off. The level casts shadows from it; body: the lantern or the stove
+   * around it; a number is its clearance.
    */
-  setLight(i: number, p: V3, color: V3, range: number, clearance = 0.03) {
-    this.shadows.lamps.clearance[i] = clearance;
+  setLight(i: number, p: V3, color: V3, range: number, body: LampBody | number = BARE) {
+    this.shadows.lamps.shape(i, typeof body === 'number' ? { clearance: body } : body);
     this.uniforms.uPtP.value[i].set(...p, range);
     this.uniforms.uPtC.value[i].set(...color);
   }
