@@ -11,6 +11,7 @@ import type { Box, Level, Moment, TimeOfDay, Uniforms, V3 } from './level';
 import { MaterialCompiler, usedScans } from './materials/compiler';
 import { PreparedPrograms } from './materials/prepared';
 import { Benchmark } from './benchmark';
+import { desktop } from './desktop';
 import { cardName, isModest } from './device';
 import { Quality, type Smoothness } from './quality';
 import { Celestial } from './render/celestial';
@@ -28,6 +29,8 @@ import { jitter } from './render/jitter';
 import { Motion } from './render/motion';
 import { Reflections } from './render/reflections';
 import { RTGI } from './render/rtgi';
+import { Link } from './render/rtx/link';
+import { RAY_LIGHT, Rays, rayUniforms } from './render/rtx/rays';
 import { Shimmer } from './render/shimmer';
 import { type Detail, type Noise, loadLayers, loadScans, createNoise } from './render/textures';
 import { Sound } from './sound/sound';
@@ -68,6 +71,11 @@ export interface Options {
   lighting?: 'realtime' | 'flat';
   /** Rays per probe, 192 by default. */
   rays?: number;
+  /**
+   * 'auto' by default: in the desktop application, on a graphics card with ray tracing cores, the light is found for
+   * each pixel. Everywhere else, and with 'off', the probes light the scene alone.
+   */
+  rtx?: 'auto' | 'off';
   /**
    * Scans to load. 'full' by default; 'light': 1024 pixels, a quarter of the download and of the video memory;
    * 'progressive': light at first, replaced during play by the full ones.
@@ -185,6 +193,8 @@ export class Engine<L extends Level = Level> {
   private measuring = 0;
   private watch: IntersectionObserver | null = null;
   private tour: Tour | null = null;
+  /** Light found for each pixel by the ray tracing cores of the graphics card, when there are any. */
+  rtx: Rays | null = null;
   /** @internal Loads the full scans during play, with progressive textures. */
   refine: (((alive: () => boolean) => Promise<void>) | undefined)[] = [];
 
@@ -251,6 +261,7 @@ export class Engine<L extends Level = Level> {
     };
     this.gpuName = cardName(r.getContext());
     this.quality = new Quality(this.settings, this.pacer);
+    this.quality.relief = () => !!this.rtx && !this.rtx.failed && (this.rtx.stop('too heavy for this machine'), true);
     if (o.quality === 'auto') {
       this.quality.auto = true;
       if (isModest(this.gpuName)) this.quality.step = 3;
@@ -318,6 +329,7 @@ export class Engine<L extends Level = Level> {
     this.act(0);
     this.shadows.lamps.update(this.stage, true);
     this.probes.full(5);
+    this.rtx?.reset();
   }
   private acting = false;
   /** Lets the level place its lamps and its moving parts. It may change the hour from there: it is not called twice. */
@@ -529,6 +541,9 @@ export class Engine<L extends Level = Level> {
     this.tone(dt);
     this.shadows.lamps.update(stage, image.reset > 0);
     this.indirect();
+    // the faster the light changes, the less the past is worth
+    const fast = Math.abs(this.timeScale) > 240;
+    this.rtx?.update(cam, image.w, image.h, this.fresh ? 0.15 : flashlight.k > 0.01 ? 0.3 : fast ? 0.4 : 1);
     this.ambience(dt);
     if (character) {
       G.uCapN.value = player.caps(G.uCaps.value);
@@ -700,6 +715,7 @@ export class Engine<L extends Level = Level> {
         if (!i) image.still = 1;
         this.render(1e-5, w, h);
         await drawn(r.getContext() as WebGL2RenderingContext);
+        await this.rtx?.latest;
       }
       this.render(1e-5, w, h);
       return await new Promise((ok, ko) =>
@@ -737,6 +753,7 @@ export class Engine<L extends Level = Level> {
     this.watch?.disconnect();
     this.r.setAnimationLoop(null);
     this.controls.dispose();
+    this.rtx?.dispose();
     this.sound.ctx?.close();
     this.r.dispose();
     this.r.forceContextLoss();
@@ -952,7 +969,9 @@ export async function createEngine<L extends Level>(
     programs = prepared?.start(o.programs!).catch((e) => console.warn('programs:', e));
 
   await progress('building the level', 0.12);
-  const noise = createNoise(r),
+  const realtime = (o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime',
+    native = realtime && o.rtx !== 'off' ? Link.open(desktop) : null,
+    noise = createNoise(r),
     level = typeof create === 'function' ? await create({ r, noise, test, asset }) : create,
     { world, probes: s, glsl = {}, look = {} } = level;
   if (s.n[2] > 96) throw new Error('at most 96 probes along z (probes.n[2])');
@@ -1057,10 +1076,18 @@ export async function createEngine<L extends Level>(
       horizon: look.horizon,
     },
     library = common(glsl, place);
-  const U: Uniforms = { ...G, uSetA: { value: layers.A }, uSetB: { value: layers.B }, ...reflections.uniforms },
+  const link = await native,
+    surfaces = rayUniforms(),
+    U: Uniforms = {
+      ...G,
+      uSetA: { value: layers.A },
+      uSetB: { value: layers.B },
+      ...reflections.uniforms,
+      ...surfaces,
+    },
     compiler = new MaterialCompiler(
       level,
-      common(glsl, { ...place, packed: true }),
+      common(glsl, { ...place, packed: true }) + RAY_LIGHT,
       U,
       props ?? null,
       names,
@@ -1074,7 +1101,7 @@ export async function createEngine<L extends Level>(
     image = new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
     warmer = new Warmer(r);
   let probes: RTGI | null = null;
-  if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
+  if (realtime) {
     probes = new RTGI(
       r,
       { min: s.min, cell: s.cell, n: s.n },
@@ -1113,9 +1140,30 @@ export async function createEngine<L extends Level>(
   );
   ahead.push(warmer.depths(stage));
   await progress('indirect light', 0.35);
+  let rtx: Promise<Rays | null> | null = null;
   if (probes) {
     const rays = probes.load(triangles(world, level.materials));
     if (!test) ahead.push(warmer.passes([rays]));
+    if (link) {
+      const library = common(glsl, { ...place, packed: true, traced: true }) + rayHooks(glsl);
+      rtx = Rays.create(
+        link,
+        r,
+        G,
+        surfaces,
+        s,
+        probes,
+        library,
+        world,
+        stage.movers.values(),
+        level.materials,
+        () => shadows.lamps.gaps,
+      ).catch((e) => {
+        // the probes light the scene alone, as on any other computer
+        console.warn('rays:', e);
+        return null;
+      });
+    }
   }
   // the longest to compile come last: the light settles meanwhile
   if (!test) warmer.passes(compiler.programsAhead());
@@ -1139,6 +1187,7 @@ export async function createEngine<L extends Level>(
     new Flashlight(G, player, level.wall?.bind(level)),
     body && skin ? new Character(body, stage, compiler, skin) : null,
   );
+  engine.rtx = await rtx;
   engine.refine = [layers.refine, props?.refine, skin?.refine];
   if (engine.character) {
     warmer.stage(stage); // it has just come in

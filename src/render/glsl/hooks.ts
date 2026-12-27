@@ -63,6 +63,8 @@ export interface Constants {
   horizon?: number;
   /** Reads the probes from the compact texture alone: three textures fewer, for the materials. */
   packed?: boolean;
+  /** Asks rays rather than shadow maps, in the native program that has them: see render/rtx. */
+  traced?: boolean;
 }
 
 /** Functions of the level read by every pass. */

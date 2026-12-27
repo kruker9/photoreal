@@ -201,6 +201,10 @@ export class Lamps {
       colorWrite: false,
     });
   }
+  /** Distance under which nothing blocks each light, in metres. */
+  get gaps() {
+    return this.bodies.map(({ clearance = 0.03, window: w }) => (w ? w.distance + 0.05 : clearance));
+  }
   shape(i: number, body: LampBody) {
     if (this.bodies[i] === body) return;
     const { uVeiled } = this.G;

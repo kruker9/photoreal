@@ -24,6 +24,8 @@ const STEPS: readonly (readonly [number, number, boolean, boolean])[] = [
   [0.5, 0.4, false, true],
   [0.42, 0.3, false, false],
 ];
+/** Step from which something else is given up first: see `relief`. */
+const SPARED = 3;
 /** Length of an observation, in milliseconds, and images left aside after a change. */
 const WINDOW = 700,
   SETTLE = 12,
@@ -40,6 +42,11 @@ export class Quality {
   auto = false;
   /** Share of the probes to relight. */
   light = 1;
+  /**
+   * Gives up something costly instead of going below a readable image, such as the rays of the graphics card. Answers
+   * false when there is nothing left to give up; true: the image starts again from the finest step.
+   */
+  relief: () => boolean = () => false;
   /** Latest observation. */
   latest: Smoothness | null = null;
   private _step = 0;
@@ -113,6 +120,12 @@ export class Quality {
     if (late) {
       this.easy = 0;
       if (++this.slow < (starting ? 1 : 2)) return;
+      if (this._step >= SPARED && this.relief()) {
+        this.failed = -1;
+        this.patience = 30;
+        this.step = 0;
+        return;
+      }
       this.failed = this._step;
       this.retry = this.windows + this.patience;
       this.patience = Math.min(480, this.patience * 2);
