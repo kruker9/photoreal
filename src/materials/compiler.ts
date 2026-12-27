@@ -72,6 +72,8 @@ interface Program {
   defines: Flags;
   /** Number of each recipe, by its key. */
   cases: Map<string, number>;
+  /** Every texture it declares, those of the other recipes included. */
+  samplers: Set<string>;
 }
 
 /** Builds the materials of a level on demand: a recipe, its settings, the hooks of the level. */
@@ -209,6 +211,7 @@ export class MaterialCompiler {
       defines,
       fragmentShader: compact(FRAGMENT_HEAD + this.common + HEAD + together(cases) + LIGHTING),
       cases: new Map(cases.map((c, i) => [c.key, i])),
+      samplers: new Set(cases.flatMap((c) => [...this.samplers(c.code)])),
     };
     for (const c of cases) this.programs.set(JSON.stringify(defines) + c.key, p);
     return p;
@@ -223,6 +226,8 @@ export class MaterialCompiler {
       cells = 'CELLS' in flags,
       set = (k: string) => (k in flags ? 1 : 0);
     const uniforms: Uniforms = {
+      // a texture left without a value would share a unit with one of another kind, and nothing would be drawn
+      ...Object.fromEntries([...program.samplers].map((k) => [k, { value: null }])),
       ...this.base,
       ...def.uniforms,
       uRough: { value: def.roughness ?? 0.8 },

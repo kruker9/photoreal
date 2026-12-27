@@ -68,6 +68,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - What lies under water no longer shines like a wet floor.
 - In test mode, the first image no longer raises an OpenGL error for scattered objects.
 - The mist stops at the surface of the water, the halo of a lantern at its range, and the sun no longer throws a star through a cloud.
+- A texture declared by one recipe no longer turns other materials black when they share a program with it.
 
 ## [0.1.0] - 2026-12-26
 
