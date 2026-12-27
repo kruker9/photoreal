@@ -404,10 +404,12 @@ const FU1 =
   /* glsl */ `
 uniform sampler2D tExpo;
 uniform vec4 uFu;
-uniform float uBias, uExposure;
+uniform vec4 uEye;
+uniform float uBias, uExposure, uBlackRoom;
 void main() {
-  float l = lum(textureLod(tCol, vUv, 0.).rgb) * exp2(textureLod(tExpo, vec2(.5), 0.).r + uBias) * uExposure;
-  gl_FragColor = vec4(dsp3(l * vec3(exp2(-uFu.x), 1., exp2(uFu.y))), 1.);
+  float ev = textureLod(tExpo, vec2(.5), 0.).r, l = lum(textureLod(tCol, vUv, 0.).rgb) * exp2(ev + uBias) * uExposure,
+    beyond = smoothstep(.07, .92, ev - uEye.z - uEye.w);
+  gl_FragColor = vec4(dsp3(l * vec3(exp2(-uFu.x), 1., exp2(uFu.y + uBlackRoom * beyond))), 1.);
 }
 `;
 const FU2 = /* glsl */ `
@@ -761,7 +763,7 @@ export class Pipeline {
       down: mk(DOWN, { uK: { value: 0 } }),
       up: mk(UP, { tLow: n(), uMix: { value: 0.5 } }),
       expo: mk(EXPO, { tLow: n(), tPrev: n(), uDt: { value: 0 }, uReset: { value: 1 }, ...this.tones }),
-      fu1: mk(FU1, { tExpo: n(), uFu: this.fu, uExposure: this.tones.uExposure }),
+      fu1: mk(FU1, { tExpo: n(), uFu: this.fu, ...this.tones }),
       fu2: mk(FU2, { uFu: this.fu }),
       fu3: mk(FU3, { tW: n(), tA: n(), uMip: { value: 0 }, uBase: { value: 0 } }),
       end: mk(FINAL, {

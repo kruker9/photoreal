@@ -23,6 +23,7 @@ export const NIGHT: Required<NightGrading> = {
   adaptationLit: [0.6, 0],
   ceiling: 5.2,
   givesIn: [1.4, 1.2],
+  blackRoom: 2,
   bias: -0.45,
   rods: [0.66, 1, 1.42, 0.6],
   colour: [0.04, 0.22, -1, 0],
@@ -55,6 +56,7 @@ export const toneUniforms = () => {
     uEye: v4(),
     uEyeB: v3(),
     uGive: v2(),
+    uBlackRoom: f(),
     uExposure: f(),
     uBalance: v3(),
     uInShade: v4(),
@@ -113,6 +115,7 @@ export function develop(image: Pipeline, G: Uniforms, look: Level['look'], g: Gr
   );
   set(u.uEyeB, share, value, lit ? closed : -1);
   set(u.uGive, N.givesIn[0], lit ? 0 : N.givesIn[1] * night);
+  u.uBlackRoom.value = N.blackRoom * night * (1 - t.outside);
   u.uExposure.value = mix(g.exposure, 1, night);
   set(u.uBalance, ...mix3(g.balance ?? ONE, ONE, night));
   set(

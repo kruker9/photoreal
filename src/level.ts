@@ -373,6 +373,8 @@ export interface NightGrading {
    * in, then how far it does. [1.4, 1.2] by default: its walls can still be guessed.
    */
   givesIn?: readonly [number, number];
+  /** In that same room, stops added to the shadows alone, 2 by default: patches of moonlight do not burn. */
+  blackRoom?: number;
   /** Exposure added, in stops. */
   bias?: number;
   /** Colour of what is too dark for the cones, and how far it goes there. */
