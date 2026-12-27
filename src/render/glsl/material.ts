@@ -186,7 +186,7 @@ void main() {
   if (uKind.z > .5) any_ = 0.;
   if ((nl > 0. && gl > -.05) || any_ > 0.) {
     float sh = sunShadow(vW, gN * sign(gl + 1e-4), gl_FragCoord.xy);
-    if (sh > 0. && uRefl < .5) sh *= bodySun(vW, gN, gl_FragCoord.xy) * gMic;
+    if (sh > 0.) sh *= gMic * (uRefl < .5 ? bodySun(vW, gN, gl_FragCoord.xy) : 1.);
     vec3 sc = uSunCol * sh * sunFilterFine(vW + gN * .01, gl_FragCoord.xy);
     if (under) {
       vec3 T = exp(-WATER_SUN[body] * dep / max(uSunDir.y, .35));
@@ -205,7 +205,7 @@ void main() {
     if ((nr > 0. && gr > -.05) || any_ > 0.) {
       vec3 W;
       float t, a = ign(gl_FragCoord.xy + 43.) * 6.2831853;
-      vec3 c = waterBounce(vW + gN * .02, vec2(cos(a), sin(a)) * sqrt(ign2(gl_FragCoord.xy + 11.)), W, t);
+      vec3 c = waterBounce(vW + gN * .02, vec2(a, ign2(gl_FragCoord.xy + 11.)), W, t);
       if (c.g > 1e-4) {
         c *= shimmer(W, t, vW.y - uWaterY) * mix(s.ao, 1., .3);
         direct += c * ((dif / PI + brdfSpec(N, V, l, F0, max(s.ro, .12)) * s.spec) * max(nr, 0.) * sat(gr * 8. + .5)

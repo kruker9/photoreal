@@ -10,6 +10,11 @@ export const smoothstep = (a: number, b: number, x: number) => {
 const SUN = 21;
 /** Optical thickness of the air for red, green and blue: this is what turns the low sun golden. */
 const TAU = [0.07, 0.128, 0.255];
+/** Glow of the sunset: when the sun touches the horizon, then well after. */
+const GLOW = [
+  [1, 0.43, 0.13],
+  [0.52, 0.27, 0.25],
+];
 /** Air mass crossed at height el (degrees), sine s. */
 const mass = (s: number, el: number) => 1 / (Math.max(s, 0.01) + 0.15 * Math.pow(Math.max(el, 0) + 3.885, -1.253));
 
@@ -55,6 +60,12 @@ export function applyHour(
   tinted(G.uSkyZen.value, 0.36, 0.7, 1.12);
   tinted(G.uSkyHor.value, 0.46, 0.76, 1.1);
   const inSun = sc[0] > mc[0] * 0.6 && el > -0.4;
+  // the glow: golden as the sun touches the horizon, then a deep red that fades
+  const gk = (light.glow ?? 0) * smoothstep(9, 0.5, el) * smoothstep(-11, -3, el),
+    gl = smoothstep(1, -8, el),
+    flat = Math.hypot(sd[0], sd[2]) || 1;
+  G.uGlow.value.set(...GLOW[0].map((v, i) => (v + (GLOW[1][i] - v) * gl) * gk));
+  G.uGlowDir.value.set(sd[0] / flat, sd[2] / flat);
   G.uNight.value = night;
   G.uSunDir.value.set(...(inSun ? sd : md));
   G.uMoonDir.value.set(...md);

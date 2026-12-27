@@ -543,7 +543,7 @@ void main() {
       if (back > 0. && uSunDir.y > .03 && P.y > uWaterY) {
         vec3 W;
         float way;
-        E += waterBounce(P + n * .05, vec2(0.), W, way) * (back / PI);
+        E += waterBounce(P + n * .05, vec2(-1.), W, way) * (back / PI);
       }
 #endif
       L = al * E;

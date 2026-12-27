@@ -135,8 +135,11 @@ vec3 dome(float y) {
   float u = 1. - max(y, 0.);
   return uSkyZen + (uSkyHor - uSkyZen) * u * u * u;
 }
+vec3 dome(vec3 d) {
+  return dome(d.y) + glowWide(d);
+}
 vec3 skyRay(vec3 d) {
-  ${c.skyRay ?? 'return dome(d.y) * (d.y < 0. ? .18 : 1.);'}
+  ${c.skyRay ?? 'return dome(d) * (d.y < 0. ? .18 : 1.);'}
 }
 bool rayStop(vec3 O, vec3 d, float t, out vec3 L) {
   L = vec3(0.);

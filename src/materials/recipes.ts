@@ -647,6 +647,7 @@ export const RECIPES: Record<string, Recipe> = {
   s.alb *= 1. - .5 * mo;
   s.ro = mix(s.ro, .25, mo * .7);
   s.alb = mix(s.alb, vec3(.045, .055, .024), smoothstep(.0, -.8, h) * .6);
+  gMic = woodShade(vW); // the woods stand behind
 `,
   },
   /** Slates and lichen. */
@@ -770,15 +771,15 @@ export const RECIPES: Record<string, Recipe> = {
   }
   else if (m == 4) {
     TX(4., 2.38095, .07, 1., a, b) float g = NZ(5.).g * .55 + NZ(17.).a * .45, la = lum(a.rgb * 2.);
-    s.alb = vec3(.086, .055, .034) * pow(la, .8) * (.7 + .5 * g);
+    s.alb = vec3(.185, .118, .068) * pow(la, .8) * (.7 + .5 * g);
     float dt = smoothstep(.5, .72, g);
-    s.alb = mix(s.alb, vec3(.042, .034, .027), dt * .5);
+    s.alb = mix(s.alb, vec3(.080, .063, .047), dt * .5);
     // worked leather: deep creases, worn edges lighter
 #define PLI(p) (abs(textureLod(uNoise,(p)*8.,max(l0+3.,0.)).g-.5)*1.7+abs(textureLod(uNoise,(p)*21.+.3,max(l0+4.39,0.)).a-.5)*.7)
     float h0 = PLI(vUv);
     vec2 gr = vec2(PLI(vUv + vec2(.0016, 0.)), PLI(vUv + vec2(0., .0016))) - h0;
     float us = smoothstep(.34, .62, h0) * smoothstep(.35, .6, g);
-    s.alb = mix(s.alb, vec3(.15, .10, .064) * pow(la, .6), us * .3);
+    s.alb = mix(s.alb, vec3(.29, .205, .135) * pow(la, .6), us * .4);
     s.ro = mix(mix(b.z * .95, .88, dt * .5), .5, us * .3);
     s.n = tn(b.xy * .95 - gr * 1.15);
     s.ao = ao * b.w * mix(.86, 1., smoothstep(0., .13, h0));

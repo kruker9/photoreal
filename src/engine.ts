@@ -260,10 +260,23 @@ export class Engine<L extends Level = Level> {
       ];
     uShafts.value.fromArray(light.shafts ?? day.map((v, i) => v + (dusk[i] - v) * time.night));
     uShaftTint.value = light.shaftTint ?? 1;
+    this.lookFar();
     this.clock = time;
     this.sound.night = time.night;
     this.live = 120;
   }
+  /** What hides the low sun beyond the lake, in its direction. */
+  private lookFar() {
+    const { skyline } = this.level.water ?? {},
+      { x, y } = this.uniforms.uGlowDir.value,
+      // in steps of two degrees: the level may walk its whole valley to answer
+      step = Math.round(Math.atan2(y, x) * 28.65);
+    if (!skyline || step === this.farStep) return;
+    this.farStep = step;
+    const [slope, bank] = skyline.towards(Math.cos(step / 28.65), Math.sin(step / 28.65));
+    this.uniforms.uSkyline.value.set(slope, bank, ...skyline.from);
+  }
+  private farStep = NaN;
   /** Full indirect light, every bounce included. */
   relight() {
     if (!this.probes) return;
@@ -830,6 +843,9 @@ export async function createEngine<L extends Level>(
     uSunCol: v3(),
     uSkyZen: v3(),
     uSkyHor: v3(),
+    uGlow: v3(),
+    uGlowDir: { value: new T.Vector2() },
+    uSkyline: v4(1e-6, 1e9, 0, 0),
     uMoonDir: v3(0, 1, 0),
     uNight: f(0),
     uGI0: { value: g0 },

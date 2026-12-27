@@ -113,6 +113,11 @@ export interface Water {
   pool?: WaterBody;
   open?: WaterBody;
   /**
+   * What hides the low sun beyond open water, seen from the shore towards (dx, dz): height of the skyline over its
+   * distance, then distance of the far bank. The sun stops glittering on the water when it goes behind.
+   */
+  skyline?: { from: readonly [number, number]; towards(dx: number, dz: number): readonly [number, number] };
+  /**
    * The sun, the moon and the flashlight bounce off the water and dance on the walls: slope of the waves that carry
    * them, 0.0125 by default; 0 turns it off.
    */
@@ -382,6 +387,11 @@ export interface Daylight {
   moon?: V3;
   /** Deep blue of the sky after sunset: 1 by default, 0 for a sky that stays neutral. */
   blueHour?: number;
+  /**
+   * Warm band low in the sky on the side of the sun, that stays after it has set and lights the walls that face it:
+   * 0 by default, 0.5 for a clear evening over a lake.
+   */
+  glow?: number;
   /** Mist: thickness of the air per metre, then how much of it lies in the valleys. */
   mist?: readonly [number, number];
   /** Light in the air: focus around the sun, its strength, dust lit all around, softness in metres. */

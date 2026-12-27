@@ -280,17 +280,21 @@ void main() {
   if (body) pu = vUv - bv.rg;
   vec2 vel = (vUv - pu) / uPix;
   float sp = length(vel);
+  // kept in the opacity: was this point something that moves? Its past says nothing of the scenery it uncovers, and
+  // would leave a ghost outline behind the arms
+  float me = body ? 0. : 1.;
   if (uReset > .5 || q.w <= 0. || pu.x < 0. || pu.y < 0. || pu.x > 1. || pu.y > 1.) {
-    gl_FragColor = vec4(it(cy(c0)), 1.);
+    gl_FragColor = vec4(it(cy(c0)), me);
     return;
   }
+  float bare = body ? 0. : 1. - smoothstep(.2, .9, textureLod(tHist, pu, 0.).a);
   vec3 h = yc(tm(hist(pu)));
-  float g = mix(1.6, 1.05, sat(sp * .15));
+  float g = mix(mix(1.6, 1.05, sat(sp * .15)), .6, bare);
   vec3 e = sd * g + .0015, dl = h - m;
   float t = max(max(abs(dl.x / e.x), abs(dl.y / e.y)), abs(dl.z / e.z));
   if (t > 1.) h = m + dl / t;
-  float a = mix(.055, body ? .2 : .13, sat(sp * .06));
-  gl_FragColor = vec4(it(cy(mix(h, c0, a))), 1.);
+  float a = mix(mix(.055, body ? .2 : .13, sat(sp * .06)), .6, bare);
+  gl_FragColor = vec4(it(cy(mix(h, c0, a))), me);
 }
 `;
 const DOWN = /* glsl */ `

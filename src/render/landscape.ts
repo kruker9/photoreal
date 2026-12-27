@@ -41,7 +41,8 @@ const MIST = /* glsl */ `
 // diffuse light received outdoors, far from the probes
 vec3 outdoorE(vec3 n) {
   vec3 h = mix(uSkyZen, uSkyHor, .45);
-  return (mix(h * .16 + uSunCol * max(uSunDir.y, 0.) * .018, h * .92, .5 + .5 * n.y)) * 1.15;
+  return (mix(h * .16 + uSunCol * max(uSunDir.y, 0.) * .018, h * .92, .5 + .5 * n.y)) * 1.15
+    +uGlow * .3 * max(dot(n, vec3(uGlowDir.x, .25, uGlowDir.y)), 0.);
 }
 `;
 export const SKY_FRAG = /* glsl */ `
@@ -211,7 +212,8 @@ void main() {
   a *= 1. - .5 * smoothstep(.6, -.2, vD);
   float ao = mix(1., .45 + .55 * sat(c0 * 1.6), k * bo);
   vec3 V = normalize(cameraPosition - vW);
-  float nl = max(dot(n, uSunDir), 0.) * smoothstep(-.06, .10, dot(N, uSunDir) + .03);
+  float nl = max(dot(n, uSunDir), 0.) * smoothstep(-.06, .10, dot(N, uSunDir) + .03)
+    * mix(1., woodShade(vW), smoothstep(140., 70., dist) * smoothstep(1., 6., vD));
   vec3 col = a * (outdoorE(n) * ao + uSunCol / PI * (nl * ao + .10 * bo * pow(max(dot(-V, uSunDir), 0.), 4.)));
   oCol = vec4(mist(col, vW) * uOutdoorExposure, 0.);
 }

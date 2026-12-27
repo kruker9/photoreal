@@ -69,6 +69,7 @@ in float vH;
 uniform sampler2DArray uPlan;
 uniform mat4 uPlanM1;
 uniform sampler2DArray uSetA;
+uniform vec4 uSkyline; // seen from the shore towards the sun: height over distance, far bank; place of the shore
 uniform vec4 uGlint; // glare of the bulbs, the fires, the sun, reach of the mirror. Round source seen in the wave: d = gap between the reflected ray and the centre, r = radius of the source, w = blur of one pixel. Crisp edge, same total light when the source becomes smaller than the pixel
 float glint(float d, float r, float w) {
   return smoothstep(r + w, max(r - w, 0.), d) * min(1., r * r / (.3 * (r + w) * (r + w)));
@@ -98,6 +99,12 @@ void main() {
   vec3 sh = sunShadow(vW, vec3(0., 1., 0.), gl_FragCoord.xy) * bodySun(vW, vec3(0., 1., 0.), gl_FragCoord.xy)
     * sunFilterFine(vW, gl_FragCoord.xy);
   vec3 sp = uSunCol * sh * uGlint.z * glint(length(R - uSunDir), .0105, wR);
+  if (lake && uNight < .5) {
+    // the far woods hide the low sun, sooner close to them
+    float hs = length(uSunDir.xz) + 1e-4, te = uSunDir.y / hs;
+    sp *= smoothstep(.85, 1.15, te / uSkyline.x) * smoothstep(8., 17., (uSkyline.y - dot(vW.xz - uSkyline.zw, uSunDir.xz
+      / hs)) * te);
+  }
   if (uTorchCol.r > 0.) {
     vec3 l = uTorchPos - vW;
     float d2 = dot(l, l);

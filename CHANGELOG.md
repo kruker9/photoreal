@@ -38,6 +38,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Materials: `tinted` keeps the vertex colours of repeated objects, for reeds or flowers modelled in several colours.
 - `engine.clock`: the hour, the height of the sun and how dark it is.
 - Recipe `flame`: tinted `[lamp, 0, 0]` it is a candle, blue at the foot, that sways; tinted `[lamp, 0, glow]` a bed of embers that breathe. Both follow the lamp of that number.
+- Sunset glow: `glow` in `daylight` leaves a warm band low in the sky, that stays after the sun has set and lights the walls that face it.
+- `water.skyline`: the far bank hides the low sun, which stops glittering on the lake.
 
 ### Changed
 
@@ -55,6 +57,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `water.absorption` is now `water.pool.sunlight`, `water.pool` is `water.pool.colour`, and `water.uncapped` is `water.open.colour`.
 - Sound is louder, footsteps most of all: they were lost behind the wind.
 - Stone under water, silt and mossy cobbles have calmer, more neutral colours.
+- Penumbras are cleaner where a near and a far obstacle meet: a plank on the ground and the roof above it each keep their own softness.
+- Grass and shores under the woods receive the long shade of the crowns, pierced with light.
 
 ### Fixed
 
@@ -74,6 +78,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Copies hidden by `active` still cast their shadow.
 - Stained glass seen from a room is lit by that room: no more grey veil of sky on it. It no longer receives the light that dances on the walls.
 - A lamp no longer tints the metal that touches it.
+- No more ghost outline behind the arms of the player when they uncover the scenery.
 
 ## [0.1.0] - 2026-12-26
 

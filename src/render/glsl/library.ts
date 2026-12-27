@@ -176,11 +176,25 @@ vec3 giE(vec3 p, vec3 ng, vec3 n) {
 }
 
 // ---- sky ----
+// what is left of the sun low in the sky, on its side, before it rises and after it sets
+uniform vec3 uGlow;
+uniform vec2 uGlowDir; // horizontal direction of the sun
+float towardsGlow(vec3 d) {
+  return max(.5 + .5 * dot(d.xz, uGlowDir) / (length(d.xz) + 1e-4), 0.);
+}
+vec3 glow(vec3 d) {
+  return uGlow * exp(-max(d.y, 0.) * 6.5) * pow(towardsGlow(d), 5.);
+}
+// the same, as a wall turned towards it receives it, lit clouds included
+vec3 glowWide(vec3 d) {
+  float m = towardsGlow(d), y = max(d.y, 0.);
+  return uGlow * (exp(-y * 6.5) * pow(m, 5.) + .45 * (1. - .6 * y) * pow(m, 1.5));
+}
 vec3 clearSky(vec3 d) {
   float u = max(d.y, 0.);
   vec3 c = mix(uSkyZen, uSkyHor, pow(1. - u, 4.)) * mix(1., .2, uNight);
   float s = max(dot(d, uSunDir), 0.);
-  c += uSunCol * (pow(s, 6.) * .02 + pow(s, 48.) * .07) * (1. - uNight * .8);
+  c += glow(d) + uSunCol * (pow(s, 6.) * .02 + pow(s, 48.) * .07) * (1. - uNight * .8);
   if (uNight < .5) c += uSunCol * smoothstep(.99985, .99996, s) * 60.;
   if (uNight > .01) {
     float m = max(dot(d, uMoonDir), 0.);
@@ -232,6 +246,25 @@ float sunVisJ(vec3 p, vec2 o) {
   if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
   return step(q.z - .0008, textureLod(SUN_MAP, q.xy, 0.).r);
 }
+// share of the sun that reaches a disc of radius r: six readings in a spiral for a surface seen up close (j: angle
+// and first step, at random), a single one if j.x < 0
+float sunVisR(vec3 p, vec2 j, float r) {
+  if (j.x < 0.) return sunVisJ(p, vec2(0.));
+  float s = 0.;
+  for (int i = 0; i < 6; i++) {
+    float a = j.x + float(i) * 2.399963;
+    s += sunVisJ(p, vec2(cos(a), sin(a)) * sqrt((float(i) + j.y) / 6.) * r);
+  }
+  return s / 6.;
+}
+// The woods around are not in the shadow map: their crowns lay long shadows on the grass, away from the sun, pierced
+// with patches of light.
+float woodShade(vec3 p) {
+  float hs = length(uSunDir.xz) + 1e-3, k = clamp(uSunDir.y / hs, .16, 1.2);
+  vec2 h = uSunDir.xz / hs, q = vec2(dot(p.xz, vec2(-h.y, h.x)), dot(p.xz, h) * k);
+  return mix(.03, 1., smoothstep(.50, .62, texture(uNoise, q * .023 + .31).r * .70 + texture(uNoise, q * .17).g
+    * .30));
+}
 // A flat receiver is a plane in the shadow map as well: g is its slope there, and each reading is compared with the
 // depth this plane has at the centre of the texel read. A few millimetres of margin are then enough, instead of ten
 // centimetres under a low sun: pebbles keep their shadow, and penumbras do not darken their own floor.
@@ -255,24 +288,39 @@ float sunShadow(vec3 p, vec3 n, vec2 px) {
     }
     return s / 8.;
   }
-  // the margin grows with the radius: a curved or faceted surface leaves its plane
-  float b = 0., c = 0.;
-  for (int i = 0; i < 10; i++) {
-    float f = sqrt((float(i) + .5) / 10.) * .17, t = a + float(i) * 2.399963,
+  // Two layers of obstacles, each with its penumbra: what nearly touches the surface (a plank, a pebble) and what is
+  // far (a roof, a window). A single mean distance would jump from one to the other between neighbouring pixels, in a
+  // weave. Each reading aims at a point of the disc of the sun, hidden if either layer stands in the way. The margin
+  // grows with the radius: a curved or faceted surface leaves its plane.
+  const float FAR = 4.;
+  float b0 = 0., c0 = 0., b1 = 0., c1 = 0.;
+  for (int i = 0; i < 14; i++) {
+    float f = pow((float(i) + .5) / 14., 1.5) * .17, t = a + float(i) * 2.399963,
       e = sunBlocker(q.xy + vec2(cos(t), sin(t)) * (f / W), q, g) * D;
-    if (e > .004 + .1 * f) {
-      b += e;
-      c += 1.;
+    if (e > .004 + .1 * f && f < e * .0078 + .02) {
+      if (e < FAR) {
+        b0 += e;
+        c0 += 1.;
+      } else {
+        b1 += e;
+        c1 += 1.;
+      }
     }
   }
-  if (c < .5) return 1.;
-  if (c > 9.5) return 0.;
-  float pen = max(clamp(b / c * .0052, .004, .2), 1.05 * uShadowInfo.z * W);
-  for (int i = 0; i < 28; i++) {
-    float f = sqrt((float(i) + .5) / 28.) * pen, t = a + 1.3 + float(i) * 2.399963;
-    s += step(sunBlocker(q.xy + vec2(cos(t), sin(t)) * (f / W), q, g) * D, .004 + .1 * f);
+  if (c0 + c1 < .5) return 1.;
+  if (c1 > 13.5) return 0.;
+  float tx = 1.05 * uShadowInfo.z * W, r0 = max(b0 / max(c0, 1.) * .0052, tx), r1 = max(b1 / max(c1, 1.) * .0052, tx);
+  for (int i = 0; i < 22; i++) {
+    float u = sqrt((float(i) + .5) / 22.), t = a + 1.3 + float(i) * 2.399963, h = 0.;
+    vec2 d = vec2(cos(t), sin(t)) * (u / W);
+    if (c0 > .5) {
+      float e = sunBlocker(q.xy + d * r0, q, g) * D;
+      h = step(.004 + .1 * u * r0, e) * step(e, FAR);
+    }
+    if (c1 > .5 && h < .5) h = step(FAR, sunBlocker(q.xy + d * r1, q, g) * D);
+    s += 1. - h;
   }
-  return s / 28.;
+  return s / 22.;
 }
 // shadow of the players' bodies: computed capsules
 float bodyShadowT(vec3 p, vec3 l, float tm) {

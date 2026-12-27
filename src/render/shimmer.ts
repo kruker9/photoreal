@@ -18,7 +18,7 @@ const WAVES = [2.6, 2.1, 1.7, 1.38, 1.12, 0.92, 0.75, 0.62, 0.51, 0.42, 0.35, 0.
 
 /**
  * The water sends the sun, the moon and the flashlight back to the walls and the ceiling. waterBounce: what reaches p
- * if the water is flat. W: point of the water, t: path from it, j: random draw in a disc. shimmer: its average is 1.
+ * if the water is flat. W: point of the water, t: path from it, j: random angle and step, or j.x < 0 for a probe. shimmer: its average is 1.
  */
 export const SHIMMER = (onWater: string) => /* glsl */ `
 uniform sampler2D uShimmer;
@@ -31,10 +31,11 @@ vec3 waterBounce(vec3 p, vec2 j, out vec3 W, out float t) {
   t = (p.y - uWaterY) / max(S.y, .03);
   W = p + l * t;
   // waves and the disc of the sun soften the edge of the water
-  if (S.y < .03 || t < .05 || !onWater(W + vec3(j.x, 0., j.y) * (.03 + .012 * t))) return vec3(0.);
+  vec2 o = j.x < 0. ? vec2(0.) : vec2(cos(j.x), sin(j.x)) * sqrt(j.y);
+  if (S.y < .03 || t < .05 || !onWater(W + vec3(o.x, 0., o.y) * (.03 + .012 * t))) return vec3(0.);
   vec3 c = uSunCol * (.02 + .9 * pow(1. - S.y, 5.)) * bounce(p, W) * barrier(p, W + vec3(0., .02, 0.));
   if (c.g <= 1e-5) return vec3(0.);
-  return c * sunFilter(W + vec3(0., .02, 0.), .05 + .015 * t) * sunVisJ(W + vec3(0., .05, 0.), j * (.02 + .01 * t));
+  return c * sunFilter(W + vec3(0., .02, 0.), .05 + .015 * t) * sunVisR(W + vec3(0., .05, 0.), j, .02 + .01 * t);
 }
 // the longer the path, the more the disc of the sun softens the pattern. h: height above the water
 float shimmer(vec3 W, float t, float h) {
