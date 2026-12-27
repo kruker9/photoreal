@@ -25,9 +25,17 @@ import {
 const MARGIN = 1.08;
 /** Triangles beyond which an object gives the rays its lighter version. */
 const HEAVY = 30000;
+/** Bands of the image for the longest program. */
+const BANDS = 8;
 const groups = (n: number) => Math.ceil(n / 8);
 
 type Part = { mover: Mover; mesh: string; number: number; mask: number; placed: T.Matrix4 };
+/** One pass over the image, sent in one or several parts. */
+interface Job {
+  parts: Op[][];
+  passes: Record<string, number>;
+  finish(data: ArrayBuffer): void;
+}
 /** The three rows of a matrix, from its place in a list. */
 const rows = (e: ArrayLike<number>, o = 0) =>
   [0, 1, 2].flatMap((i) => [e[o + i], e[o + i + 4], e[o + i + 8], e[o + i + 12]]);
@@ -167,18 +175,23 @@ export class Rays {
   memory = 48;
   /** Resolution, compared with the image. */
   scale = 0.5;
-  /** Share of the time of the graphics card they may take, and their most in a second. */
+  /** Share of the time of the graphics card they may take. */
   share = 0.35;
+  /** Most answers in a second. */
   rate = 60;
-  /** The rays are sent in so many parts, for the image to take its turn between two of them. */
-  bands = 4;
   /** The native program answered with an error or stopped: the probes are back alone. */
   failed: string | null = null;
   /** The light asked for last, once it is there. */
   latest: Promise<void> = Promise.resolve();
   /** Requests on their way: while one answer travels, the card already works on the next. */
   private asked = 0;
+  private job: Job | null = null;
+  /** When the next pass may start, when the last image was drawn, and the usual time between two. */
   private next = 0;
+  private last = 0;
+  private pace = 16;
+  /** What each program takes when the image does not get in its way: the least seen, slowly forgotten. */
+  private usual: Record<string, number> = {};
   private shown = 0;
   private size = [0, 0];
   private turn = 0;
@@ -365,6 +378,7 @@ export class Rays {
     if (this.size[0] === w && this.size[1] === h) return [];
     this.size = [w, h];
     this.forget = true;
+    this.usual = {};
     const pair = w * h * 8;
     return Object.entries({
       ...{ geo0: pair, geo1: pair, moments0: pair, moments1: pair },
@@ -392,21 +406,22 @@ export class Rays {
     ];
   }
 
-  /** The same as `update`, only as often as the graphics card can afford beside the image. */
+  /**
+   * The same as `update` during play, a little at each image: the work is cut into parts that take the graphics card a
+   * `share` of the time of an image, so that no image waits longer than the others.
+   */
   ask(cam: T.PerspectiveCamera, w: number, h: number, keep: number) {
     const now = performance.now();
-    if (now < this.next) return;
-    this.next = now + 0.9 * Math.max(1000 / this.rate, this.cost / this.share);
-    this.update(cam, w, h, keep);
-  }
-  /** The same program over the parts of the image, one after the other. */
-  private inBands(h: number, run: (lines: number) => Op): Op[] {
-    const lines = Math.ceil(h / this.bands / 8) * 8,
-      to = this.block.fields.find(({ name }) => name === 'uBand')!.at * 4;
-    return Array.from({ length: Math.ceil(h / lines) }, (_, i): Op[] => [
-      { op: 'write', name: 'globals', to, data: new Int32Array([i * lines]) },
-      run(lines),
-    ]).flat();
+    this.pace += (Math.min(50, Math.max(4, now - this.last)) - this.pace) * 0.1;
+    this.last = now;
+    if (this.failed) return;
+    this.readProbes();
+    if (!this.job) {
+      if (this.asked > 1 || now < this.next) return;
+      this.next = now + 900 / this.rate;
+      this.job = this.start(cam, w, h, keep, this.pace * this.share);
+    }
+    this.latest = this.proceed(this.job);
   }
   /**
    * Asks for the light of this view, unless two answers are still on their way. w × h: the image. keep: share of
@@ -414,11 +429,31 @@ export class Rays {
    */
   update(cam: T.PerspectiveCamera, w: number, h: number, keep: number): Promise<void> {
     if (this.failed) return this.latest;
+    while (this.job) this.latest = this.proceed(this.job);
     this.readProbes();
     if (this.asked > 1) return this.latest;
+    return (this.latest = this.proceed(this.start(cam, w, h, keep, Infinity)));
+  }
+  /** Sends the next part of a pass. */
+  private proceed(job: Job): Promise<void> {
+    const ops = job.parts.shift()!,
+      over = !job.parts.length;
+    this.job = over ? null : job;
+    return this.link.send(ops).then(
+      ({ data, times }) => {
+        ops
+          .filter((o) => o.op === 'run')
+          .forEach(({ program }, i) => (job.passes[program] = (job.passes[program] ?? 0) + times[i]));
+        if (over) job.finish(data);
+      },
+      (e: Error) => this.stop(e.message),
+    );
+  }
+  /** Prepares a pass, cut into parts of `budget` milliseconds. */
+  private start(cam: T.PerspectiveCamera, w: number, h: number, keep: number, budget: number): Job {
     this.asked++;
-    const { own, G } = this,
-      ops = [
+    const { own, G, usual } = this,
+      ops: Op[] = [
         ...this.resize(Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))),
         ...this.place(),
         ...this.copies.take(),
@@ -470,41 +505,68 @@ export class Rays {
         groups: size,
         with: { ...names, ...with_ },
       }),
-      square = (n: number): [number, number, number] => [groups(n), groups(n), 1];
-    ops.push(
-      run('patches', {}, square(CELLS)),
-      ...SUM_LEVELS.map(([program, side]) => run(program, {}, square(side))),
-      run('learn', {}, [groups(nx), groups(ny), Math.ceil(this.grid.n[2] / LEARNING)]),
-      ...this.inBands(sh, (lines) => run('gather', {}, [groups(sw), groups(lines), 1])),
-      run('remember'),
-      run('doubt', { uTo: 'smooth0' }),
-      ...Array.from({ length: SMOOTHINGS }, (_, i) =>
-        run(`smooth${i}`, { uFrom: `smooth${i & 1}`, uTo: `smooth${1 - (i & 1)}` }),
-      ),
-      run('send', { uFrom: `smooth${SMOOTHINGS & 1}` }),
-      { op: 'read', name: 'sent', size: sw * sh * 16 },
-    );
-    return (this.latest = this.link.send(ops).then(
-      ({ data, times }) => {
+      square = (n: number): [number, number, number] => [groups(n), groups(n), 1],
+      // the longest program goes over the image in bands
+      lines = Math.ceil(sh / BANDS / 8) * 8,
+      band = this.block.fields.find(({ name }) => name === 'uBand')!.at * 4,
+      first = [
+        run('patches', {}, square(CELLS)),
+        ...SUM_LEVELS.map(([program, side]) => run(program, {}, square(side))),
+        run('learn', {}, [groups(nx), groups(ny), Math.ceil(this.grid.n[2] / LEARNING)]),
+      ],
+      /** What a program should take, in milliseconds. */
+      time = (op: Op) => (op.op === 'run' ? (usual[op.program] ?? 0.5) : 0),
+      steps: { ops: Op[]; takes: number }[] = [
+        { ops: [...ops, ...first], takes: first.reduce((s, op) => s + time(op), 0) },
+        ...Array.from({ length: Math.ceil(sh / lines) }, (_, i) => ({
+          ops: [
+            { op: 'write', name: 'globals', to: band, data: new Int32Array([i * lines]) } as Op,
+            run('gather', {}, [groups(sw), groups(lines), 1]),
+          ],
+          takes: (usual.gather ?? 16) / BANDS,
+        })),
+        ...[
+          run('remember'),
+          run('doubt', { uTo: 'smooth0' }),
+          ...Array.from({ length: SMOOTHINGS }, (_, i) =>
+            run(`smooth${i}`, { uFrom: `smooth${i & 1}`, uTo: `smooth${1 - (i & 1)}` }),
+          ),
+          run('send', { uFrom: `smooth${SMOOTHINGS & 1}` }),
+        ].map((op) => ({ ops: [op], takes: time(op) })),
+      ],
+      parts: Op[][] = [[]];
+    let room = budget;
+    for (const { ops, takes } of steps) {
+      if (takes > room && parts.at(-1)!.length) {
+        parts.push([]);
+        room = budget;
+      }
+      parts.at(-1)!.push(...ops);
+      room -= takes;
+    }
+    parts.at(-1)!.push({ op: 'read', name: 'sent', size: sw * sh * 16 });
+    const passes: Record<string, number> = {},
+      pixel = (2 * MARGIN) / (cam.projectionMatrix.elements[5] * sh);
+    return {
+      parts,
+      passes,
+      finish: (data) => {
         this.asked--;
-        this.cost = times.reduce((s, t) => s + t, 0);
-        this.passes = {};
-        ops
-          .filter((o) => o.op === 'run')
-          .forEach(({ program }, i) => (this.passes[program] = (this.passes[program] ?? 0) + times[i]));
         this.received++;
+        this.passes = passes;
+        this.cost = 0;
+        for (const [name, takes] of Object.entries(passes)) {
+          this.cost += takes;
+          usual[name] = Math.min(takes, (usual[name] ?? Infinity) * 1.03);
+        }
         if (this.failed || image < this.shown) return;
         this.shown = image;
-        this.show(new Uint32Array(data), sw, sh, view, cam);
+        this.show(new Uint32Array(data), sw, sh, view, pixel);
       },
-      (e: Error) => {
-        this.asked--;
-        this.stop(e.message);
-      },
-    ));
+    };
   }
   /** Hands the light to the materials. */
-  private show(data: Uint32Array, w: number, h: number, view: T.Matrix4, cam: T.PerspectiveCamera) {
+  private show(data: Uint32Array, w: number, h: number, view: T.Matrix4, pixel: number) {
     const { uRays, uRaysView, uRaysInfo } = this.surfaces;
     if (this.texture?.image.width !== w || this.texture.image.height !== h) {
       this.texture?.dispose();
@@ -513,7 +575,7 @@ export class Rays {
     this.texture.image.data = data;
     this.texture.needsUpdate = true;
     uRaysView.value.copy(view);
-    uRaysInfo.value.set(w, h, (2 * MARGIN) / (cam.projectionMatrix.elements[5] * h), 1);
+    uRaysInfo.value.set(w, h, pixel, 1);
   }
   dispose() {
     this.stop('closed');

@@ -46,7 +46,7 @@ impl Results {
     fn put(&self, id: u32, data: Vec<u8>) {
         let mut ready = self.ready.lock().unwrap();
         // one that nobody came for must not stay for ever
-        ready.retain(|&other, _| other + 8 > id && other < id);
+        ready.retain(|&other, _| other + 64 > id && other < id);
         ready.insert(id, data);
         self.news.notify_all();
     }
@@ -71,7 +71,9 @@ fn answer(gpu: &mut gpu::Gpu, results: &Results, message: &[u8]) -> Result<Strin
     let Batch { id, ops } = serde_json::from_slice(header).map_err(|e| e.to_string())?;
     let status = match gpu.run(ops, &message[4 + size..]) {
         Ok(gpu::Done { data, times }) => {
-            results.put(id, data);
+            if !data.is_empty() {
+                results.put(id, data);
+            }
             serde_json::json!({ "id": id, "times": times })
         }
         Err(error) => {

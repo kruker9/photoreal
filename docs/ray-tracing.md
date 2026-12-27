@@ -53,11 +53,11 @@ The light itself is written once, in the GLSL of the engine and of the level. `s
 | `patches`, `sums` | where the sun enters: rays leave from the sun, so that the others can aim at what they light |
 | `learn` | each cell of the grid of the probes remembers from which directions its light comes |
 | `gather` | for each pixel, one ray drawn from that memory or at random, and one towards the sun that enters, one towards what the surface mirrors and one towards a lamp; the light further away comes from the probes |
-| `remember` | adds this image to the previous ones, found again where they showed the same place |
+| `remember` | adds this image to the previous ones, found again where they showed the same place, and forgets them where the light has changed |
 | `doubt`, `smooth` | averages the pixels of a same surface, wider where the result is still uncertain |
 | `send` | light and where it comes from, reflection, shadow of the lamps, depth and normal, sixteen bytes a pixel |
 
-The rays work at half the resolution of the image, beside it and less often: they take about a third of the graphics card at most, in short parts, so that the image keeps its pace. The image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
+The rays work at half the resolution of the image, beside it and less often. Their work is cut into parts, one at each image, that take about a third of its time: no image waits longer than the others. The image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
 
 ## Build and test the program
 
