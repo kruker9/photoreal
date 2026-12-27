@@ -34,6 +34,8 @@ export class Reflections {
   private q = new T.Vector4();
   private cd = [1, 1, 0, 0];
   private phase = 0;
+  /** Exposure of the outdoors in the ambient reflection. */
+  outdoors = 1;
   /** Images rendered by each mirror. */
   private count = [0, 0];
   constructor(
@@ -73,7 +75,8 @@ export class Reflections {
       flashlight = G.uTorchCol.value.clone();
     camCube.position.copy(G.uEnvPos.value);
     camCube.updateMatrixWorld(true);
-    G.uOutdoorExposure.value = G.uIndoorExposure.value = 1;
+    G.uOutdoorExposure.value = this.outdoors;
+    G.uIndoorExposure.value = 1;
     G.uTorchCol.value.set(0, 0, 0);
     G.uCapN.value = 0;
     G.uRefl.value = 1;

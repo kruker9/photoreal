@@ -8,6 +8,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 - `level.preview`: views drawn once during the loading, so that the image no longer freezes the first time a place comes into sight. By default, the stops of `tour`.
 - `engine.player.place()` puts the player somewhere at once, standing still.
+- `reflected` in the grading: how much of a bright sky a dark room reflects. Lower it when leaves and damp stones sparkle in front of a wide open door.
 
 ### Changed
 

@@ -485,6 +485,7 @@ export class Engine<L extends Level = Level> {
       g = (level.grading ?? grading)(t);
     G.uOutdoorExposure.value = g.outdoors ?? seen + (1 - seen) * Math.max(outside, clock.night);
     G.uIndoorExposure.value = g.indoors ?? 1;
+    this.reflections.outdoors = g.reflected ?? 1;
     develop(image, G, look, g, t);
   }
 

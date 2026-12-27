@@ -330,6 +330,11 @@ export interface Grading {
   /** Exposure of the outdoors seen from inside, then of the rooms seen from outside: 1 for no correction. */
   outdoors?: number;
   indoors?: number;
+  /**
+   * Exposure of the outdoors in the soft reflections of the rooms: 1 by default, as bright as it really is. When a wide
+   * opening shows a sky far brighter than the room, leaves and damp stones sparkle with it: lower this value.
+   */
+  reflected?: number;
   /** Adaptation of the eye: slope, offset (see `look.eyeAdaptation`). ceiling: how far it opens, in stops. */
   adaptation?: readonly [number, number];
   ceiling?: number;
