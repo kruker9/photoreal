@@ -1,12 +1,18 @@
 # Guide for coding assistants
 
-PhotoReal Engine is a photorealistic first-person rendering engine for the browser (TypeScript, three.js, WebGL 2). This file is for any assistant, whatever the model, and for people who want the short version.
+PhotoReal Engine is a photorealistic first-person game engine for the web (TypeScript, three.js, WebGL 2). The README lists what exists and what is planned. This file is for any assistant, whatever the model, and for people who want the short version.
 
 ## Two different jobs
 
-**You are making a game with the engine.** Do not edit the engine. Write a `Level`, call `createEngine`, and keep rules, story and interface in the game. Read [docs/getting-started.md](docs/getting-started.md), then [docs/levels.md](docs/levels.md) and [docs/materials.md](docs/materials.md). Start from `examples/room/main.ts` and look at `examples/sundial/level.ts` for custom materials, a moving door and a game rule.
+**You are making a game with the engine.** Write a `Level`, call `createEngine`, and keep rules, story and interface in the game. Do not edit the copy of the engine your game installs: what is missing is added to the engine itself, then used from a new version. Read [docs/getting-started.md](docs/getting-started.md), then [docs/levels.md](docs/levels.md) and [docs/materials.md](docs/materials.md). Start from `examples/room/main.ts` and look at `examples/sundial/level.ts` for custom materials, a moving door and a game rule.
 
 **You are changing the engine.** Read the rest of this file.
+
+## Engine or game?
+
+Before writing anything for a game, ask: *could another photorealistic game use it?* If so, it belongs here, even when a single game needs it today. A door that slides, a way to synchronise players, a better skin are engine work. A story, a loot table, the strength of an enemy are game work. When a need has both, the mechanism goes in the engine and the values in the game.
+
+The order is always the same: propose, build in the engine, publish a version, then use that version in the game. Never copy engine code into a game.
 
 ## Commands
 
@@ -15,10 +21,12 @@ npm install
 npm run dev      # examples, with hot reload
 npm run check    # types
 npm run format   # prettier
+npm test         # behaviour, and what each folder may import
 npm run build    # examples into dist/
+npm run test:image   # draws the examples in Chrome and compares them; a minute, no graphics card needed
 ```
 
-Run `check` and `format` before every commit.
+Run `check`, `format` and `test` before every commit, and `test:image` when the image may have changed. Working on the engine takes Node 22.
 
 ## Map
 
@@ -38,16 +46,19 @@ Run `check` and `format` before every commit.
 | `src/floats.ts` | what drifts on the water |
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls, guided tour; synthesised sound |
 | `tools/` | `vite.js`: plugin that serves and copies `assets`; `objects.js`: scanned objects from .glb and .gltf models, with the lighter versions of `lighter.js`; `lighten.js`: light scans, compressed models; `programs.js`: list of the programs of a game, compiled ahead by `src/materials/prepared.ts` |
+| `tests/` | `boundaries` (who may import what), one file per subject, and `image` with its references in `image.json` |
+| `.github/release.js` | publishes the versions written in the changelog |
 | `assets/light/` | made from `assets/scans` and `assets/character` by `lighten.js`: never edit, make again |
 
 ## Rules
 
 1. **The engine knows no game.** No place, story or rule in `src`. If a level needs something special, add a hook, a setting or a recipe with a neutral default. A place-specific constant in `src` is a bug.
-2. **There are no three.js lights.** A `PointLight` or a `MeshStandardMaterial` will not be lit. Light comes from shared uniforms, and every surface goes through `src/render/glsl/material.ts`.
-3. **Every light source must reach the indirect light** (`rtgi.ts`) as well as surfaces, water and air.
-4. **Defaults keep existing levels unchanged.** Adding an option must not alter an image that does not use it.
-5. **English** names and comments. Comments say why, with units. No dead code, no unused option.
-6. **Measure before claiming.** Compare images before and after with `test: true`, and speed with `runBenchmark()` on a real GPU.
+2. **What a server runs knows no image.** The folders `core`, `world`, `physics` and `net`, still to come, are shared by the player and the server: no three.js, no browser, nothing from the other folders. The image may use them, never the reverse. `tests/boundaries.test.ts` checks this rule and the previous one.
+3. **There are no three.js lights.** A `PointLight` or a `MeshStandardMaterial` will not be lit. Light comes from shared uniforms, and every surface goes through `src/render/glsl/material.ts`.
+4. **Every light source must reach the indirect light** (`rtgi.ts`) as well as surfaces, water and air.
+5. **Defaults keep existing levels unchanged.** Adding an option must not alter an image that does not use it.
+6. **English** names and comments. Comments say why, with units. No dead code, no unused option.
+7. **Measure before claiming.** Compare images before and after with `test: true`, and speed with `runBenchmark()` on a real GPU.
 
 ## Traps
 
@@ -74,8 +85,15 @@ for (let i = 0; i < 8; i++) engine.render(1 / 60, 640, 360); // temporal smoothi
 
 Lighting is flat by default in this mode. Pass `lighting: 'realtime'` to include the indirect light.
 
+## When is it finished?
+
+A change is finished when it has a test, its place in `docs/`, a line in the changelog, and, for a new feature, an example that has nothing to do with the game that asked for it.
+
 ## Commits, versions, changelog
+
+- `main` only moves through pull requests whose checks pass.
 
 - [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `perf:`, `docs:`, `refactor:`, `chore:`. One subject per commit.
 - Each visible change adds a line under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), written for someone who makes a game.
 - [Semantic versioning](https://semver.org). Before 1.0, a breaking change raises the minor version and the changelog says how to adapt.
+- To publish, write the version in `package.json` (`npm version <x.y.z> --no-git-tag-version`) and its section in the changelog, in a commit `chore: release x.y.z`. Once on `main`, the Check workflow adds the tag, the notes and the package on GitHub.

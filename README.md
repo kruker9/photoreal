@@ -1,6 +1,6 @@
 # PhotoReal Engine
 
-A photorealistic first-person rendering engine for the browser, on top of [three.js](https://threejs.org). You describe a place; the engine lights it, at any hour of the day, in real time.
+A photorealistic first-person game engine for the web, on top of [three.js](https://threejs.org). You describe a place; the engine lights it, at any hour of the day, in real time.
 
 [Website](https://photorealengine.com) · [Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
 
@@ -37,7 +37,19 @@ From noon to midnight, in two places of the game AfterDusk, both built with the 
 - **Synthesised sound.** Footsteps by surface, wind, drips, birds, fires, creaks, room echo. No audio file.
 - **Short waits.** The programs of a finished game are compiled ahead, light textures come first, and the light settles while the rest loads.
 
-The engine knows nothing about your game. Rules, story, interface and multiplayer stay on your side.
+The engine knows nothing about your game: its rules, its story and its interface stay on your side.
+
+## Where it is going
+
+PhotoReal Engine is meant to become a complete game engine, not only a renderer. Everything above exists today. These parts are planned, and none of them is in the engine yet:
+
+- **A core without an image**, that a game server can run too: a fixed time step, entities, and a single way of moving and colliding for the player and the server.
+- **Multiplayer**: a server that decides, and players kept in step with it.
+- **General physics**, beyond the collisions of the player and the things that float.
+- **Characters** other than the player.
+- **Large worlds**, loaded around the player as they move.
+
+The [changelog](CHANGELOG.md) says when each of them arrives.
 
 ## Quick start
 
@@ -57,6 +69,8 @@ To use the engine in your own Vite project:
 ```sh
 npm install github:kruker9/photoreal three
 ```
+
+To stay on one version, add its tag, for example `github:kruker9/photoreal#v0.3.1`. The [releases](https://github.com/kruker9/photoreal/releases) list them all.
 
 ```js
 // vite.config.js
@@ -82,7 +96,7 @@ The engine is written to be used by people and by coding assistants alike. [AGEN
 
 ## Current limits
 
-This is version 0.2: the API can still change between minor versions, and the changelog says how.
+Until version 1.0, the API can still change between minor versions, and the changelog says how.
 
 - One level at a time, with no streaming of large maps yet.
 - Up to 8 point lights. They cast soft shadows and take part in the indirect light.
