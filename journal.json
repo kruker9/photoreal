@@ -5,12 +5,47 @@
         "fr": "Bientôt 0.2",
         "en": "Next, 0.2"
       },
-      "date": "2026-12-26",
+      "date": "2026-12-27",
       "etat": {
         "fr": "Déjà dans le dépôt",
         "en": "Already in the repository"
       },
       "lignes": [
+        {
+          "type": "nouveau",
+          "fr": "Une scène peut vivre dans une page web, comme celle de ce site : elle se repose hors de l’écran et rend la mémoire en partant.",
+          "en": "A scene can live inside a web page, like the one on this site: it rests off screen and gives the memory back when it leaves."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Les lanternes et les lampes projettent de vraies ombres, plus douces avec la distance.",
+          "en": "Lanterns and lamps cast true shadows, softer with distance."
+        },
+        {
+          "type": "nouveau",
+          "fr": "La qualité s’adapte à la machine jusqu’à ce que la partie soit fluide.",
+          "en": "Quality adapts to the machine until play is smooth."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Scènes légères : la piscine de ce site tient dans 23 Mo.",
+          "en": "Lighter scenes: the pool on this site fits in 23 MB."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Heure bleue : après le coucher du soleil, le ciel passe au bleu profond et l’œil s’ouvre.",
+          "en": "Blue hour: after sunset the sky turns deep blue and the eye opens."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Sols mouillés : un réglage pour l’humidité et la taille des flaques.",
+          "en": "Wet floors: one setting for damp and the size of the puddles."
+        },
+        {
+          "type": "nouveau",
+          "fr": "Commandes au doigt, et une entrée pour brancher une manette.",
+          "en": "Touch controls, and an input to plug a gamepad into."
+        },
         {
           "type": "nouveau",
           "fr": "Affiches, fresques et panneaux collés aux murs, qui s’usent avec leur support.",
@@ -33,8 +68,13 @@
         },
         {
           "type": "mieux",
-          "fr": "Premier chargement plus court dans Chrome sous Windows.",
-          "en": "Shorter first load in Chrome on Windows."
+          "fr": "Nuits plus sobres : ombres bleu marine lisibles, lampes qui gardent leur couleur.",
+          "en": "Quieter nights: navy shadows that stay readable, lamps that keep their colour."
+        },
+        {
+          "type": "mieux",
+          "fr": "Premier chargement deux fois plus court dans Chrome sous Windows, et bien moins de travail pour le processeur à chaque image.",
+          "en": "The first load takes half the time in Chrome on Windows, and each image asks far less of the processor."
         },
         {
           "type": "mieux",
@@ -70,6 +110,11 @@
           "type": "corrige",
           "fr": "Les portes et les pièces mobiles ne laissent plus de traînée.",
           "en": "Doors and moving parts no longer leave a trail."
+        },
+        {
+          "type": "corrige",
+          "fr": "Un sol éclairé par une lampe posée dessus ne paraît plus gaufré.",
+          "en": "A floor lit by a lamp laid on it no longer looks embossed."
         }
       ]
     },
@@ -110,8 +155,8 @@
       "en": "Only one place loaded at a time."
     },
     {
-      "fr": "Huit lumières ponctuelles au plus, sans vraies ombres portées.",
-      "en": "Eight point lights at most, without true cast shadows."
+      "fr": "Huit lumières ponctuelles au plus.",
+      "en": "Eight point lights at most."
     },
     {
       "fr": "Pas de physique au-delà des collisions du joueur.",
@@ -126,8 +171,8 @@
       "en": "No visual editor: a place is written in code."
     },
     {
-      "fr": "Rien n’a encore été essayé sur téléphone.",
-      "en": "Nothing has been tried on phones yet."
+      "fr": "Les commandes au doigt n’ont pas encore été essayées sur un vrai téléphone.",
+      "en": "Touch controls have not been tried on a real phone yet."
     }
   ]
 }

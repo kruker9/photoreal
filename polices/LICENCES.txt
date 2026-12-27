@@ -1,6 +1,6 @@
+Copyright 2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master), with Reserved Font Name "Josefin Sans".
+Copyright (c) 2011 by Sorkin Type Co (www.sorkintype.com), with Reserved Font Name "Spinnaker".
 Copyright 2021 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
-Copyright 2023 The Special Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic/)
-Copyright 2023 The Special Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic/)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
