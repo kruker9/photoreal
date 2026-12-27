@@ -1,4 +1,4 @@
-/** PhotoReal Engine: a photorealistic rendering engine for the browser, on top of three.js. */
+/** PhotoReal Engine: a photorealistic game engine for the web, on top of three.js. */
 export { createEngine, Engine, type Toolkit, type Options, type PhotoOptions } from './engine';
 export type * from './level';
 export type { Material, Recipe, Weather } from './materials/types';

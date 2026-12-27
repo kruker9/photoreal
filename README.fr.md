@@ -1,6 +1,6 @@
 # PhotoReal Engine
 
-Un moteur de rendu photoréaliste à la première personne pour le navigateur, au-dessus de [three.js](https://threejs.org). Tu décris un lieu, le moteur l'éclaire, à toute heure du jour, en temps réel.
+Un moteur de jeu photoréaliste à la première personne pour le web, au-dessus de [three.js](https://threejs.org). Tu décris un lieu, le moteur l'éclaire, à toute heure du jour, en temps réel.
 
 [Site](https://photorealengine.com) · [English](README.md) · La documentation détaillée est en anglais, dans [docs](docs/getting-started.md).
 
@@ -36,7 +36,19 @@ De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec l
 - **Un joueur avec un corps** et une lampe torche, et des **sons synthétisés**, sans aucun fichier audio.
 - **Des attentes courtes.** Les programmes d'un jeu fini sont compilés d'avance, les textures légères arrivent d'abord, et la lumière se pose pendant que le reste charge.
 
-Le moteur ne connaît rien du jeu : règles, histoire, interface et multijoueur restent de ton côté.
+Le moteur ne connaît rien du jeu : ses règles, son histoire et son interface restent de ton côté.
+
+## Où il va
+
+PhotoReal Engine doit devenir un moteur de jeu complet, pas seulement un moteur de rendu. Tout ce qui précède existe aujourd'hui. Ce qui suit est prévu, et rien n'en est encore dans le moteur :
+
+- **Un cœur sans image**, qu'un serveur de jeu peut aussi utiliser : temps fixe, entités, une seule façon de se déplacer et de se heurter pour le joueur et le serveur.
+- **Le multijoueur** : un serveur qui décide, et des joueurs qui restent d'accord avec lui.
+- **Une physique générale**, au-delà des collisions du joueur et des objets qui flottent.
+- **Des personnages** autres que le joueur.
+- **De grands mondes**, chargés autour du joueur à mesure qu'il avance.
+
+Le [journal des versions](CHANGELOG.md), en anglais, dit quand chacun arrive.
 
 ## Essayer
 
@@ -49,7 +61,7 @@ npm run dev
 
 **Room** est le plus petit lieu complet. **Storeroom** y ajoute des objets scannés. **Sundial** est un petit jeu où l'on déplace le soleil. **Embed** montre une scène dans une page web ordinaire, chargée au clic : [explications](docs/web-page.md), en anglais.
 
-## Limites de la version 0.2
+## Limites actuelles
 
 Un seul lieu à la fois, 8 lumières ponctuelles au plus, pas de physique au-delà des collisions du joueur, pas de personnages animés autres que le joueur, pas d'éditeur. Vérifié dans Chrome sur ordinateur, pas sur téléphone.
 

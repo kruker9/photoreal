@@ -1,8 +1,10 @@
 # PhotoReal Engine
 
-> Photorealistic first-person rendering engine for the browser, on top of three.js: real-time indirect light, any hour of the day, scanned materials, water, a player with a body. TypeScript, WebGL 2, GPL-3.0-or-later.
+> Photorealistic first-person game engine for the web, on top of three.js: real-time indirect light, any hour of the day, scanned materials, water, a player with a body. TypeScript, WebGL 2, GPL-3.0-or-later.
 
 A game describes a place with a `Level` object and calls `createEngine(level, { canvas })`, then `engine.start()`. three.js lights and standard materials are not used: surfaces are described by material recipes.
+
+Not in the engine yet: multiplayer, general physics, characters other than the player, large worlds. The README lists what is planned.
 
 ## Docs
 
