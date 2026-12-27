@@ -4,6 +4,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 On an RTX card, the light, the reflections and the lamp shadows of every pixel are now found by rays.
 
 ### Added
