@@ -311,6 +311,13 @@ export interface TourStop {
   pitch: number;
 }
 
+/** Where the player stands and what they look at. */
+export interface Viewpoint {
+  position: V3;
+  yaw: number;
+  pitch?: number;
+}
+
 /** Mood of the image. Only the first three are needed; the others refine a level that is compared with photographs. */
 export interface Grading {
   /** Bluish shadows: 0 to 1. */
@@ -478,7 +485,7 @@ export interface Ambience {
 /** A level: everything a game tells the engine. */
 export interface Level {
   name: string;
-  spawn: { position: V3; yaw: number; pitch?: number };
+  spawn: Viewpoint;
   /** Opening hour, 0 to 24. */
   hour: number;
   /** bearing: orientation of the level in degrees (0: the midday sun is towards +z). */
@@ -580,6 +587,12 @@ export interface Level {
   /** Dripping points: [x, z]. */
   leaks?: [number, number][];
   tour?: TourStop[];
+  /**
+   * Views drawn once during the loading, both ends of every stop of `tour` by default. The graphics card prepares an
+   * object the first time it appears, and the image freezes meanwhile, for up to a tenth of a second. In a generator,
+   * open a door between two views, and close it after the last one.
+   */
+  preview?(engine: Engine): Iterable<Viewpoint>;
   /** Scenes the level draws itself, from onFrame: their programs are compiled during the loading. */
   scenes?: T.Scene[];
   /** Called every frame, once the camera is in place: animate moving parts and lights. */

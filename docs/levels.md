@@ -88,6 +88,19 @@ Values that change during play go through `level.uniforms`, declared in `header`
 
 A level that renders a scene of its own from there, into a texture for instance, lists it in `scenes`: its programs are compiled during the loading instead of holding up the first image.
 
+The graphics card prepares an object the first time it appears, and the image freezes meanwhile. The engine therefore draws each stop of `tour` once during the loading. `preview` gives other views, one for each corner of the level. A generator can open a door in between:
+
+```ts
+*preview(engine) {
+  yield { position: [4, 0, -12], yaw: 1.3 };
+  door.set(1);
+  yield { position: [4, 0, -18], yaw: 0.3 };
+  door.set(0);
+}
+```
+
+`engine.player.place({ position, yaw, pitch })` puts the player somewhere at once: a door to another place, a checkpoint.
+
 `engine.player.within(points, reach)` tells which of these points the hand can reach, in front of the player, or -1: the lantern to light, the drawer to open. Call it from `onKey`, and to show a hint.
 
 `engine.guide(steps)` leads the player on a tour, as if someone held the keys:

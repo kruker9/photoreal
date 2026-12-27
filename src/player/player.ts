@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Box, Ladder, V3 } from '../level';
+import type { Box, Ladder, V3, Viewpoint } from '../level';
 
 export type Terrain = {
   /** Floor height, without props. */
@@ -72,6 +72,13 @@ export class Player {
   setLook(y: number, p: number) {
     this.yaw = this.ty = y;
     this.pitch = this.tp = p;
+  }
+  /** Puts the player somewhere at once, standing still. */
+  place({ position, yaw, pitch = 0 }: Viewpoint) {
+    this.pos.set(...position);
+    this.vel.set(0, 0, 0);
+    this.stepY = this.land = this.landV = 0;
+    this.setLook(yaw, pitch);
   }
   /** Yaw and pitch the head is turning to. */
   get heading(): [number, number] {

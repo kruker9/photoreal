@@ -4,6 +4,11 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+### Added
+
+- `level.preview`: views drawn once during the loading, so that the image no longer freezes the first time a place comes into sight. By default, the stops of `tour`.
+- `engine.player.place()` puts the player somewhere at once, standing still.
+
 ### Changed
 
 - Indirect light costs less: one pass of rays where there were two or three, long slanted triangles cut before the rays meet them, and at rest most images no longer cast any. The image stays the same.

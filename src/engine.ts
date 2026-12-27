@@ -623,13 +623,38 @@ export class Engine<L extends Level = Level> {
     for (let i = 0; i < 4; i++) {
       this.rehearsed = i % 3;
       this.render(1 / 60, w, h);
-      await progress('lighting', 0.85 + i * 0.04);
+      await progress('lighting', 0.85 + i * 0.02);
     }
+    await this.preview(() => {
+      this.render(1 / 60, w, h);
+      return progress('lighting', 0.93);
+    });
     this.rehearsed = undefined;
     flashlight.force(false);
     // the light found during the wait is kept
     this.live = this.fresh = 0;
     this.cutCamera();
+  }
+  /** Draws once what the level wants ready before the player moves, then puts everything back. */
+  private async preview(draw: () => Promise<void>) {
+    const { level, player, camera } = this,
+      { yaw, pitch } = player,
+      start = { position: player.pos.toArray(), yaw, pitch },
+      parts = JSON.stringify(this.pieces()),
+      stops = () =>
+        (level.tour ?? []).flatMap(({ from, to, yaw, pitch }) => [
+          { position: from, yaw: yaw[0], pitch },
+          { position: to, yaw: yaw[1], pitch },
+        ]);
+    for (const view of level.preview?.(this) ?? stops()) {
+      player.place(view);
+      player.update(0.0005, camera);
+      await draw();
+    }
+    player.place(start);
+    player.update(0.0005, camera);
+    // a door opened then closed again has changed nothing for the light
+    if (JSON.stringify(this.pieces()) === parts) this.retracePending = false;
   }
   /** Time stopped: the indirect light gathers until its noise can no longer be seen, or patience runs out. */
   private async gather(patience: number) {
@@ -1095,10 +1120,8 @@ export async function createEngine<L extends Level>(
   if (!test) warmer.passes(compiler.programsAhead());
   warmer.stage(stage);
   const body = await model;
-  const { position, yaw, pitch = 0 } = level.spawn,
-    player = new Player(world.collisions, level);
-  player.pos.set(...position);
-  player.setLook(yaw, pitch);
+  const player = new Player(world.collisions, level);
+  player.place(level.spawn);
   engine = new Engine(
     o,
     r,
