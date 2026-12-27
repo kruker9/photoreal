@@ -30,6 +30,7 @@ With `quality: 'auto'`, the resolution goes down first. If the card still cannot
 engine.rtx; // null: no rays on this computer
 engine.rtx?.failed; // why they stopped, null as long as they work
 engine.rtx?.cost; // milliseconds of the last pass on the graphics card
+engine.rtx?.share; // share of the graphics card they may take, 0.35 by default
 ```
 
 To compare, start the application with `--rtx=off`, or pass `rtx: 'off'` to `createEngine`.
@@ -43,7 +44,7 @@ To compare, start the application with `--rtx=off`, or pass `rtx: 'off'` to `cre
 
 ## How it works
 
-A web page cannot reach the ray tracing cores. The application therefore starts a small program written in Rust, [native/](../native), beside the page. It knows nothing of light or images: it holds buffers, textures and triangles, runs the programs it is given, and sends the result back. The page talks to it on the local network of the computer, on a port that changes every time, with a key drawn at each start.
+A web page cannot reach the ray tracing cores. The application therefore starts a small program written in Rust, [native/](../native), beside the page. It knows nothing of light or images: it holds buffers, textures and triangles, runs the programs it is given, and sends the result back. The page talks to it on the local network of the computer, on a port that changes every time, with a key drawn at each start: a WebSocket takes the work, and a worker of the page fetches the results.
 
 The light itself is written once, in the GLSL of the engine and of the level. `src/render/rtx/` adds the passes:
 
@@ -56,7 +57,7 @@ The light itself is written once, in the GLSL of the engine and of the level. `s
 | `doubt`, `smooth` | averages the pixels of a same surface, wider where the result is still uncertain |
 | `send` | light and where it comes from, reflection, shadow of the lamps, depth and normal, sixteen bytes a pixel |
 
-The rays work at half the resolution of the image, beside it: the image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
+The rays work at half the resolution of the image, beside it and less often: they take about a third of the graphics card at most, in short parts, so that the image keeps its pace. The image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
 
 ## Build and test the program
 
