@@ -336,6 +336,11 @@ export interface Grading {
   fusion?: V4;
   /** White balance: gain of red, green and blue. */
   balance?: V3;
+  /**
+   * Automatic white balance, like that of a camera: under a single orange light, from how many stops of red over blue it
+   * acts, and the share it catches up. [1.25, 0.6] by default; a share of 0 keeps the light as it is.
+   */
+  autoBalance?: readonly [number, number];
   /** 0.4 by default. */
   contrast?: number;
   saturation?: number;

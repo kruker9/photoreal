@@ -341,11 +341,14 @@ uniform vec3 uEyeB;
 uniform vec2 uGive; // black room at night: stops beyond the ceiling before it gives in, and how far it does
 void main() {
   float s = 0., w = 0., h1 = 0., h2 = 0.;
+  vec2 rb = vec2(1e-4);
   for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) {
     vec2 u = (vec2(x, y) + .5) / vec2(16., 9.);
-    float l = lum(textureLod(tLow, u, 0.).rgb);
+    vec3 o = textureLod(tLow, u, 0.).rgb;
+    float l = lum(o);
     vec2 c = u - vec2(.5, .45);
     float k = exp(-dot(c, c) * 3.5);
+    rb += o.rb * k / max(l, 1e-4);
     l = min(l, 2.2);
     h1 += l * k;
     h2 += l * l * k;
@@ -370,12 +373,14 @@ void main() {
     f *= smoothstep(.8, 6., lum(textureLod(tLow, uSunUv, 0.).rgb) / max(lum(uSunCol) * uOutdoorExposure, 1e-4)) / 24.;
   }
   vec4 p = textureLod(tPrev, vec2(.5), 0.);
+  float warmth = log2(rb.x / rb.y); // of the whole view, in stops of red over blue
   if (uReset > .5) {
-    gl_FragColor = vec4(ev, f, shade, 1.);
+    gl_FragColor = vec4(ev, f, shade, warmth);
     return;
   }
   float k = 1. - exp(-uDt * (ev < p.r ? 2.6 : 1.1));
-  gl_FragColor = vec4(mix(p.r, ev, k), mix(p.g, f, 1. - exp(-uDt * 14.)), mix(p.b, shade, 1. - exp(-uDt * 1.6)), 1.);
+  gl_FragColor = vec4(mix(p.r, ev, k), mix(p.g, f, 1. - exp(-uDt * 14.)), mix(p.b, shade, 1. - exp(-uDt * 1.6)),
+    mix(p.a, warmth, 1. - exp(-uDt * .9)));
 }
 `;
 /** Display curve in luminance and its exact inverse, shared by the exposure fusion and the last pass. */
@@ -465,6 +470,7 @@ uniform vec4 uInShade; // white balance of a wall in the shade, share applied
 uniform vec3 uBalance, uShade, uLift, uLights, uGlare, uHigh, uSunlit, uBlack, uTones, uToneA, uToneB, uToneC;
 uniform vec2 uShoulder, uGamma, uSplit;
 uniform float uExposure, uFuse, uKnee, uSat, uCurve;
+uniform vec2 uAutoBalance;
 // last touch, on the displayed image: calmer browns, cool shadows, golden middle tones, lights almost white. A frank
 // colour, stained glass or paint, keeps its brilliance
 vec3 toned(vec3 o) {
@@ -563,6 +569,9 @@ void main() {
   }
   float inShade = ex.b * uInShade.w;
   c *= ev * mix(uBalance, uInShade.rgb, inShade) * uExposure;
+  // under a light all of one colour, a camera catches up part of it: the blue comes back to the shadows
+  float over = clamp(ex.a - uAutoBalance.x, 0., 2.) * uAutoBalance.y;
+  c *= exp2(vec3(-.43, 0., .57) * over);
   if (uFuse > 0.) c *= fus(uv, lum(c), uFuse);
   // grading: cool shadows, warm lights
   c = mix(c * mix(uShade, vec3(1.), .9 * inShade) + uLift, c * uLights, smoothstep(.02, uKnee, lum(c)));

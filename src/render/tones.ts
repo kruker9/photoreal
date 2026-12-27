@@ -58,6 +58,7 @@ export const toneUniforms = () => {
     uExposure: f(),
     uBalance: v3(),
     uInShade: v4(),
+    uAutoBalance: v2(),
     uFuse: f(),
     /** Sleepy cones: colour they drift to and strength; then what keeps its colour. */
     uRods: v4(),
@@ -119,6 +120,7 @@ export function develop(image: Pipeline, G: Uniforms, look: Level['look'], g: Gr
     ...(g.shade?.balance ?? [1.1, 0.97, 0.93]),
     (g.shade?.amount ?? Math.min(1, share * 2)) * (1 - night),
   );
+  set(u.uAutoBalance, ...(g.autoBalance ?? [1.25, 0.6]));
   image.fu.value.set(mix(dark, 3.2, down), light, amount && mix(amount, 0.66, down), spread);
   u.uFuse.value = image.fu.value.z * (lit ? 1 - closed : mix(1, N.fusion, night));
   G.uGIK.value = AMBIENT * (1 + 1.1 * down * (1 - night));

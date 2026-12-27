@@ -49,6 +49,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Water: the `threshold` hook blends the pool into the open water where they meet, and the bottom no longer ends on a bright edge when a room is seen from outside.
 - `level.scenes`: the scenes a level renders itself, compiled with the rest during the loading.
 - Shorter first launch: `tools/programs.js` writes down the programs of a finished game, and `programs` gives that list to the engine, which compiles them from the first second, while the level is still being built.
+- Automatic white balance: when a single orange light fills the view, a lantern or a sun at water level, the image catches up part of it, as a camera does, and the shadows find their blue again. `autoBalance` in `grading` sets it.
 
 ### Changed
 
