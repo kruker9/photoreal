@@ -34,7 +34,8 @@ float mirrorVis(vec3 p, vec2 j, float r) {
     float b = textureLod(uTorchSh, vec2(.75, .25) + e * .25, 0.).r;
     s += b >= 1. || distance(e, q.xy) > .1 ? 1. : step(q.z - m, b);
   }
-  return s / float(k);
+  // through a crack thinner than the blur, almost nothing goes: a few grains of light would look like a stain
+  return k == 1 ? s : max(0., s * .5 - 1.);
 }
 `;
 
