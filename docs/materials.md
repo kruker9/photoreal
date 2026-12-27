@@ -11,25 +11,29 @@ materials: {
 }
 ```
 
+`tinted: true` keeps the vertex colours of repeated objects, for reeds or flowers modelled in several colours.
+
 `albedo` is the average colour of the surface, in linear values from 0 to 1. The indirect light uses it. Leave it out for small objects.
 
 ## Engine recipes
 
-| Recipe                                        | Surface                                                                                                                                                         |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `peeling_wall`                                | limewash and plaster falling off brick, streaks, moss at the base                                                                                               |
-| `stone`, `submerged_stone`                    | moulded stone; cut stone going down into water                                                                                                                  |
-| `concrete`, `concrete_floor`                  | formed concrete with streaks; aggregate floor with joints, stains and puddles                                                                                   |
-| `wood`                                        | scanned planks: choose `layer` and `tone`                                                                                                                       |
-| `worn_wood`, `painted_wood`, `roof_battens`   | bare, flaking paint, underside of a roof                                                                                                                        |
-| `painted_iron`, `painted_metal`, `rusty_pipe` | metals                                                                                                                                                          |
-| `cobbles`, `silt`, `shore`, `rubble`, `slate` | grounds and roofs                                                                                                                                               |
-| `masonry_chip`                                | broken brick, concrete, tile or plaster (`BREAK` flag 0 to 3)                                                                                                   |
-| `plain`                                       | small modelled objects: leather, plastic, card, or fabric with the `FABRIC` flag                                                                                |
-| `foliage`, `grass`, `bark`                    | plants                                                                                                                                                          |
-| `prop`                                        | scanned objects with their own textures (`level.props`)                                                                                                         |
-| `bulb`, `flame`                               | string lights; a flame burns with the point light it surrounds, or, tinted `[lamp, 0, 0]` (candle) and `[lamp, 0, glow]` (embers), with the lamp of that number |
-| `decal`                                       | posters and signs: used by `world.decals`, no material to declare                                                                                               |
+| Recipe                                                     | Surface                                                                                                                                                         |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `peeling_wall`                                             | limewash and plaster falling off brick, streaks, moss at the base                                                                                               |
+| `stone`, `submerged_stone`                                 | moulded stone; cut stone going down into water                                                                                                                  |
+| `concrete`, `concrete_floor`                               | formed concrete with streaks; aggregate floor with joints, stains and puddles                                                                                   |
+| `littered_floor`                                           | damp hall floor: dead leaves and soil along the walls, puddles, mirrored windows                                                                                |
+| `wood`                                                     | scanned planks: choose `layer` and `tone`                                                                                                                       |
+| `worn_wood`, `painted_wood`, `roof_battens`                | bare, flaking paint, underside of a roof                                                                                                                        |
+| `painted_iron`, `painted_metal`, `rusty_pipe`, `cast_iron` | metals                                                                                                                                                          |
+| `cobbles`, `silt`, `shore`, `rubble`, `slate`              | grounds and roofs                                                                                                                                               |
+| `masonry_chip`                                             | broken brick, concrete, tile or plaster (`BREAK` flag 0 to 3)                                                                                                   |
+| `plain`                                                    | small modelled objects: leather, plastic, card, or fabric with the `FABRIC` flag                                                                                |
+| `rope`, `paper`, `wax`                                     | laid rope; written or printed sheets; candles that let light in                                                                                                 |
+| `foliage`, `grass`, `bark`                                 | plants                                                                                                                                                          |
+| `prop`                                                     | scanned objects with their own textures (`level.props`)                                                                                                         |
+| `bulb`, `flame`                                            | string lights; a flame burns with the point light it surrounds, or, tinted `[lamp, 0, 0]` (candle) and `[lamp, 0, glow]` (embers), with the lamp of that number |
+| `decal`                                                    | posters and signs: used by `world.decals`, no material to declare                                                                                               |
 
 ## Scans
 
@@ -55,15 +59,16 @@ const terracotta: Recipe = {
 };
 ```
 
-| Field of `s` | Meaning                                 |
-| ------------ | --------------------------------------- |
-| `alb`        | colour, linear                          |
-| `n`          | normal; build it with `tn(xy)`          |
-| `ro`, `me`   | roughness, metal, 0 to 1                |
-| `ao`         | cavities, 1 open                        |
-| `wet`        | film of water, 0 to 1: becomes a mirror |
-| `tr`         | light passing through (leaves)          |
-| `spec`       | strength of the highlight               |
+| Field of `s` | Meaning                                   |
+| ------------ | ----------------------------------------- |
+| `alb`        | colour, linear                            |
+| `n`          | normal; build it with `tn(xy)`            |
+| `ro`, `me`   | roughness, metal, 0 to 1                  |
+| `ao`         | cavities, 1 open                          |
+| `wet`        | film of water, 0 to 1: becomes a mirror   |
+| `film`       | dampness that mirrors the windows, 0 to 1 |
+| `tr`         | light passing through (leaves)            |
+| `spec`       | strength of the highlight                 |
 
 | Available                    | What it gives                                                       |
 | ---------------------------- | ------------------------------------------------------------------- |
@@ -83,6 +88,7 @@ Advice that makes the difference:
 - Keep albedos below about 0.6. Real white paint is 0.8 at most, and the light bounces.
 - Inside a loop, read textures with `textureLod` or `textureGrad`, never `texture`. Six recipes share a program, and the Windows compiler would then compute all six for every pixel.
 - Avoid `discard` outside foliage. It costs about 2 ms per frame in 4K.
+- A program reads 16 textures at most, 10 of them are the engine's. The engine never packs recipes beyond that, but a level that adds many of its own should put several drawings in one texture.
 - Do not put backticks in GLSL comments: the shader lives in a template string.
 
 Recipes that light the same way are compiled together, six at a time, which makes the first load much shorter. Names never clash: what a recipe declares in `functions` stays its own. A uniform is the exception, as the same name is the same uniform for all of them.

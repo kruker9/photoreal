@@ -8,8 +8,8 @@ A `Level` holds everything a game tells the engine. The full type, with a commen
 
 `world.geos` maps a material name to one `BufferGeometry` with `position`, `normal`, `uv` (in metres) and `color`. `Builder` makes it for you: `box`, `beam`, `wood`, `lath`, `rope`, `tube`, `lathe`, and `add` for any three.js geometry. Give edges a small `bevel` (6 to 12 mm): edges that catch the light do a lot for realism.
 
-- `world.instances`: repeated objects, with lighter versions for the distance.
-- `world.movers`: doors, lifts. Give a mover a `box` so that it stops light and the player.
+- `world.instances`: repeated objects, with lighter versions for the distance (`lod`). `near` and `from` hand over from one object to another by distance; `active(eye)` leaves out what cannot be seen from here, and its shadow stays.
+- `world.movers`: doors, lifts. Give a mover a `box` so that it stops light and the player. `lighter` holds its versions for the distance; `light: false` keeps small things that never rest out of the indirect light.
 - `world.panes`: dirty window glass.
 - `world.far`: distant scenery, with no sun shadow.
 - `world.decals`: posters, murals and signs. They share one `texture`; each item gives its centre, size, rotation, the `rect` it uses in the texture, and what it is laid `on`: `plaster` (it flakes with the wall), `tiles` or its own `panel`.
@@ -31,34 +31,58 @@ A `Level` holds everything a game tells the engine. The full type, with a commen
 
 `rooms` lists the boxes of your rooms. The engine uses them to tell inside from outside, to place reflections on the right walls and to adapt the exposure. For shapes that boxes cannot describe, write the `zone` hook.
 
+A closed room without windows can be declared with `dark(eye)`: the eye opens there, and `grading` receives it.
+
+## Lamps
+
+`lamps` lists up to eight candles, lanterns, stoves and bulbs. The engine lights each one at its hour (`lit`), makes it flicker and casts its shadows. `body` describes the lamp itself: `clearance` from the flame to the glass, the `posts` of a storm lantern, the barred `window` of a stove. Write `power` to put a lamp out during play. A `flame` material tinted with the number of the lamp goes with it.
+
 ## Sun, sky and shadows
 
 - `sun`: `bearing` turns the level relative to the sun, `latitude` and `declination` set its path. `new Celestial(sun).sun(hour)` gives its direction, which is handy for design. `moon` chooses where the moon rises.
 - `shadow`: the volume covered by the sun shadow map. Keep it tight; `standoff` includes occluders further away.
 - `sky`: a photographed cloud layer, otherwise a clear computed sky.
 - `look`: exposure of the outdoors seen from inside, mist, treeline, view distance, `dampness` of the floors. `grading` changes the mood by hour. After sunset the engine opens the eye by itself: softer contrast, blue sky, sky-lit shadows. `evening: 0` in the grading turns that off.
+- `grading(moment)` is called at every image with the hour, the place of the eye, the flashlight and the dark rooms. Everything it returns is documented on the `Grading` type: exposure, `outdoors` seen from inside and `indoors` seen from outside, white balance, contrast, tones of the shadows and lights, `night`.
+- `daylight(time)` is called when the hour changes: strength of the `sun`, colour of the `moon`, `mist`, light `shafts`, and `glow`, the warm band that stays low in the sky after sunset and lights the walls that face it.
+- `glass` tints what is seen through the panes.
 
 ## Water
 
 `water` gives the level and the rectangles of the sheets. `wadeDepth` tells how deep the player stands. `mirrors` limits where reflections are rendered, and tells when they are not worth it.
 
+A level can hold two waters: `water.pool` (the `water` hook returns 1) and `water.open` (it returns 2), each with its colour, the light it loses per metre, its caustics and its silt. For a lake, `depth(x, z)` fades the bottom where it is deep, and `skyline` tells what hides the low sun on the far bank.
+
+The sun, the moon and the flashlight bounce off the water and dance on the walls: `shimmer` sets the slope of the waves, 0 turns it off.
+
+`floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through. `banks` keeps them in the water.
+
+## Sound
+
+Everything is synthesised. `ambience` sets the background, or a function of the place of the ear: wind, echo, drips, lapping water, birds, fires that crackle where they are. `footstep` names the ground under the player. `engine.sound.play(kind, position)` places a thud or a knock, `engine.sound.roll(speed, position)` a heavy door on its rail.
+
 ## Hooks
 
 Hooks are GLSL function bodies in `level.glsl`. Each is optional and has a neutral default. `p` is a world position.
 
-| Hook | Use |
-|---|---|
-| `header` | uniforms, constants and functions for the other hooks |
-| `zone`, `opening`, `nook`, `box` | shape of the rooms |
-| `sunFilter`, `sunFilterFine`, `transmit` | stained glass and tarpaulins that colour the sun |
-| `barrier` | edges that stop point lights |
-| `water`, `shore`, `deep`, `waterGlints` | water |
-| `air`, `wind` | dust density, wind on plants |
-| `puddles`, `dampness`, `moss`, `dust`, `wear` | wear read by the material recipes |
-| `skyRay`, `rayStop` | what the indirect light rays see beyond the world |
+| Hook                                                    | Use                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------- |
+| `header`                                                | uniforms, constants and functions for the other hooks   |
+| `zone`, `opening`, `nook`, `box`                        | shape of the rooms                                      |
+| `sunFilter`, `sunFilterFine`, `transmit`                | stained glass and tarpaulins that colour the sun        |
+| `barrier`                                               | edges that stop point lights                            |
+| `canopy`                                                | shade of the leaves in front of the panes               |
+| `windows`                                               | openings that damp floors mirror                        |
+| `water`, `shore`, `deep`, `waterGlints`                 | water                                                   |
+| `bounce`                                                | what a deck hides from the light sent back by the water |
+| `air`, `wind`                                           | dust density, wind on plants                            |
+| `puddles`, `dampness`, `moss`, `litter`, `dust`, `wear` | wear read by the material recipes                       |
+| `skyRay`, `rayStop`                                     | what the indirect light rays see beyond the world       |
 
 Values that change during play go through `level.uniforms`, declared in `header`.
 
 ## Each frame
 
-`onFrame(dt, engine)` runs once the camera is in place, before drawing. Animate movers and lights there. After moving a light yourself, call `engine.refresh()` so that the indirect light catches up quickly.
+`onFrame(dt, engine)` runs once the camera is in place, before drawing. Animate movers and lights there. After moving a light yourself, call `engine.refresh()` so that the indirect light catches up quickly. `engine.clock` gives the hour, the height of the sun and how dark it is.
+
+`engine.player.aim(yaw, pitch)` turns the head smoothly and `engine.player.autoMove` walks at a given velocity: a guided tour or a film.
