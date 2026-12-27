@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Box, Ladder } from '../level';
+import type { Box, Ladder, V3 } from '../level';
 
 export type Terrain = {
   /** Floor height, without props. */
@@ -81,6 +81,24 @@ export class Player {
   aim(yaw: number, pitch: number) {
     this.ty = yaw;
     this.tp = Math.max(-1.5, Math.min(1.5, pitch));
+  }
+  /**
+   * Which of these points is within arm's reach and in front of the player: the lantern to light, the drawer to open.
+   * Gives its index, or -1.
+   */
+  within(points: readonly V3[], reach = 2): number {
+    let best = -1;
+    const { pos, yaw } = this;
+    points.forEach(([x, y, z], i) => {
+      const dx = x - pos.x,
+        dz = z - pos.z,
+        d = Math.hypot(dx, dz, Math.max(y - pos.y - this.eye, pos.y - y, 0) * 1.4),
+        ahead = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
+      if (d >= reach || (d > 0.7 && ahead < 0.15 * d)) return;
+      reach = d;
+      best = i;
+    });
+    return best;
   }
   ground(x: number, z: number, y: number) {
     const r = 0.2;

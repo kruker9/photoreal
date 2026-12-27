@@ -85,6 +85,8 @@ Values that change during play go through `level.uniforms`, declared in `header`
 
 `onFrame(dt, engine)` runs once the camera is in place, before drawing. Animate movers and lights there. After moving a light yourself, call `engine.refresh()` so that the indirect light catches up quickly. `engine.clock` gives the hour, the height of the sun and how dark it is.
 
+`engine.player.within(points, reach)` tells which of these points the hand can reach, in front of the player, or -1: the lantern to light, the drawer to open. Call it from `onKey`, and to show a hint.
+
 `engine.guide(steps)` leads the player on a tour, as if someone held the keys:
 
 ```ts
