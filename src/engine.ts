@@ -306,8 +306,21 @@ export class Engine<L extends Level = Level> {
   relight() {
     if (!this.probes) return;
     this.shadows.sun(this.stage);
+    this.shimmer?.update();
+    this.act(0);
     this.shadows.lamps.update(this.stage, true);
     this.probes.full(5);
+  }
+  private acting = false;
+  /** Lets the level place its lamps and its moving parts. It may change the hour from there: it is not called twice. */
+  private act(dt: number) {
+    if (this.acting) return;
+    this.acting = true;
+    if (this.level.lamps) burn(this.level.lamps, this.uniforms, this.time, this.clock);
+    // after a cut, the level reads the exposure of this image, not of the last one
+    if (this.image.reset) this.tone(dt);
+    this.level.onFrame?.(dt, this);
+    this.acting = false;
   }
   /** Camera cut: the image is not blended with the previous one. */
   cutCamera() {
@@ -472,10 +485,7 @@ export class Engine<L extends Level = Level> {
       if (image.frame % 6 === 0) this.updateSky();
     }
     this.shadows.sun(stage);
-    this.shadows.lamps.update(stage, image.reset > 0);
     this.shimmer?.update();
-    this.indirect();
-    this.ambience(dt);
 
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
@@ -487,8 +497,7 @@ export class Engine<L extends Level = Level> {
     cam.updateMatrixWorld(true);
     const jittered = jitter(cam.projectionMatrix.clone(), image.frame, image.w, image.h);
 
-    if (this.level.lamps) burn(this.level.lamps, G, this.time, this.clock);
-    this.level.onFrame?.(dt, this);
+    this.act(dt);
     this.float(dt);
     stage.eye.copy(cam.position);
     for (const m of this.movers.values()) m.adapt(cam.position, this.rehearsed);
@@ -500,6 +509,9 @@ export class Engine<L extends Level = Level> {
     }
     flashlight.image(dt, body ?? this.cameraCarrier(), this.shadows, stage);
     this.tone(dt);
+    this.shadows.lamps.update(stage, image.reset > 0);
+    this.indirect();
+    this.ambience(dt);
     if (character) {
       G.uCapN.value = player.caps(G.uCaps.value);
       this.shadows.body(stage, player.pos, character.light);
@@ -570,9 +582,9 @@ export class Engine<L extends Level = Level> {
       k = probes!.trace(5);
       await progress('indirect light', 0.75 + k * 0.05);
     }
-    this.relight();
     player.update(0.001, camera);
     player.setLook(player.yaw, player.pitch);
+    this.relight();
     if (this.o.test) return;
     flashlight.force(true);
     const [w, h] = this.size();

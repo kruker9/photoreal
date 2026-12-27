@@ -86,6 +86,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - No more ghost outline behind the arms of the player when they uncover the scenery.
 - A lamp no longer lights the back of the wall it stands behind.
 - No ring of sun under a floor when the roof above is pierced, no bright edge on faces almost in line with the sun.
+- The first image after loading or after a jump in time has its full light: the level places its lamps, and the water sends back the sun, before the indirect light and the ambient reflection are computed.
 
 ## [0.1.0] - 2026-12-26
 
