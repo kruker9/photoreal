@@ -4,14 +4,14 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 
 [Website](https://photorealengine.com) · [Français](README.fr.md) · [Getting started](docs/getting-started.md) · [Levels](docs/levels.md) · [Materials](docs/materials.md) · [Changelog](CHANGELOG.md)
 
-![An abandoned swimming pool at sunset: the sun comes through tall arched windows and lights the empty basin](docs/images/pool-sunset-4k.webp)
+![An abandoned swimming pool at sunset: the sun comes through tall arched windows, crosses the dust and lights a painted sign that reads PhotoReal Engine](docs/images/pool-sign-sunset-4k.webp)
 
 | | |
 |---|---|
-| ![The basin and its steps, with the windows mirrored in the puddles](docs/images/pool-basin-4k.webp) | ![The deep end by moonlight, under a string of lights](docs/images/pool-moonlight-4k.webp) |
-| ![Moving light under the green water](docs/images/pool-water-4k.webp) | ![Low sun between the pillars, under a rusty staircase](docs/images/pool-stairs-4k.webp) |
+| ![The same view at night: moonlight from the windows, the sign lit by a single lamp](docs/images/pool-sign-night-4k.webp) | ![A storm lantern on the broken tiles of the deep end](docs/images/pool-lantern-4k.webp) |
+| ![Moving light under the green water](docs/images/pool-green-water-4k.webp) | ![The edge of the pool by lantern light](docs/images/pool-edge-night-4k.webp) |
 
-*The abandoned pool, a level of the game AfterDusk, captured in the browser. The light is computed live.*
+*The abandoned pool, a level of the game AfterDusk, captured in the browser. The light is computed live. **[Walk through it in your browser](https://photorealengine.com)**, light the lanterns and move the sun.*
 
 ## What it does
 

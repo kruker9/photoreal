@@ -4,14 +4,14 @@ Un moteur de rendu photoréaliste à la première personne pour le navigateur, a
 
 [Site](https://photorealengine.com) · [English](README.md) · La documentation détaillée est en anglais, dans [docs](docs/getting-started.md).
 
-![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées et éclaire le bassin vide](docs/images/pool-sunset-4k.webp)
+![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées, traverse la poussière et éclaire une enseigne peinte, PhotoReal Engine](docs/images/pool-sign-sunset-4k.webp)
 
 | | |
 |---|---|
-| ![Le bassin et ses marches, les fenêtres reflétées dans les flaques](docs/images/pool-basin-4k.webp) | ![Le grand bain au clair de lune, sous une guirlande](docs/images/pool-moonlight-4k.webp) |
-| ![La lumière qui bouge sous l'eau verte](docs/images/pool-water-4k.webp) | ![Soleil bas entre les piliers, sous un escalier rouillé](docs/images/pool-stairs-4k.webp) |
+| ![La même vue de nuit : la lune par les fenêtres, l'enseigne éclairée par une seule lampe](docs/images/pool-sign-night-4k.webp) | ![Une lanterne tempête sur le carrelage cassé du grand bain](docs/images/pool-lantern-4k.webp) |
+| ![La lumière qui bouge sous l'eau verte](docs/images/pool-green-water-4k.webp) | ![Le bord du bassin à la lueur d'une lanterne](docs/images/pool-edge-night-4k.webp) |
 
-*La piscine abandonnée, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct.*
+*La piscine abandonnée, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct. **[Entre dedans depuis ton navigateur](https://photorealengine.com)** : allume les lanternes, déplace le soleil.*
 
 ## Ce qu'il fait
 
