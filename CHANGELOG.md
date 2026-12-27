@@ -4,6 +4,16 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
+Nothing changes in the engine itself: this version makes the next ones safer to follow.
+
+### Added
+
+- Every version has its tag, its notes and its package on [GitHub](https://github.com/kruker9/photoreal/releases): a game can stay on the one it chose, for example with `npm install github:kruker9/photoreal#v0.3.1`.
+- Every change is now tested before it is published: how the player moves, the path of the sun, automatic quality, geometry, floating things, and the image of three examples.
+- The README says what the engine does today and what is planned.
+
 ## [0.3.0] - 2026-12-27
 
 The world beyond the doors: forests and mountains that hold in full daylight, weathered stone, clearer lakes, and a lighter engine.
