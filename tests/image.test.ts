@@ -52,6 +52,7 @@ test.for(VIEWS)('$level at $hour:00', { timeout: 240_000 }, async ({ level, hour
     engine.hour = hour;
     engine.player.place(engine.level.spawn);
     engine.player.update(0.0005, engine.camera);
+    engine.r.setSize(320, 180, false);
     engine.cutCamera();
     for (let i = 0; i < 12; i++) engine.render(1 / 60, 320, 180);
     const image = document.querySelector('canvas')!,
