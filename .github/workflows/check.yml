@@ -43,15 +43,47 @@ jobs:
           name: pictures
           path: pictures
 
+  # the program that casts rays: its light in the storeroom, then its Windows version
+  rays:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: native-${{ hashFiles('native/Cargo.lock', 'native/src/**') }}
+          restore-keys: native-
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: npm ci
+      - run: cargo fmt --check --manifest-path native/Cargo.toml
+      - run: npm run native
+      - run: npm run test:rays
+      - run: npm run native:windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: photoreal-rtx
+          path: native/target/x86_64-pc-windows-gnu/release/photoreal-rtx.exe
+
   # a new version in package.json gets its tag, its notes from the changelog and its package
   release:
-    needs: [check, image]
+    needs: [check, image, rays]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: photoreal-rtx
+          path: tools/window
       - run: node .github/release.js
         env:
           GH_TOKEN: ${{ github.token }}

@@ -41,9 +41,12 @@
     "dev": "vite -c examples/vite.config.ts",
     "build": "vite build -c examples/vite.config.ts",
     "desktop": "npm run build && node tools/desktop.js run dist",
+    "native": "cd native && cargo build --release",
+    "native:windows": "cd native && cargo build --release --target x86_64-pc-windows-gnu",
     "check": "tsc --noEmit && tsc -p tests",
-    "test": "vitest run --exclude tests/image.test.ts",
+    "test": "vitest run --exclude tests/image.test.ts --exclude tests/rays.test.ts",
     "test:image": "npm run build && vitest run tests/image.test.ts",
+    "test:rays": "npm run build && vitest run tests/rays.test.ts",
     "format": "prettier --write \"{src,tools,examples,tests,.github}/**/*.{ts,js,cjs}\"",
     "format:check": "prettier --check \"{src,tools,examples,tests,.github}/**/*.{ts,js,cjs}\""
   },

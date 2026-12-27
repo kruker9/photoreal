@@ -1,9 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import electron from 'electron';
-import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { Engine } from '../src/engine';
+import { openExamples } from './window';
 
 /**
  * Draws the examples built by `npm run build` in the desktop application, without a screen or a graphics card, and
@@ -21,33 +20,10 @@ const VIEWS = [
 const { UPDATE, KEEP } = process.env,
   FILE = new URL('image.json', import.meta.url),
   expected: Record<string, number[]> = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {};
-let app: ElectronApplication, page: Page;
-const errors: string[] = [];
+let app: ElectronApplication, page: Page, errors: string[];
 
 beforeAll(async () => {
-  const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-  app = await _electron.launch({
-    executablePath: electron as unknown as string, // outside Electron, the package gives the path of its program
-    args: [
-      path('../tools/window'),
-      `--game=${path('../dist')}`,
-      '--window=640x360',
-      '--ozone-platform=headless',
-      '--no-sandbox',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--ignore-gpu-blocklist',
-    ],
-    timeout: 80_000,
-  });
-  page = await app.firstWindow();
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()));
-  // the same grain and the same dust every time
-  await page.addInitScript(() => {
-    let a = 1;
-    Math.random = () => (a = (a * 48271) % 2147483647) / 2147483647;
-  });
+  ({ app, page, errors } = await openExamples({}, '--rtx=off'));
 }, 90_000);
 afterAll(async () => {
   await app?.close();
