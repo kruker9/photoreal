@@ -13,9 +13,18 @@ A `Level` holds everything a game tells the engine. The full type, with a commen
 - `world.panes`: dirty window glass.
 - `world.far`: distant scenery, with no sun shadow.
 - `world.decals`: posters, murals and signs. They share one `texture`; each item gives its centre, size, rotation, the `rect` it uses in the texture, and what it is laid `on`: `plaster` (it flakes with the wall), `tiles` or its own `panel`.
-- `world.meshes`: meshes with their own shaders. `landscape()` returns a valley and its forest.
+- `world.meshes`: meshes with their own shaders. `landscape()` returns a valley and its forest: see [Landscape](#landscape).
 - `world.collisions`: axis-aligned boxes that stop the player. `floor(x, z, y)` gives the ground height.
 - `ladders`: the foot, the direction the climber faces and the height of the landing. Walking towards a ladder climbs it.
+
+## Landscape
+
+`landscape(terrain, woods, images, toolkit, options)` draws a valley and thousands of photographed trees, down to the mountains. `loadLandscape(asset('landscape.bin'))` gives the images of the trees and the clouds of `sky.clouds`; `loadSky` gives the clouds alone, for a level without a forest.
+
+- `terrain`: a mesh finer near the player than far away. Its `uv` hold the distance to the shore in metres (negative under water, 400 far from any water) and the share of forest, 0 in the meadows to 1 under the trees. Beyond the last trees, the ground paints the forest itself: give it the same share as your planting.
+- `woods`: one card per tree, from the nearest to the farthest. `TREES` lists them with their size in metres: spruces, broadleaves, a bush, and `band1` to `band6`, thirty trees on one card for the slopes beyond 700 m. Mix the species, vary scale and tint, and let the crowns touch.
+- `horizon`: what hides the sky from each tree. It is what turns cards into a forest: the sun only reaches the treetops, and the gaps stay dark. `horizons(woods, ground, { canopy })` computes it; for thousands of trees, run it offline and keep the result.
+- `clouds`: darkness of the shadows that the clouds drag over the hills.
 
 ## Indirect light
 

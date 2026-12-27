@@ -4,12 +4,17 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+To upgrade a level that calls `landscape()`: the centre and the trees are now options, `landscape(terrain, woods, images, toolkit, { center, trees, size })`; the second `uv` of the terrain is the share of forest, 0 to 1; and `TREES` holds other trees. Four of the old ones remain, some under a new name: `broadleaf1`, `broadleaf3` (now `broadleaf2`), `pin1` (now `pine1`) and `fir4` (now `fir1`). The spruces replace the other firs, and `bush` the two bushes.
+
 ### Added
 
 - `level.preview`: views drawn once during the loading, so that the image no longer freezes the first time a place comes into sight. By default, the stops of `tour`.
 - `engine.player.place()` puts the player somewhere at once, standing still.
 - `reflected` in the grading: how much of a bright sky a dark room reflects. Lower it when leaves and damp stones sparkle in front of a wide open door.
+- Forests that hold in full daylight: 18 trees and bushes cut out of photographs, bands of trees for the far slopes, and `horizons`, which works out what each tree hides from the others.
+- The clouds drag their shadow over the hills: `clouds` in the options of `landscape()`.
 - `weather` on a material: rain running below the ledges, lichens, moss and the marks of the water, over any recipe.
+- `loadSky` loads the photographed sky without the trees.
 
 ### Changed
 

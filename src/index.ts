@@ -11,7 +11,17 @@ export { download } from './files';
 export type { Mover } from './render/stage';
 export type { Noise } from './render/textures';
 export { Celestial, type SunPath } from './render/celestial';
-export { TREES, loadLandscape, landscape, type Woods, type Landscape } from './render/landscape';
+export { horizons, type HorizonOptions } from './geometry/forest';
+export {
+  TREES,
+  TREES_SIZE,
+  landscape,
+  loadLandscape,
+  loadSky,
+  type Landscape,
+  type LandscapeOptions,
+  type Woods,
+} from './render/landscape';
 export type { LampBody } from './render/lamps';
 export { GRIME } from './render/glsl/water';
 export { blit } from './render/textures';

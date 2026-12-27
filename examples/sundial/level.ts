@@ -2,7 +2,7 @@ import * as T from 'three';
 import {
   Builder,
   Celestial,
-  loadLandscape,
+  loadSky,
   smooth,
   type Box,
   type Level,
@@ -168,7 +168,7 @@ export interface Sundial extends Level {
   solved: boolean;
 }
 export async function sundial({ asset }: Toolkit): Promise<Sundial> {
-  const { sky } = await loadLandscape(asset('landscape.bin')),
+  const sky = await loadSky(asset('landscape.bin')),
     B = build(),
     inPool = (x: number, z: number) => Math.abs(x) < POOL.x && z > POOL.z0 && z < POOL.z1;
   let opened = 0;

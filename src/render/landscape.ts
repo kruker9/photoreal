@@ -21,28 +21,47 @@ const image = async (b: Blob, srgb: boolean, wrap: T.Wrapping, aniso = 8) => {
   t.needsUpdate = true;
   return t;
 };
-/** Photographed sky (clouds) and tree atlas: colour, relief, and how much light crosses the leaves to each point. */
-export type Landscape = { sky: T.Texture; treesC: T.Texture; treesN: T.Texture; treesO: T.Texture };
-export const loadLandscape = async (url: string): Promise<Landscape> => {
+const picture = async (url: string) => {
   const d = await download(url),
     h = new DataView(d).getUint32(0, true),
-    t = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, h))) as Record<string, [number, number]>,
-    b = (n: string) => new Blob([new Uint8Array(d, 4 + h + t[n][0], t[n][1])], { type: 'image/webp' });
-  const [sky, treesC, treesN, treesO] = await Promise.all([
-    image(b('sky'), false, T.RepeatWrapping),
-    image(b('trees_c'), true, T.ClampToEdgeWrapping),
-    image(b('trees_n'), false, T.ClampToEdgeWrapping),
-    image(b('trees_o'), false, T.ClampToEdgeWrapping),
-  ]);
+    t = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, h))) as Record<string, [number, number]>;
+  return (n: string, srgb: boolean, wrap: T.Wrapping) =>
+    image(new Blob([new Uint8Array(d, 4 + h + t[n][0], t[n][1])], { type: 'image/webp' }), srgb, wrap);
+};
+/** Photographed sky (clouds) and tree atlas: colour, relief, and how much light crosses the leaves to each point. */
+export type Landscape = { sky: T.Texture; treesC: T.Texture; treesN: T.Texture; treesO: T.Texture };
+/** The sky and the trees. They take 300 MB on the graphics card: a level without a forest only needs `loadSky`. */
+export const loadLandscape = async (url: string): Promise<Landscape> => {
+  const read = await picture(url),
+    [sky, treesC, treesN, treesO] = await Promise.all([
+      read('sky', false, T.RepeatWrapping),
+      read('trees_c', true, T.ClampToEdgeWrapping),
+      read('trees_n', false, T.ClampToEdgeWrapping),
+      read('trees_o', false, T.ClampToEdgeWrapping),
+    ]);
   return { sky, treesC, treesN, treesO };
 };
+/** The clouds alone. */
+export const loadSky = async (url: string) => (await picture(url))('sky', false, T.RepeatWrapping);
 
-const MIST = /* glsl */ `
+const OUTDOORS = /* glsl */ `
+uniform vec4 uWoods; // where the player stands (x, z); distances where the cards of the forest give way to the terrain
+uniform float uCloudShade;
 // diffuse light received outdoors, far from the probes
 vec3 outdoorE(vec3 n) {
   vec3 h = mix(uSkyZen, uSkyHor, .45);
   return (mix(h * .16 + uSunCol * max(uSunDir.y, 0.) * .018, h * .92, .5 + .5 * n.y)) * 1.15
     +uGlow * .3 * max(dot(n, vec3(uGlowDir.x, .25, uGlowDir.y)), 0.);
+}
+// the clouds walk their shadow over the forest and the hills, never over the level; it fades when the sun is low, or
+// the far shore would stay dull while the foreground is in full sun
+float cloudShade(vec3 p) {
+  float k = uCloudShade * smoothstep(.20, .55, uSunDir.y) * (1. - uNight) * smoothstep(140., 330., length(p.xz - uWoods.xy));
+  if (k <= 0.) return 1.;
+  vec2 q = (p.xz + uSunDir.xz / max(uSunDir.y, .2) * (900. - p.y)) * .00031 + uTime * vec2(.00052, .00021);
+  float n = textureLod(uNoise, q, 0.).r * .62 + textureLod(uNoise, q * 3.1 + .37, 0.).g * .27
+    + textureLod(uNoise, q * 9.7 + .11, 0.).b * .11;
+  return 1. - k * smoothstep(.50, .60, n);
 }
 `;
 export const SKY_FRAG = /* glsl */ `
@@ -92,13 +111,16 @@ void main() {
 
 const TREE_VERT = /* glsl */ `
 in vec4 aP, aI, aR;
-in vec2 aD;
+in vec3 aD;
 uniform float uTime;
+#ifdef NEIGHBOURS
+in vec4 aH0, aH1;
+uniform vec3 uSunDir;
+#endif
 out vec2 vU;
 out vec3 vW;
-out vec3 vI;
-flat out vec3 vX;
-out float vH;
+flat out vec3 vI, vX, vS;
+out vec2 vH;
 invariant gl_Position;
 void main() {
   vec2 v = normalize(cameraPosition.xz - aP.xz);
@@ -106,13 +128,29 @@ void main() {
   float f = aI.x < 0. ? -1. : 1., d = distance(cameraPosition.xz, aP.xz);
   float hy = position.y * aD.y * aP.w, ve = sin(uTime * .9 + aI.w * 40.) + .5 * sin(uTime * 2.3 + aI.w * 90.);
   vec3 p = aP.xyz + r * (position.x * aD.x * aP.w * f + ve * .0022 * hy * smoothstep(140., 20., d))
-    +vec3(0., hy, 0.);
-  vU = (aR.xy + vec2(position.x + .5, 1. - position.y) * aR.zw) / 2048.;
+    +vec3(0., hy + position.x * f * aD.z * aD.x * aP.w, 0.);
+  vU = aR.xy + vec2(position.x + .5, 1. - position.y) * aR.zw;
   vW = p;
   vI = aI.yzw;
   vX = vec3(v, f);
-  vH = position.y;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+  vS = vec3(1e3, 1., 0.);
+  vH = vec2(position.y, 1.);
+#ifdef NEIGHBOURS
+  // what the neighbours and the hills hide: slope of the horizon in eight directions, taken halfway up the tree
+  float H[8] = float[8](aH0.x, aH0.y, aH0.z, aH0.w, aH1.x, aH1.y, aH1.z, aH1.w);
+  for (int k = 0; k < 8; k++) H[k] = tan(H[k] * 1.5707963 - .1745329);
+  float band = step(40., aD.x), Hc = aD.y * aP.w, q = mod(atan(uSunDir.z, uSunDir.x) * 1.2732395 + 8., 8.),
+    e = mix(9., 45., band), y = (position.y - .5) * Hc / e, o = 0., w = 0.;
+  int i = int(q);
+  vS = vec3((uSunDir.y / max(length(uSunDir.xz), .05) - mix(H[i & 7], H[(i + 1) & 7], fract(q))) * e, Hc, band);
+  for (int k = 0; k < 8; k++) {
+    float a = float(k) * .78539816, p = .25 + .75 * max(cos(a) * v.x + sin(a) * v.y, 0.), t = max(H[k] - y, 0.);
+    o += p * (1. - t / sqrt(1. + t * t));
+    w += p;
+  }
+  vH.y = o / w;
+#endif
 }
 `;
 const THRESHOLD = /* glsl */ `
@@ -134,13 +172,13 @@ ${THRESHOLD}void main() {
 `;
 const TREE_FRAG =
   THRESHOLD +
-  MIST +
+  OUTDOORS +
   /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
 in vec2 vU;
-in vec3 vW, vI;
-flat in vec3 vX;
-in float vH;
+in vec3 vW;
+flat in vec3 vI, vX, vS; // vS: height of the sunlight above the middle of the tree, height of the tree, band of trees
+in vec2 vH; // height in the image, share of the sky left by the neighbours
 uniform sampler2D uTreeN, uTreeO;
 void main() {
   if (al(vU) < 0.) discard;
@@ -149,110 +187,189 @@ void main() {
   vec3 T = vec3(vX.x, 0., vX.y), Rr = vec3(vX.y, 0., -vX.x) * vX.z;
   vec3 n = normalize(Rr * xy.x + vec3(0., 1., 0.) * xy.y + T * sqrt(max(1. - dot(xy, xy), .02)));
   float fe = q.w;
-  vec3 a = c.rgb * mix(vec3(1.), mix(vec3(.56, .74, .66), vec3(.86, .90, .72), vI.x), fe) * vI.y;
-  a = mix(vec3(lum(a)), a, .8) * mix(.62, .6, fe);
+  vec3 a = c.rgb * .25 * mix(vec3(1.), mix(vec3(.94, .99, 1.02), vec3(1.14, 1.03, .78), vI.x), fe) * vI.y;
+  a = mix(vec3(lum(a)), a, .95);
   vec3 V = normalize(cameraPosition - vW);
   float nl = dot(n, uSunDir), ds = max(dot(-V, uSunDir), 0.);
   // the tree shades itself: share of the light that crosses its leaves to this point, measured once in five directions
   vec3 S = vec3(dot(uSunDir, Rr), uSunDir.y, dot(uSunDir, T)), S2 = S * S;
   float tr = pow(S.x > 0. ? o.r : o.g, S2.x) * pow(o.b, S2.y) * pow(S.z > 0. ? o.a : max(q.z, .004), S2.z),
-    ci = (.05 + .48 * o.b + .24 * o.a + .18 * (o.r + o.g) + .12 * q.z) * mix(.6, 1., smoothstep(.05, .62, vH));
+    ci = .05 + .48 * o.b + .24 * o.a + .18 * (o.r + o.g) + .12 * q.z;
+  // so do its neighbours: the sun only reaches what stands above them, and the sky closes towards the foot
+  float hs = (vH.x - mix(.5, .40, vS.z)) * vS.y + vS.x + (o.b - .40) * .30 * vS.y * (1. - vS.z);
+  tr *= smoothstep(-.10 * vS.y, .16 * vS.y, hs);
+  ci *= mix(.10, 1., vH.y * mix(1., smoothstep(.02, .45, vH.x), .45 * (1. - vS.z)));
   vec3 col = a * outdoorE(normalize(n + vec3(0., .35, 0.))) * ci
-    + uSunCol * a / PI * 1.25 * tr * (mix(max(nl, 0.), .3 + .75 * max(nl, 0.), fe)
+    + uSunCol * cloudShade(vW) * a / PI * 1.25 * tr * (mix(max(nl, 0.), .3 + .75 * max(nl, 0.), fe)
     + fe * vec3(1.25, 1.12, .48) * (.22 * max(-nl, 0.) + .5 * pow(ds, 6.)));
-  col = mist(col, vW);
-  oCol = vec4(col * uOutdoorExposure, 0.);
+  oCol = vec4(mist(col, vW) * uOutdoorExposure, 0.);
 }
 `;
 const VAL_VERT = /* glsl */ `
 out vec3 vW, vN;
-out float vD;
+out vec2 vD;
 invariant gl_Position;
 void main() {
   vW = position;
   vN = normal;
-  vD = uv.x;
+  vD = uv;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);
 }
 `;
 const VAL_FRAG =
-  MIST +
+  OUTDOORS +
   /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
 in vec3 vW, vN;
-in float vD;
+in vec2 vD; // distance to the shore, share of forest
 float treetops(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   float m = 0.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 g = vec2(x, y), h = vec2(h12(i + g), h12(i + g + 17.3));
     float d = length(g + .15 + .7 * h - f);
-    m = max(m, (1. - d * 1.05) * (.7 + .5 * h.x));
+    m = max(m, (1. - d * 1.05) * (.55 + .8 * h.x));
   }
   return m;
+}
+float ridges(vec2 q) {
+  return texture(uNoise, q).r + .42 * texture(uNoise, q * 2.7 + .3).g + .20 * texture(uNoise, q * 6.9 + .6).b;
 }
 void main() {
   float dist = distance(cameraPosition, vW), px = dist * .0006;
   vec3 N = normalize(vN);
-  float g = texture(uNoise, vW.xz * .0031).g, g2 = texture(uNoise, vW.xz * .017).r,
-    g3 = texture(uNoise, vW.xz * .11).a;
-  // forest: one bump per treetop, fading out when it becomes finer than a pixel
-  float e = 6.5, k = smoothstep(e * .9, e * .18, px);
-  vec2 p = vW.xz / e;
-  float c0 = treetops(p), cx = treetops(p + vec2(.12, 0.)), cz = treetops(p + vec2(0., .12));
-  float pre = smoothstep(.56, .66, g + .12 * (g2 - .5)) * smoothstep(1200., 300., dist),
-    roc = smoothstep(.62, .45, N.y + .25 * (g2 - .5)) * smoothstep(180., 420., vW.y);
-  float bo = (1. - pre) * (1. - roc) * smoothstep(4., 22., vD),
-    under = smoothstep(620., 260., dist) * smoothstep(3., 14., vD);
-  vec3 n = normalize(N - vec3(cx - c0, 0., cz - c0) * (4.2 * k * bo * (1. - .75 * under)) - vec3(g3 - .5, 0., g2 - .5) * .35);
-  vec3 a = mix(vec3(.030, .047, .022), vec3(.052, .070, .028), g3) * (.55 + .9 * mix(.5, max(c0, 0.), k));
-  a = mix(a, vec3(.078, .092, .042) * (.65 + .7 * g3) * (.8 + .4 * g2), pre);
-  a = mix(a, vec3(.17, .16, .145) * (.55 + .8 * g2), roc);
-  // at the foot of the trees drawn one by one: needles and shade, no lawn
-  a = mix(a, vec3(.040, .034, .018) * (.5 + g3), .5 * under) * (1. - .3 * under);
-  a = mix(mix(vec3(.12, .105, .07), vec3(.075, .09, .035), smoothstep(2., 9., vD)) * (.6 + .8 * g3), a,
-    smoothstep(3., 16., vD));
-  a *= 1. - .5 * smoothstep(.6, -.2, vD);
-  float ao = mix(1., .45 + .55 * sat(c0 * 1.6), k * bo);
+  float g2 = texture(uNoise, vW.xz * .017).r, g3 = texture(uNoise, vW.xz * .11).a,
+    g4 = texture(uNoise, vW.xz * .0009 + .4).r;
+  // the trees are cards as far as the forest goes; beyond, one bump per treetop, fading out when it becomes finer than
+  // a pixel
+  float far = smoothstep(uWoods.z, uWoods.w, length(vW.xz - uWoods.xy)),
+    rock = smoothstep(.70, .50, N.y + .22 * (g2 - .5)) * smoothstep(180., 420., vW.y),
+    glade = smoothstep(.62, .38, texture(uNoise, vW.xz * .00083 + .7).g + .25 * (g2 - .5)),
+    wood = smoothstep(.25, .62, vD.y + .35 * (g3 - .5) - far * .9 * glade) * (1. - rock) * smoothstep(1., 5., vD.x);
+  float e = 9., k = smoothstep(e * .9, e * .18, px) * far;
+  vec2 p = (vW.xz + 14. * vec2(g3, g2)) / e;
+  float c0 = 0., cx = 0., cz = 0.;
+  if (k > 0.) {
+    c0 = treetops(p);
+    cx = treetops(p + vec2(.12, 0.));
+    cz = treetops(p + vec2(0., .12));
+  }
+  // relief the mesh is too coarse for: spurs and gullies of the mountains, from one to eight hundred metres
+  float mo = smoothstep(1500., 2600., dist);
+  vec2 rv = vec2(0.);
+  if (mo > 0.) {
+    vec2 q = vW.xz * .00062 + .21;
+    float r0 = ridges(q);
+    rv = vec2(ridges(q + vec2(.012, 0.)) - r0, ridges(q + vec2(0., .012)) - r0) * 5.2 * mo;
+  }
+  vec3 n = normalize(N - vec3(cx - c0, 0., cz - c0) * (4.2 * k * wood) - vec3(g3 - .5, 0., g2 - .5) * .35
+    - vec3(rv.x, 0., rv.y));
+  // grass, green in the hollows and dry on the bumps; far away the forest, under the real trees needles and shade
+  vec3 grass = mix(vec3(.062, .082, .026), vec3(.112, .112, .050), smoothstep(.30, .75, g2 * .6 + g4 * .6 - .1))
+      * (.62 + .75 * g3),
+    leaves = mix(vec3(.022, .034, .017), vec3(.040, .054, .023), g3) * (.55 + .9 * mix(.5, max(c0, 0.), k)),
+    needles = vec3(.030, .026, .016) * (.5 + g3);
+  vec3 a = mix(grass, mix(needles, leaves, far), wood);
+  a = mix(a, vec3(.17, .16, .145) * (.55 + .8 * g2), rock);
+  // at the edge of the water, the strip that the lake uncovers
+  a = mix(vec3(.112, .100, .076) * (.45 + 1.0 * g3), a, smoothstep(.8, 3.4, vD.x + 1.6 * (g3 - .5)));
+  a *= 1. - .5 * smoothstep(.6, -.2, vD.x);
+  float ao = mix(1., mix(.22, .45 + .55 * sat(c0 * 1.6), far), wood);
   vec3 V = normalize(cameraPosition - vW);
   float nl = max(dot(n, uSunDir), 0.) * smoothstep(-.06, .10, dot(N, uSunDir) + .03)
-    * mix(1., woodShade(vW), smoothstep(140., 70., dist) * smoothstep(1., 6., vD));
-  vec3 col = a * (outdoorE(n) * ao + uSunCol / PI * (nl * ao + .10 * bo * pow(max(dot(-V, uSunDir), 0.), 4.)));
+    * mix(1., woodShade(vW), smoothstep(140., 70., dist) * smoothstep(1., 6., vD.x))
+    * mix(1., .10, smoothstep(.10, .55, vD.y) * (1. - far) * smoothstep(2., 9., vD.x)) * cloudShade(vW);
+  vec3 col = a * (outdoorE(n) * ao
+    + uSunCol / PI * (nl * ao + .10 * wood * far * pow(max(dot(-V, uSunDir), 0.), 4.)));
   oCol = vec4(mist(col, vW) * uOutdoorExposure, 0.);
 }
 `;
-/** Species in the engine's atlas: x, y, width, height in pixels out of 2048, then width and height in metres. */
-export const TREES: Record<string, number[]> = {
-  fir1: [0, 0, 368, 1024, 6.83, 19.006],
-  fir2: [368, 0, 368, 1024, 6.83, 19.006],
-  fir3: [736, 0, 416, 1024, 6.133, 15.096],
-  fir4: [1152, 0, 448, 1024, 6.392, 14.609],
-  pin1: [1600, 0, 448, 1024, 8.953, 20.464],
-  broadleaf1: [0, 1024, 1024, 824, 24.561, 19.764],
-  broadleaf2: [1024, 1024, 512, 540, 4.369, 4.608],
-  broadleaf3: [1536, 1024, 512, 540, 4.405, 4.646],
-  bush1: [1024, 1564, 512, 484, 4.258, 4.025],
-  bush2: [1536, 1564, 512, 484, 4.119, 3.894],
-};
+/** Size of the engine's atlas, in pixels. */
+export const TREES_SIZE: readonly [number, number] = [4096, 4672];
 /**
- * Four numbers per tree. p: foot x, y, z and scale. i: rank in TREES plus one (negative: flipped), tint, brightness,
- * random.
+ * Trees of the engine's atlas, cut out of photographs: x, y, width, height in pixels, width and height in metres, margin
+ * under the foot in metres, and shape of the crown: 0 rounded, 1 conical, 2 a band of some thirty trees for the distant
+ * slopes.
  */
-export type Woods = { p: number[]; i: number[] };
+export const TREES: Record<string, readonly number[]> = {
+  spruce1: [2904, 0, 758, 1281, 15.863, 26.808, 0.402, 1],
+  spruce2: [1360, 1248, 678, 1176, 14.937, 25.909, 0.449, 1],
+  spruce3: [3672, 1024, 408, 1003, 8.972, 22.055, 0.528, 1],
+  spruce4: [504, 1544, 488, 980, 13.09, 26.288, 0.644, 1],
+  spruce5: [3440, 2040, 496, 861, 12.02, 20.866, 0.931, 1],
+  spruce6: [2824, 1296, 539, 998, 13.223, 24.484, 0.736, 1],
+  spruce7: [3672, 0, 336, 1012, 8.101, 24.398, 0.694, 1],
+  spruce8: [696, 2536, 280, 874, 7.549, 23.564, 0.776, 1],
+  spruce9: [0, 1544, 492, 985, 12.765, 25.557, 0.778, 1],
+  maple1: [2048, 2312, 1379, 859, 28.542, 17.779, 0.387, 0],
+  birch: [2048, 1248, 768, 1056, 12.19, 16.762, 0.381, 0],
+  linden: [2696, 3184, 920, 741, 18.337, 14.769, 0.383, 0],
+  plum: [1000, 2432, 909, 838, 14.87, 13.708, 0.353, 0],
+  ash1: [0, 2544, 684, 849, 13.587, 16.864, 0.429, 0],
+  maple2: [0, 3424, 933, 736, 12.47, 9.837, 0.417, 0],
+  willow: [2696, 3936, 891, 595, 9.736, 6.502, 0.249, 0],
+  bush: [944, 3992, 595, 335, 8.718, 4.908, 0.457, 0],
+  ash2: [984, 3280, 468, 700, 8.019, 11.994, 0.493, 0],
+  band1: [1552, 4008, 512, 272, 64, 34, 1, 2],
+  band2: [2072, 4008, 512, 272, 64, 34, 1, 2],
+  band3: [0, 4168, 512, 272, 64, 34, 1, 2],
+  band4: [1552, 4288, 512, 272, 64, 34, 1, 2],
+  band5: [2072, 4288, 512, 272, 64, 34, 1, 2],
+  band6: [520, 4336, 512, 272, 64, 34, 1, 2],
+  broadleaf1: [1360, 0, 1536, 1236, 24.561, 19.764, 0, 0],
+  broadleaf2: [1920, 3184, 768, 810, 4.405, 4.646, 0, 0],
+  pine1: [0, 0, 672, 1536, 8.953, 20.464, 0, 1],
+  fir1: [680, 0, 672, 1536, 6.392, 14.609, 0, 1],
+};
+/** A forest, from the nearest tree to the farthest: the hidden ones then cost almost nothing. */
+export interface Woods {
+  /** Foot of the card x, y, z, and scale. The foot of the tree is above it by its margin: subtract it, times the scale. */
+  p: ArrayLike<number>;
+  /** Rank in the atlas plus one (negative: flipped), tint 0 to 1, brightness around 1, random 0 to 1. */
+  i: ArrayLike<number>;
+  /**
+   * What hides the sky from each tree, neighbours and hills, in eight directions: see `horizons`. It makes a forest out
+   * of cards: a low sun only lights the treetops, and the gaps stay dark. Without it, each tree is lit as if it stood
+   * alone.
+   */
+  horizon?: Uint8Array;
+  /** Slope of the ground along each card, for the bands. */
+  slope?: ArrayLike<number>;
+}
+export interface LandscapeOptions {
+  /** Where the player stands, x and z: the forest is split into sectors around this point. */
+  center?: readonly [number, number];
+  /** Trees of another atlas, and its size in pixels. */
+  trees?: Record<string, readonly number[]>;
+  size?: readonly [number, number];
+  /** Darkness of the shadow of the clouds on the hills, 0 to 1. */
+  clouds?: number;
+}
 /**
  * Distant landscape: a wooded terrain and trees as cards facing the player, by the thousands. terrain: positions,
- * normals, and in uv.x the distance to the shore in metres (negative under water; 400 far from any water).
+ * normals, and in uv the distance to the shore in metres (negative under water; 400 far from any water) and the share of
+ * forest, 0 in the meadows to 1 under the trees.
  */
 export function landscape(
   terrain: T.BufferGeometry,
   wood: Woods,
   tx: Pick<Landscape, 'treesC' | 'treesN' | 'treesO'>,
   { uniforms: G, common: COMMON }: { uniforms: Uniforms; common: string },
-  /** Where the player stands: the forest is split into sectors around this point. */
-  [cx, cz]: [number, number] = [0, 0],
-  atlas = TREES,
+  { center: [cx, cz] = [0, 0], trees = TREES, size: [W, H] = TREES_SIZE, clouds = 0.84 }: LandscapeOptions = {},
 ): CustomMesh[] {
-  const shared = { ...G, uTreeC: { value: tx.treesC }, uTreeN: { value: tx.treesN }, uTreeO: { value: tx.treesO } },
+  const n = wood.p.length / 4,
+    names = Object.keys(trees),
+    away = (i: number) => Math.hypot(wood.p[i * 4] - cx, wood.p[i * 4 + 2] - cz);
+  let reach = 0;
+  for (let i = 0; i < n; i++) reach = Math.max(reach, away(i));
+  const shared = {
+      ...G,
+      uTreeC: { value: tx.treesC },
+      uTreeN: { value: tx.treesN },
+      uTreeO: { value: tx.treesO },
+      uWoods: { value: new T.Vector4(cx, cz, reach * 0.73, reach * 0.945 + 1) },
+      uCloudShade: { value: clouds },
+    },
     base = { glslVersion: T.GLSL3, depthFunc: T.LessEqualDepth } as const,
     L: CustomMesh[] = [];
   {
@@ -275,12 +392,14 @@ export function landscape(
     o.frustumCulled = false;
     L.push({ o, m, d });
   }
-  if (!wood.p.length) return L;
+  if (!n) return L;
   // forest: one sheet of cards per sector, to draw only what is ahead
   const vs = TREE_VERT,
+    defines = wood.horizon ? { NEIGHBOURS: 1 } : {},
     m = new T.ShaderMaterial({
       ...base,
       name: 'trees',
+      defines,
       vertexShader: vs,
       fragmentShader: COMMON + TREE_FRAG,
       uniforms: shared,
@@ -289,52 +408,55 @@ export function landscape(
     d = new T.ShaderMaterial({
       ...base,
       name: 'd-trees',
+      defines,
       vertexShader: vs,
       fragmentShader: TREE_DEPTH.replace('precision highp float;', ''),
       uniforms: shared,
       side: T.DoubleSide,
       colorWrite: false,
     });
-  const names = Object.keys(atlas),
-    S = new Map<string, number[]>(),
-    n = wood.p.length / 4;
+  const S = new Map<string, number[]>();
   for (let i = 0; i < n; i++) {
-    const x = wood.p[i * 4],
-      z = wood.p[i * 4 + 2],
-      r = Math.hypot(x - cx, z - cz),
-      k = Math.floor((Math.atan2(x - cx, cz - z) / Math.PI + 1) * 9) + (r < 45 ? 'a' : r < 240 ? 'b' : 'c');
-    let a = S.get(k);
-    if (!a) S.set(k, (a = []));
-    a.push(i);
+    const r = away(i),
+      a = Math.atan2(wood.p[i * 4] - cx, cz - wood.p[i * 4 + 2]),
+      k = Math.floor((a / Math.PI + 1) * 9) + (r < 45 ? 'a' : r < 240 ? 'b' : r < 640 ? 'c' : 'd');
+    let l = S.get(k);
+    if (!l) S.set(k, (l = []));
+    l.push(i);
   }
   for (const ids of S.values()) {
     const g = new T.InstancedBufferGeometry(),
-      P = new Float32Array(ids.length * 4),
-      I = new Float32Array(ids.length * 4),
-      Q = new Float32Array(ids.length * 4),
-      D = new Float32Array(ids.length * 2),
-      b = new T.Box3();
+      c = ids.length,
+      P = new Float32Array(c * 4),
+      I = new Float32Array(c * 4),
+      Q = new Float32Array(c * 4),
+      D = new Float32Array(c * 3),
+      b = new T.Box3(),
+      each = (name: string, a: Float32Array | Uint8Array, k: number) =>
+        g.setAttribute(name, new T.InstancedBufferAttribute(a, k, a instanceof Uint8Array));
     g.setAttribute('position', new T.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     ids.forEach((id, j) => {
-      const t = atlas[names[Math.abs(wood.i[id * 4]) - 1]],
-        s = wood.p[id * 4 + 3],
-        x = wood.p[id * 4],
-        y = wood.p[id * 4 + 1],
-        z = wood.p[id * 4 + 2];
+      const t = trees[names[Math.abs(wood.i[id * 4]) - 1]],
+        [x, y, z, s] = [0, 1, 2, 3].map((k) => wood.p[id * 4 + k]),
+        w = (t[4] * s) / 2;
       P.set([x, y, z, s], j * 4);
-      I.set(wood.i.slice(id * 4, id * 4 + 4), j * 4);
-      Q.set(t.slice(0, 4), j * 4);
-      D.set([t[4], t[5]], j * 2);
-      const w = (t[4] * s) / 2;
-      b.expandByPoint(new T.Vector3(x - w, y, z - w));
-      b.expandByPoint(new T.Vector3(x + w, y + t[5] * s, z + w));
+      for (let k = 0; k < 4; k++) I[j * 4 + k] = wood.i[id * 4 + k];
+      Q.set([t[0] / W, t[1] / H, t[2] / W, t[3] / H], j * 4);
+      D.set([t[4], t[5], wood.slope?.[id] ?? 0], j * 3);
+      b.expandByPoint(new T.Vector3(x - w, y - w, z - w));
+      b.expandByPoint(new T.Vector3(x + w, y + t[5] * s + w, z + w));
     });
-    g.setAttribute('aP', new T.InstancedBufferAttribute(P, 4));
-    g.setAttribute('aI', new T.InstancedBufferAttribute(I, 4));
-    g.setAttribute('aR', new T.InstancedBufferAttribute(Q, 4));
-    g.setAttribute('aD', new T.InstancedBufferAttribute(D, 2));
-    g.instanceCount = ids.length;
+    each('aP', P, 4);
+    each('aI', I, 4);
+    each('aR', Q, 4);
+    each('aD', D, 3);
+    for (const [k, name] of (wood.horizon ? ['aH0', 'aH1'] : []).entries()) {
+      const h = new Uint8Array(c * 4);
+      ids.forEach((id, j) => h.set(wood.horizon!.subarray(id * 8 + k * 4, id * 8 + k * 4 + 4), j * 4));
+      each(name, h, 4);
+    }
+    g.instanceCount = c;
     g.boundingSphere = b.getBoundingSphere(new T.Sphere());
     g.boundingBox = b;
     L.push({ o: new T.Mesh(g, m), m, d });

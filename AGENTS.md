@@ -34,7 +34,7 @@ Run `check` and `format` before every commit.
 | `src/render/glsl/` | shared GLSL: `library` (light, sky, shadows, water), `hooks` (what the level supplies), `material`, `vertex`, `water` |
 | `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader, several recipes per program), `cases` (keeps the recipes of one program apart), `weather` (rain, lichens and moss over any recipe) |
 | `src/{device,quality,pacer}.ts` | what the machine can do: check before loading, automatic quality, frame pacing |
-| `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |
+| `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces, `forest` (what trees hide from each other) |
 | `src/floats.ts` | what drifts on the water |
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls, guided tour; synthesised sound |
 | `tools/` | `vite.js`: plugin that serves and copies `assets`; `objects.js`: scanned objects from .glb and .gltf models, with the lighter versions of `lighter.js`; `lighten.js`: light scans, compressed models; `programs.js`: list of the programs of a game, compiled ahead by `src/materials/prepared.ts` |

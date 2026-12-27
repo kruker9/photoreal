@@ -28,7 +28,7 @@ Plugin options, to ship only what you use:
 | ----------- | ------------- | ----------------------------------------------------------------------------- |
 | `scans`     | all           | names of the scans to copy; `usedScans(level)` returns the ones a level needs |
 | `character` | `true`        | copy the player's body (22 MB)                                                |
-| `landscape` | `true`        | copy the photographed sky and the trees (8 MB)                                |
+| `landscape` | `true`        | copy the photographed sky and the trees (10 MB)                               |
 | `folder`    | `'photoreal'` | where the files are served                                                    |
 
 ## 2. Describe a place
