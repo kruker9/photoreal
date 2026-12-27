@@ -87,6 +87,10 @@ for (let i = 0; i < 8; i++) engine.render(1 / 60, 640, 360); // temporal smoothi
 
 Lighting is flat by default in this mode. Pass `lighting: 'realtime'` to include the indirect light.
 
+## Outside tools
+
+Before making or fetching an object, a movement, a place, a sky, a material formula or a clip, look up the task in [docs/tools.md](docs/tools.md). It names the best tool for it, those already rejected, and the checks any new one must pass. Two skills are installed in `.agents/skills`: `frame-capture` (clips of the examples, before and after) and `site-check` (pages that embed a scene). Neither replaces `test:image` or a measure in the desktop application.
+
 ## When is it finished?
 
 A change is finished when it has a test, its place in `docs/`, a line in the changelog, and, for a new feature, an example that has nothing to do with the game that asked for it.

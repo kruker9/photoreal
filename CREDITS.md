@@ -50,3 +50,7 @@ The files in `assets` are repacked and resized versions of CC0 works. Their auth
 **Landscape** (`assets/landscape.bin`): clouds from the [Evening Road 01](https://polyhaven.com/a/evening_road_01) sky, trees cut out of the panoramas [Immenstädter Horn](https://polyhaven.com/a/immenstadter_horn) and [Monte Scherbelino](https://polyhaven.com/a/monte_scherbelino), and four trees rendered from the scanned models [fir_tree_01](https://polyhaven.com/a/fir_tree_01), [pine_tree_01](https://polyhaven.com/a/pine_tree_01), [jacaranda_tree](https://polyhaven.com/a/jacaranda_tree) and [tree_small_02](https://polyhaven.com/a/tree_small_02) (Poly Haven).
 
 **Character** (`assets/character`): body, outfit and shoes derived from the [MakeHuman](http://www.makehumancommunity.org) base assets, repainted with the Poly Haven fabrics [denim_fabric_04](https://polyhaven.com/a/denim_fabric_04), [fabric_leather_02](https://polyhaven.com/a/fabric_leather_02), [rough_linen](https://polyhaven.com/a/rough_linen) and [waffle_pique_cotton](https://polyhaven.com/a/waffle_pique_cotton). The hat and the flashlight are [fishermans_hat](https://polyhaven.com/a/fishermans_hat) and [small_plastic_torch](https://polyhaven.com/a/small_plastic_torch).
+
+## Skills for assistants
+
+`frame-capture` and `site-check`, in `.agents/skills`, from [Open 3D Skills](https://github.com/Moh4696/open-3d-skills), MIT licence, © 2026 exploraX (`.agents/LICENSE-open-3d-skills`). They are not part of the published package.
