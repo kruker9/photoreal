@@ -20,7 +20,7 @@ import { rayHooks } from './render/glsl/hooks';
 import { smoothstep, applyHour } from './render/hour';
 import { develop, grading } from './render/tones';
 import { burn } from './render/flames';
-import type { LampBody } from './render/lamps';
+import { type LampBody, SOFTNESS } from './render/lamps';
 import { Shadows } from './render/shadows';
 import { Character } from './render/character';
 import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
@@ -992,6 +992,7 @@ export async function createEngine<L extends Level>(
     uRip: list(8, () => new T.Vector4(0, 0, -99, 0)),
     uNoise: { value: noise.texture },
     uPtP: list(8, () => new T.Vector4(0, -50, 0, 1)),
+    uPtS: { value: Array(8).fill(SOFTNESS) },
     uPtC: list(8, () => new T.Vector3()),
     uVeiled: f(0),
     uBulb: f(0),

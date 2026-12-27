@@ -3,6 +3,9 @@ import type { Uniforms, V3 } from '../level';
 import type { Stage } from './stage';
 import { blit, FSV } from './textures';
 
+/** Default `softness` of a lamp. */
+export const SOFTNESS = 0.045;
+
 /** Seen from a point, every direction laid flat on a square: an octahedron, unfolded. */
 const UNFOLD = /* glsl */ `
 vec2 octUv(vec3 d) {
@@ -123,6 +126,11 @@ const AXES = [
 export interface LampBody {
   /** Nothing blocks the light nearer than this, in metres: the body of the lantern, the glass. 0.03 by default. */
   clearance?: number;
+  /**
+   * How gentle the light is right against the lamp, in square metres: 0.045 by default, for a bare flame. 0.16 for a
+   * lantern, 0.75 for one that hangs a hand from its post, which would burn otherwise. Two metres away nothing changes.
+   */
+  softness?: number;
   /** Storm lantern: direction of its two posts, in radians. Its hat and its base cast their shadow too. */
   posts?: number;
   /**
@@ -199,6 +207,7 @@ export class Lamps {
     uVeiled.value = body.veiled ? uVeiled.value | (1 << i) : uVeiled.value & ~(1 << i);
     this.bodies[i] = body;
     this.keys[i] = JSON.stringify(body);
+    this.G.uPtS.value[i] = body.softness ?? SOFTNESS;
   }
   /** Something moved here: the lights within range will be redone. No place: all of them. */
   invalidate(place?: T.Vector3) {

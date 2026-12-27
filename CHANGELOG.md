@@ -51,6 +51,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Shorter first launch: `tools/programs.js` writes down the programs of a finished game, and `programs` gives that list to the engine, which compiles them from the first second, while the level is still being built.
 - Automatic white balance: when a single orange light fills the view, a lantern or a sun at water level, the image catches up part of it, as a camera does, and the shadows find their blue again. `autoBalance` in `grading` sets it.
 - Scanned objects: `tools/objects.js` turns `.glb` and `.gltf` models into objects of a level, textures side by side, with lighter versions judged by eye. `Stock` places them. See docs/objects.md and the new Storeroom example.
+- `softness` in the body of a lamp: the post a lantern hangs from no longer burns.
 
 ### Changed
 
@@ -79,6 +80,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A small patch of sun lights a whole room evenly. Part of the rays of the indirect light now go straight to the patches the sun draws indoors, through windows, holes and coloured glass: what took a hundred passes now takes one, with the same brightness.
 - The indirect light asks far less of the graphics card: each ray is lit in its own pixel, and the rays aimed at the sun are cast again only when it has moved. Four times faster to settle, and 3 ms less per image with the flashlight on a laptop RTX 5070.
 - A patch of sun keeps the texture of the floor instead of turning into a flat bright shape: it is taken from the darker of the three exposures that make the image.
+- Flames dim little by little from sunset on, as the eye opens, instead of all at once at night.
 
 ### Fixed
 
@@ -106,6 +108,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `engine.photograph` no longer freezes the page while it renders: each image is waited for.
 - A game that opens at night no longer stalls at sunrise: the light dancing under the water is compiled with the rest.
 - Planks and beams made with `Builder.wood` keep the grain along their length on every side: the sides of a tall piece were stretched.
+- Damp floors seen from afar no longer sparkle with white dots under a low sun.
 
 ## [0.1.0] - 2026-12-26
 

@@ -26,9 +26,11 @@ export function burn(
       carrier = l.follows && parts.get(l.follows),
       p = carrier ? place.fromArray(l.position).applyMatrix4(carrier.matrix).toArray() : l.position,
       t = time + i * 17.3,
+      // the eye opens little by little, from sunset on
+      open = Math.max(now.night, 0.44 * smoothstep(3, -1.5, now.elevation)),
       slow = Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1),
       fast = Math.sin(t * 23.3) * 0.5 + Math.sin(t * 41.7) * 0.35,
-      force = burning(l, now) * (1 - 0.5 * now.night) * (1 + flicker * (0.1 * slow + 0.06 * fast)),
+      force = burning(l, now) * (1 - 0.5 * open) * (1 + flicker * (0.1 * slow + 0.06 * fast)),
       grey = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1,
       // a flame that sinks loses its blue, then its green
       tone = [1, 1 - 0.03 * flicker * slow, 1 - 0.08 * flicker * slow];

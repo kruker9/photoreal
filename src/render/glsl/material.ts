@@ -82,7 +82,8 @@ uniform vec3 uHoleA, uHoleB;
 #endif
 #ifdef WINDOWS
 // A damp floor mirrors the windows: five rays drawn within its highlight, which stretches towards the viewer as on real
-// wet concrete, are followed to the openings. a: share of the rays that go out
+// wet concrete, are followed to the openings. a: share of the rays that go out. The disc of the sun is held back: its
+// light is already counted, and a ray that falls on it would make a white dot
 vec4 mirrored(vec3 p, vec3 V, vec3 N, float ro, vec2 px) {
   float a = max(ro * ro, .004), j = ign(px + 3.), q = ign2(px + 29.);
   vec3 X = normalize(vec3(N.y, -N.x, 0.)), Y = cross(N, X);
@@ -95,7 +96,8 @@ vec4 mirrored(vec3 p, vec3 V, vec3 N, float ro, vec2 px) {
     vec4 w = windows(p, R, a * .5);
     if (w.a <= 0.) continue;
     float g = max(dot(R, uSunDir), 0.);
-    c += vec4(w.rgb * (sky(R) + uSunCol * (.045 + .3 * pow(g, 10.)) * (1. - uNight * .5)), w.a);
+    vec3 l = min(sky(R), max(uSkyHor, uSkyZen) * 5. + .02) + uSunCol * (.045 + .3 * pow(g, 10.)) * (1. - uNight * .5);
+    c += vec4(w.rgb * l, w.a);
   }
   return c / 5.;
 }
@@ -259,12 +261,13 @@ void main() {
     if (d2 > uPtP[i].w * uPtP[i].w) continue;
     float dl = sqrt(d2);
     l /= dl;
-    float at = ptFall(d2, uPtP[i].w) * barrier(vW, uPtP[i].xyz);
+    float at = ptFall(d2, i) * barrier(vW, uPtP[i].xyz);
     if (at <= 0.) continue;
     // light skimming a floor: the grain hides behind itself, its relief must not look embossed
     float gz = dot(gN, l);
     vec3 Nl = normalize(mix(gN, N, mix(.38, 1., smoothstep(0., .45, abs(gz)))));
     float t = sat(dot(Nl, l));
+    if (any_ <= 0.) t *= smoothstep(-.02, .08, gz);
     if (t <= 0. && any_ <= 0.) continue; // its back to the lamp: a wall between them would let the light through
     float bs = lampVis(i, l, dl, gN, gl_FragCoord.xy);
 #ifndef BODY

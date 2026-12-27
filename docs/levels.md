@@ -35,7 +35,7 @@ A closed room without windows can be declared with `dark(eye)`: the eye opens th
 
 ## Lamps
 
-`lamps` lists up to eight candles, lanterns, stoves and bulbs. The engine lights each one at its hour (`lit`), makes it flicker and casts its shadows. `body` describes the lamp itself: `clearance` from the flame to the glass, the `posts` of a storm lantern, the barred `window` of a stove. `veiled` puts paper or frosted glass around the flame. Write `power` to put a lamp out during play. A lamp that `follows` a moving part goes where it goes: a lantern on a boat. A `flame` material tinted with the number of the lamp goes with it.
+`lamps` lists up to eight candles, lanterns, stoves and bulbs. The engine lights each one at its hour (`lit`), makes it flicker and casts its shadows. `body` describes the lamp itself: `clearance` from the flame to the glass, the `posts` of a storm lantern, the barred `window` of a stove. `softness` keeps what stands right against it from burning: raise it for a lantern hung a hand from its post. `veiled` puts paper or frosted glass around the flame. Write `power` to put a lamp out during play. A lamp that `follows` a moving part goes where it goes: a lantern on a boat. A `flame` material tinted with the number of the lamp goes with it.
 
 ## Sun, sky and shadows
 

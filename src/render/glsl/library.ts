@@ -37,6 +37,7 @@ uniform float uCapN;
 uniform vec4 uRip[8];
 uniform sampler2D uNoise;
 uniform vec4 uPtP[8];
+uniform float uPtS[8]; // how gentle each lamp is right against it, in m²
 uniform int uVeiled; // one bit per point light: behind paper or frosted glass
 uniform vec3 uPtC[8];
 uniform float uBulb;
@@ -426,10 +427,10 @@ vec2 nudge(vec2 u, vec2 d) {
   t *= t;
   return clamp(u + d * pow(1. + t * t, vec2(-.25)), .002, .998);
 }
-float ptFall(float d2, float r) {
-  float q = d2 / (r * r);
+float ptFall(float d2, int i) {
+  float r = uPtP[i].w, q = d2 / (r * r);
   q = sat(1. - q * q);
-  return q * q / (d2 + .045);
+  return q * q / (d2 + uPtS[i]);
 }
 ${LAMPS}
 float ggx(float nh, float a) {
