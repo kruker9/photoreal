@@ -7,6 +7,7 @@ import { agree, compact, reader, shareable, together, type Case } from './cases'
 import { TOOLBOX } from './toolbox';
 import { RECIPES } from './recipes';
 import type { Material, Recipe } from './types';
+import { weathering } from './weather';
 
 /** Material ready to draw: m for the image, d for the depth pass and the shadows. */
 export interface Paint {
@@ -141,7 +142,11 @@ export class MaterialCompiler {
     for (const [k, v] of Object.entries(flags).sort(([a], [b]) => (a < b ? -1 : 1)))
       if (new RegExp(`\\b${k}\\b`).test(this.shared)) defines[k] = v;
       else own.push([k, v]);
-    const code = this.resolveScans(recipeCode(this.wear, recipe.surface, recipe.functions), def.scans),
+    const [functions, close] = def.weather ? weathering(def.weather) : ['', ''],
+      code = this.resolveScans(
+        recipeCode(this.wear, recipe.surface + close, (recipe.functions ?? '') + functions),
+        def.scans,
+      ),
       // only what the code reads makes a difference
       read = own.filter(([k]) => new RegExp(`\\b${k}\\b`).test(code)),
       one: Case = { key: JSON.stringify(read) + code, code, flags: read };

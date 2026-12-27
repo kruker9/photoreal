@@ -15,6 +15,13 @@ materials: {
 
 `albedo` is the average colour of the surface, in linear values from 0 to 1. The indirect light uses it. Leave it out for small objects.
 
+`weather` adds years in the open air to any recipe, for masonry that stands alone: rain running down below the `ledges`, black crust, lichens, moss, and with `shore` the marks of a lake that rises and falls. A bell tower standing in water:
+
+```ts
+tower: { recipe: 'stone', weather: { ledges: [3.1, 6.8, 11, 12], shore: true } },
+spire: { recipe: 'slate', weather: { kind: 'roof' } },
+```
+
 ## Engine recipes
 
 | Recipe                                                     | Surface                                                                                                                                                         |

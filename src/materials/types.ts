@@ -14,6 +14,16 @@ export interface Recipe {
   props?: boolean;
 }
 
+/** Years in the open air, for masonry that stands alone: a tower, a bridge, a ruin. */
+export interface Weather {
+  /** Stone by default. A roof only gets its moss and its uneven colour. */
+  kind?: 'stone' | 'roof';
+  /** Heights of the ledges, in metres, four at most: the rain runs down below them. */
+  ledges?: readonly number[];
+  /** Marks of a lake that rises and falls (`water.y`): dried mud in lines, then algae. */
+  shore?: boolean;
+}
+
 /** A material of a level: a recipe and its settings. */
 export interface Material {
   /** Name of a recipe from the engine or the level. */
@@ -30,6 +40,8 @@ export interface Material {
   scans?: Record<string, string>;
   /** Flags added to those of the recipe. */
   flags?: Record<string, string | number>;
+  /** Stains, crust, lichens and moss laid over the recipe. */
+  weather?: Weather;
   doubleSided?: boolean;
   /** Repeated objects keep the colours of their vertices, on top of their own tint. Fixed geometry always does. */
   tinted?: boolean;
