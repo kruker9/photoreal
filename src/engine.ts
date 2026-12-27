@@ -206,6 +206,7 @@ export class Engine<L extends Level = Level> {
     return this._hour;
   }
   set hour(h: number) {
+    if (h === this._hour) return;
     this._hour = h;
     this.updateSky();
     this.relight();

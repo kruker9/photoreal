@@ -37,6 +37,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Doors and other moving parts no longer leave a trail behind them.
 - A small patch of sun in a plain room no longer leaves blotches on the walls, nor sharp glints on rough surfaces.
 - A floor lit by a lamp laid on it no longer looks embossed.
+- With `textures: 'progressive'`, no more hitches of 60 to 75 ms while the full scans arrive: images are sent in strips, one per frame.
+- Writing `engine.hour` with the value it already has no longer restarts the indirect light.
 
 ## [0.1.0] - 2026-12-26
 

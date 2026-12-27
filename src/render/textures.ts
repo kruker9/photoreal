@@ -93,14 +93,16 @@ const read = async (url: string, priority?: RequestPriority): Promise<Pack> => {
     n = new DataView(d).getUint32(0, true);
   return { d, o: 4 + n, h: JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, n))) };
 };
-const image = async ({ d, o, h }: Pack, k: string, srgb: boolean) => {
+const RAW = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const;
+const decode = ({ d, o, h }: Pack, k: string) => {
   const [a, n] = h[k];
-  const i = await createImageBitmap(new Blob([new Uint8Array(d, o + a, n)], { type: 'image/avif' }), {
+  return createImageBitmap(new Blob([new Uint8Array(d, o + a, n)], { type: 'image/avif' }), {
     imageOrientation: 'flipY',
-    colorSpaceConversion: 'none',
-    premultiplyAlpha: 'none',
+    ...RAW,
   });
-  const t = new T.Texture(i as any);
+};
+const image = async (p: Pack, k: string, srgb: boolean) => {
+  const t = new T.Texture((await decode(p, k)) as any);
   t.flipY = false;
   t.generateMipmaps = false;
   t.minFilter = t.magFilter = T.LinearFilter;
@@ -124,8 +126,10 @@ export type Detail = 'full' | 'light' | 'progressive';
 type Tick = (part: number) => void;
 /** For each layer, the pack and the prefix of its three images (c colour, n relief, h height and cavity). */
 type Source = (l: number) => Promise<[Pack, string]>;
-/** Lets a few frames pass, so that uploads never pile up in one of them. */
-const breathe = () => new Promise<void>((ok) => setTimeout(ok, 60));
+/** Rows of an image sent to the GPU at once: a whole scan of 2048 pixels would hold up a frame for 24 ms. */
+const STRIP = 512;
+/** Lets a frame pass, so that uploads never pile up in one of them. */
+const breathe = () => new Promise<void>((ok) => setTimeout(ok, 16));
 async function stack(
   r: T.WebGLRenderer,
   size: number,
@@ -155,17 +159,14 @@ async function stack(
   });
   let next = 0,
     done = 0;
-  /** pause: between two uploads, so that play goes on. */
-  const layer = async (l: number, from: Source, pause = async () => {}) => {
-    const [p, k] = await from(l),
+  const layer = async (l: number) => {
+    const [p, k] = await source(l),
       images = await Promise.all([image(p, k + 'c', true), image(p, k + 'n', false), image(p, k + 'h', false)]);
     ['tC', 'tN', 'tH'].forEach((u, i) => (m.uniforms[u].value = images[i]));
-    await pause();
-    m.uniforms.uPass.value = 0;
-    blit(r, m, A, l);
-    await pause();
-    m.uniforms.uPass.value = 1;
-    blit(r, m, B, l);
+    for (const [i, t] of [A, B].entries()) {
+      m.uniforms.uPass.value = i;
+      blit(r, m, t, l);
+    }
     for (const t of images) {
       t.dispose();
       (t.image as any as ImageBitmap).close();
@@ -180,26 +181,101 @@ async function stack(
   };
   const worker = async () => {
     for (let l = next++; l < layers; l = next++) {
-      await layer(l, source);
+      await layer(l);
       tick(++done / layers);
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
   smaller(A.texture);
   smaller(B.texture);
-  return {
-    A: A.texture,
-    B: B.texture,
-    refine:
-      finer &&
-      (async (alive) => {
-        for (let l = 0; l < layers && alive(); l++) await layer(l, finer, breathe);
-        for (const t of [A.texture, B.texture]) {
-          await breathe();
-          if (alive()) smaller(t);
-        }
+  return { A: A.texture, B: B.texture, refine: finer && ((alive) => replace(r, [A, B], m, finer, alive)) };
+}
+
+/**
+ * Replaces the layers one by one during play. Everything is cut into pieces of a few milliseconds, one per frame: the
+ * images arrive in strips on textures of their own, are assembled there with their smaller versions, then copied.
+ */
+async function replace(
+  r: T.WebGLRenderer,
+  targets: T.WebGLArrayRenderTarget[],
+  m: T.ShaderMaterial,
+  source: Source,
+  alive: () => boolean,
+) {
+  const gl = r.getContext() as WebGL2RenderingContext,
+    { width: size, depth: layers } = targets[0],
+    handle = (t: T.Texture) => (r.properties.get(t) as any).__webglTexture as WebGLTexture,
+    sheet = (o: ConstructorParameters<typeof T.WebGLRenderTarget>[2]) => {
+      const t = new T.WebGLRenderTarget(size, size, { type: T.UnsignedByteType, depthBuffer: false, ...o });
+      r.initRenderTarget(t);
+      return t;
+    },
+    received = [T.SRGBColorSpace, T.NoColorSpace, T.NoColorSpace].map((colorSpace) => sheet({ colorSpace })),
+    assembled = targets.map((t) =>
+      sheet({
+        colorSpace: t.texture.colorSpace as T.ColorSpace,
+        generateMipmaps: true,
+        minFilter: T.LinearMipmapLinearFilter,
       }),
+    ),
+    from = gl.createFramebuffer(),
+    levels = Math.log2(size) + 1;
+  const fetch = async (l: number) => {
+    const [p, k] = await source(l);
+    return Promise.all(['c', 'n', 'h'].map((x) => decode(p, k + x)));
   };
+  const send = async (image: ImageBitmap, t: T.Texture) => {
+    // an image of another size would need to be scaled: the browser does it, away from the main thread
+    const o = { ...RAW, resizeWidth: size, resizeHeight: size },
+      whole = image.width === size && image.height === size ? image : await createImageBitmap(image, o);
+    for (let y = 0; y < size && alive(); y += STRIP) {
+      const strip = await createImageBitmap(whole, 0, y, size, Math.min(STRIP, size - y), RAW);
+      await breathe();
+      if (!alive()) return;
+      r.state.activeTexture(gl.TEXTURE0);
+      r.state.bindTexture(gl.TEXTURE_2D, handle(t));
+      for (const p of [gl.UNPACK_FLIP_Y_WEBGL, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL]) gl.pixelStorei(p, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+      strip.close();
+    }
+    if (whole !== image) whole.close();
+    image.close();
+  };
+  let ahead = fetch(0);
+  for (let l = 0; l < layers && alive(); l++) {
+    const images = await ahead;
+    // decoded while this one is being sent
+    if (l + 1 < layers) (ahead = fetch(l + 1)).catch(() => {});
+    for (const [i, image] of images.entries()) await send(image, received[i].texture);
+    for (const [i, t] of targets.entries()) {
+      await breathe();
+      if (!alive()) return;
+      ['tC', 'tN', 'tH'].forEach((u, j) => (m.uniforms[u].value = received[j].texture));
+      m.uniforms.uPass.value = i;
+      blit(r, m, assembled[i]); // its smaller versions are made at the end of this pass
+      r.setRenderTarget(null);
+      r.state.activeTexture(gl.TEXTURE0);
+      r.state.bindTexture(gl.TEXTURE_2D_ARRAY, handle(t.texture));
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+      for (let k = 0; k < levels; k++) {
+        const side = size >> k;
+        gl.framebufferTexture2D(
+          gl.READ_FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D,
+          handle(assembled[i].texture),
+          k,
+        );
+        gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, k, 0, 0, l, 0, 0, side, side);
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      r.state.reset();
+    }
+  }
+  if (!alive()) return;
+  gl.deleteFramebuffer(from);
+  for (const t of [...received, ...assembled]) t.dispose();
 }
 
 /** One file per scan: the engine's library (assets/scans). */
