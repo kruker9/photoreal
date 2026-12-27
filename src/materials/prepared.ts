@@ -12,7 +12,11 @@ interface Recorded {
   programs: [number[], number[], [number, string][]][];
 }
 
-/** Compiles the list a few programs at a time, and says when each one is done. */
+/**
+ * Compiles the list a few programs at a time, and says when each one is done. Linking a program whose shaders are still
+ * being translated freezes the graphics process for every page until a thread is free, for up to 20 seconds behind the
+ * long ones: each is linked only once translated, and never more of them than the browser has threads for.
+ */
 const WORKER = /* js */ `
 onmessage = ({ data: { extensions, programs, front } }) => {
   const gl = new OffscreenCanvas(4, 4).getContext('webgl2', {
@@ -20,30 +24,44 @@ onmessage = ({ data: { extensions, programs, front } }) => {
   });
   const known = gl && extensions.map((e) => gl.getExtension(e)) && gl.getExtension('KHR_parallel_shader_compile');
   if (!known) return postMessage(-1);
+  const done = known.COMPLETION_STATUS_KHR, vertices = new Map(), total = programs.length;
   const shader = (type, text) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, text);
     gl.compileShader(s);
     return s;
   };
-  let next = 0, under = [];
+  const vertex = (text) => {
+    if (!vertices.has(text)) vertices.set(text, shader(gl.VERTEX_SHADER, text));
+    return vertices.get(text);
+  };
+  // the page needs the short programs of the start in its first second: they go before the long ones, alone
+  const long = programs.findIndex(([, fragment]) => fragment.length > 8000), start = long < 0 ? total : long;
+  let next = 0, finished = 0, translating = [], linking = [];
   const turn = () => {
-    under = under.filter(([k, p]) => {
-      if (!gl.getProgramParameter(p, known.COMPLETION_STATUS_KHR)) return true;
+    linking = linking.filter(([k, p]) => {
+      if (!gl.getProgramParameter(p, done)) return true;
       gl.getProgramParameter(p, gl.LINK_STATUS); // only now does the browser keep it
+      finished++;
       postMessage(k);
       return false;
     });
-    while (under.length < front && next < programs.length) {
-      const [vertex, fragment, attributes] = programs[next], p = gl.createProgram();
-      gl.attachShader(p, shader(gl.VERTEX_SHADER, vertex));
-      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fragment));
+    const early = finished < start, last = early ? start : total;
+    while (next < last && (early || translating.length < 4)) {
+      const [v, f, attributes] = programs[next], p = gl.createProgram(),
+        shaders = [vertex(v), shader(gl.FRAGMENT_SHADER, f)];
+      for (const s of shaders) gl.attachShader(p, s);
       for (const [i, name] of attributes) gl.bindAttribLocation(p, i, name);
-      gl.linkProgram(p);
-      under.push([next++, p]);
+      translating.push([next++, p, shaders]);
     }
+    translating = translating.filter(([k, p, shaders]) => {
+      if (linking.length >= front || !shaders.every((s) => gl.getShaderParameter(s, done))) return true;
+      gl.linkProgram(p);
+      linking.push([k, p]);
+      return false;
+    });
     gl.flush();
-    if (under.length) setTimeout(turn, 4);
+    if (finished < total && !gl.isContextLost()) setTimeout(turn, early ? 4 : 20);
     else postMessage(-1);
   };
   turn();
@@ -96,8 +114,8 @@ export class PreparedPrograms {
       for (const p of entries[k].waiting) this.link(p);
     };
     worker.onerror = () => this.stop();
-    // some cores stay free for the page
-    const front = Math.max(4, Math.min(12, (navigator.hardwareConcurrency || 8) - 6));
+    // the browser compiles with one thread less than there are cores, and each program takes two of them
+    const front = Math.max(2, Math.min(6, (((navigator.hardwareConcurrency || 8) - 1) >> 1) - 1));
     worker.postMessage({ extensions, programs: texts, front });
     URL.revokeObjectURL(home);
   }

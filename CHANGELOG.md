@@ -24,6 +24,7 @@ To upgrade a level that calls `landscape()`: the centre and the trees are now op
 ### Fixed
 
 - Water, seen from its banks, no longer takes the shade of the nooks of its bottom, which drew a straight line across the lake where the bottom ends. Reflections there are clearer.
+- With `programs`, a first launch no longer freezes the browser for up to 20 seconds while the longest materials compile.
 - Light sent back by the water no longer leaves stains behind the cracks of a closed door.
 - The nooks of a level (`nook`) no longer receive light from the sky, which made the doors at their end far too bright.
 - Walking past an object no longer leaves copies of it on the scenery it uncovers, most visible in the shade.
