@@ -22,6 +22,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Light dances on the walls: the sun, the moon and the flashlight bounce off the water, and the steps of the player ripple through the pattern. It is on for every level with water; `water.shimmer` sets the slope of the waves, 0 turns it off, and the `bounce` hook hides what a deck covers.
 - A level grades its image like a photograph: `grading` is now called at every image with the place of the eye, the flashlight and the closed rooms, and can set the exposure, the white balance, the contrast, the tones of the shadows and of the lights, and a whole recipe for the night. `daylight` sets the strength of the sun, the colour of the moon, the mist and the light shafts of an hour.
 - The rooms seen from outside have their own exposure, `indoors` in the grading: an open door is no longer a black hole. `look.haze: 0` gives clear air, which only pales towards the sun.
+- Real night skies: thousands of faint stars, a few bright ones, hidden by the clouds. By day, whiter clouds on a deeper blue; `sky.sunlit`, `sky.shaded` and `sky.blue` set them.
+- The trees of `landscape()` shade themselves: light crosses their leaves from the side the sun is on. Their atlas is twice as fine.
 
 ### Changed
 

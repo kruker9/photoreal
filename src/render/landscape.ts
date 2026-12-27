@@ -21,19 +21,20 @@ const image = async (b: Blob, srgb: boolean, wrap: T.Wrapping, aniso = 8) => {
   t.needsUpdate = true;
   return t;
 };
-/** Photographed sky (clouds) and tree atlas. */
-export type Landscape = { sky: T.Texture; treesC: T.Texture; treesN: T.Texture };
+/** Photographed sky (clouds) and tree atlas: colour, relief, and how much light crosses the leaves to each point. */
+export type Landscape = { sky: T.Texture; treesC: T.Texture; treesN: T.Texture; treesO: T.Texture };
 export const loadLandscape = async (url: string): Promise<Landscape> => {
   const d = await download(url),
     h = new DataView(d).getUint32(0, true),
     t = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, h))) as Record<string, [number, number]>,
     b = (n: string) => new Blob([new Uint8Array(d, 4 + h + t[n][0], t[n][1])], { type: 'image/webp' });
-  const [sky, treesC, treesN] = await Promise.all([
+  const [sky, treesC, treesN, treesO] = await Promise.all([
     image(b('sky'), false, T.RepeatWrapping),
     image(b('trees_c'), true, T.ClampToEdgeWrapping),
     image(b('trees_n'), false, T.ClampToEdgeWrapping),
+    image(b('trees_o'), false, T.ClampToEdgeWrapping),
   ]);
-  return { sky, treesC, treesN };
+  return { sky, treesC, treesN, treesO };
 };
 
 const MIST = /* glsl */ `
@@ -49,10 +50,24 @@ in vec3 vW;
 uniform sampler2D uClouds;
 uniform vec3 uNua;
 uniform vec4 uNu;
+uniform vec3 uAir; // by day: sun on the clouds, light of the sky on them, blue of the sky
+// many faint stars, few bright ones, one pixel wide whatever the size of the image
+vec3 stars(vec3 d) {
+  const float K = 210.;
+  float e = asin(clamp(d.y, 0., 1.)) * K, l = floor(e), ce = cos((l + .5) / K);
+  vec2 g = vec2(atan(d.z, d.x) * K * ce, e), i = floor(g), f = fract(g);
+  float h = h12(i + 3.7);
+  if (h > .034) return vec3(0.);
+  vec2 q = f - vec2(h12(i + 11.3), h12(i + 27.1)) * .7 - .15;
+  float r = max(length(fwidth(d)) * K * .5, .08), m = h12(i + 41.9), b = .03 + .42 * pow(m, 18.) + .09 * pow(m, 4.);
+  return mix(vec3(1., .86, .72), vec3(.78, .88, 1.), h12(i + 5.3)) * b * exp(-dot(q, q) / (r * r) * 1.6)
+    * (1. + .22 * sin(uTime * 5. + m * 90.)) * smoothstep(.02, .22, d.y);
+}
 void main() {
   vec3 d = normalize(vW);
   vec3 c = clearSky(d);
-  float el = asin(clamp(d.y, 0., 1.)) * 57.29578;
+  float el = asin(clamp(d.y, 0., 1.)) * 57.29578, day = (1. - uNight) * smoothstep(.02, .4, uSunDir.y), veil = 0.;
+  c *= mix(vec3(1.), vec3(.66, .9, 1.16), uAir.z * day * smoothstep(-.02, .5, d.y));
   if (el > .8) {
     vec2 u = vec2(atan(d.z, d.x) * .15915494 - uNu.x + .5 + uTime * uNu.y, sqrt(el / 90.));
     vec2 gx = dFdx(u), gy = dFdy(u);
@@ -62,10 +77,14 @@ void main() {
     float a = n.r * smoothstep(1.2, 6., el) * uNu.z, k = clamp(n.g / max(1. - n.g, .12), 0., 3.) * .62,
       m = max(dot(d, uSunDir), 0.);
     // cloud: ambient sky below, sun above, thin edges that catch fire near the sun
-    vec3 am = mix(uSkyHor, uSkyZen, .45) * (.42 + .36 * k) * mix(1., .75, uNight),
-      so = uNua * k * (.055 + .05 * pow(m, 3.) + .30 * pow(m, 18.) * (1. - .72 * a) + .9 * pow(m, 160.) * (1. - a));
+    vec3 am = mix(uSkyHor, uSkyZen, .45) * (.42 + .36 * k) * mix(mix(1., uAir.y, day), .75, uNight),
+      so = uNua * k * mix(1., uAir.x, day) * (.055 + .05 * pow(m, 3.) + .30 * pow(m, 18.) * (1. - .72 * a) + .9 * pow(m, 160.) * (1. - a));
     c = mix(c, am + so, a);
+    veil = a;
   }
+  if (uNight > .01) c += stars(d) * uNight * pow(1. - veil, 5.);
+  // seen from a room, the sky escapes the warmth given to the indoors
+  c *= mix(vec3(1.), vec3(.85, 1., 1.2), uAir.z * day * (1. - uOutdoorExposure));
   oCol = vec4(c * uOutdoorExposure, 0.);
 }
 `;
@@ -77,7 +96,8 @@ uniform float uTime;
 out vec2 vU;
 out vec3 vW;
 out vec3 vI;
-flat out vec2 vX;
+flat out vec3 vX;
+out float vH;
 invariant gl_Position;
 void main() {
   vec2 v = normalize(cameraPosition.xz - aP.xz);
@@ -89,14 +109,15 @@ void main() {
   vU = (aR.xy + vec2(position.x + .5, 1. - position.y) * aR.zw) / 2048.;
   vW = p;
   vI = aI.yzw;
-  vX = v;
+  vX = vec3(v, f);
+  vH = position.y;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }
 `;
 const THRESHOLD = /* glsl */ `
 uniform sampler2D uTreeC;
 float al(vec2 u) {
-  vec2 d = fwidth(u) * 2048.;
+  vec2 d = fwidth(u) * vec2(textureSize(uTreeC, 0));
   float l = max(0., log2(max(d.x, d.y)));
   return texture(uTreeC, u, -.5).a - .44 / (1. + .30 * l);
 }
@@ -117,21 +138,27 @@ const TREE_FRAG =
 layout(location = 0) out highp vec4 oCol;
 in vec2 vU;
 in vec3 vW, vI;
-flat in vec2 vX;
-uniform sampler2D uTreeN;
+flat in vec3 vX;
+in float vH;
+uniform sampler2D uTreeN, uTreeO;
 void main() {
   if (al(vU) < 0.) discard;
-  vec4 c = texture(uTreeC, vU, -.5), q = texture(uTreeN, vU, -.5);
+  vec4 c = texture(uTreeC, vU, -.5), q = texture(uTreeN, vU, -.5), o = max(texture(uTreeO, vU, -.5), .004);
   vec2 xy = q.xy * 2. - 1.;
-  vec3 T = vec3(vX.x, 0., vX.y), Rr = vec3(vX.y, 0., -vX.x);
+  vec3 T = vec3(vX.x, 0., vX.y), Rr = vec3(vX.y, 0., -vX.x) * vX.z;
   vec3 n = normalize(Rr * xy.x + vec3(0., 1., 0.) * xy.y + T * sqrt(max(1. - dot(xy, xy), .02)));
   float fe = q.w;
-  vec3 a = c.rgb * mix(vec3(1.), mix(vec3(.62, .72, .46), vec3(.98, .92, .62), vI.x), fe) * vI.y;
+  vec3 a = c.rgb * mix(vec3(1.), mix(vec3(.56, .74, .66), vec3(.86, .90, .72), vI.x), fe) * vI.y;
+  a = mix(vec3(lum(a)), a, .8) * mix(.62, .6, fe);
   vec3 V = normalize(cameraPosition - vW);
   float nl = dot(n, uSunDir), ds = max(dot(-V, uSunDir), 0.);
-  vec3 col = a * outdoorE(normalize(n + vec3(0., .25, 0.))) * q.z
-    +uSunCol * a / PI * (max(nl * .8 + .2 * fe, 0.) * mix(.35, 1., q.z) + fe * vec3(1.25, 1.15, .5)
-    * (max(-nl, 0.) * .35 + .55 * pow(ds, 5.)) * q.z);
+  // the tree shades itself: share of the light that crosses its leaves to this point, measured once in five directions
+  vec3 S = vec3(dot(uSunDir, Rr), uSunDir.y, dot(uSunDir, T)), S2 = S * S;
+  float tr = pow(S.x > 0. ? o.r : o.g, S2.x) * pow(o.b, S2.y) * pow(S.z > 0. ? o.a : max(q.z, .004), S2.z),
+    ci = (.05 + .48 * o.b + .24 * o.a + .18 * (o.r + o.g) + .12 * q.z) * mix(.6, 1., smoothstep(.05, .62, vH));
+  vec3 col = a * outdoorE(normalize(n + vec3(0., .35, 0.))) * ci
+    + uSunCol * a / PI * 1.25 * tr * (mix(max(nl, 0.), .3 + .75 * max(nl, 0.), fe)
+    + fe * vec3(1.25, 1.12, .48) * (.22 * max(-nl, 0.) + .5 * pow(ds, 6.)));
   col = mist(col, vW);
   oCol = vec4(col * uOutdoorExposure, 0.);
 }
@@ -177,7 +204,7 @@ void main() {
   float bo = (1. - pre) * (1. - roc) * smoothstep(4., 22., vD);
   vec3 n = normalize(N - vec3(cx - c0, 0., cz - c0) * (4.2 * k * bo) - vec3(g3 - .5, 0., g2 - .5) * .35);
   vec3 a = mix(vec3(.030, .047, .022), vec3(.052, .070, .028), g3) * (.55 + .9 * mix(.5, max(c0, 0.), k));
-  a = mix(a, vec3(.095, .115, .042) * (.7 + .6 * g3), pre);
+  a = mix(a, vec3(.078, .092, .042) * (.65 + .7 * g3) * (.8 + .4 * g2), pre);
   a = mix(a, vec3(.17, .16, .145) * (.55 + .8 * g2), roc);
   a = mix(mix(vec3(.12, .105, .07), vec3(.075, .09, .035), smoothstep(2., 9., vD)) * (.6 + .8 * g3), a,
     smoothstep(3., 16., vD));
@@ -214,13 +241,13 @@ export type Woods = { p: number[]; i: number[] };
 export function landscape(
   terrain: T.BufferGeometry,
   wood: Woods,
-  tx: Pick<Landscape, 'treesC' | 'treesN'>,
+  tx: Pick<Landscape, 'treesC' | 'treesN' | 'treesO'>,
   { uniforms: G, common: COMMON }: { uniforms: Uniforms; common: string },
   /** Where the player stands: the forest is split into sectors around this point. */
   [cx, cz]: [number, number] = [0, 0],
   atlas = TREES,
 ): CustomMesh[] {
-  const shared = { ...G, uTreeC: { value: tx.treesC }, uTreeN: { value: tx.treesN } },
+  const shared = { ...G, uTreeC: { value: tx.treesC }, uTreeN: { value: tx.treesN }, uTreeO: { value: tx.treesO } },
     base = { glslVersion: T.GLSL3, depthFunc: T.LessEqualDepth } as const,
     L: CustomMesh[] = [];
   {

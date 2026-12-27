@@ -385,7 +385,19 @@ export interface Level {
   /** Wall outside the collision boxes hit by the flashlight beam; writes its normal. */
   wall?(x: number, y: number, z: number, normal: T.Vector3): boolean;
   /** The photographed sky of the level; otherwise a computed sky. */
-  sky?: { clouds: T.Texture; offset?: number; drift?: number; density?: number };
+  sky?: {
+    clouds: T.Texture;
+    offset?: number;
+    drift?: number;
+    density?: number;
+    /** By day: gain of the sun on the clouds, then of the light of the sky on them, 2.6 and 1.6 by default. */
+    sunlit?: number;
+    shaded?: number;
+    /** Deeper blue of the open sky, 0 to 1: 0.6 by default. */
+    blue?: number;
+  };
+  /** Panes: tint of what is seen through them, and how clear they are, 0 to 1. Neutral and clear by default. */
+  glass?: { tint: V3; clear: number };
   glsl?: Hooks;
   /** Uniforms of the level, added to the engine's (or replacing them). */
   uniforms?: Uniforms;

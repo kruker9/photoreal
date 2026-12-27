@@ -849,6 +849,7 @@ export async function createEngine<L extends Level>(
     },
     (m) => engine?.moverChanged(m),
     r,
+      uAir: { value: new T.Vector3(sky?.sunlit ?? 2.6, sky?.shaded ?? 1.6, sky ? (sky.blue ?? 0.6) : 0) },
   );
   warmer.stage(stage);
   await progress('indirect light', 0.35);

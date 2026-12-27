@@ -184,11 +184,7 @@ vec3 clearSky(vec3 d) {
   if (uNight < .5) c += uSunCol * smoothstep(.99985, .99996, s) * 60.;
   if (uNight > .01) {
     float m = max(dot(d, uMoonDir), 0.);
-    vec2 g = vec2(atan(d.z, d.x) * 180., asin(clamp(d.y, -1., 1.)) * 180.);
-    vec2 id = floor(g);
-    float st = step(.9965, h12(id)) * smoothstep(.45, .1, length(fract(g) - .5));
-    c += uNight * (vec3(.75, .85, 1.) * (smoothstep(.99988, .99992, m) * 5. + pow(m, 700.) * .16 + pow(m, 40.) * .012)
-      +st * .12 * h12(id + 7.) * step(0., d.y));
+    c += uNight * vec3(.75, .85, 1.) * (smoothstep(.99988, .99992, m) * 5. + pow(m, 700.) * .16 + pow(m, 40.) * .012);
   }
   return c;
 }
