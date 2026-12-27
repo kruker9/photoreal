@@ -997,7 +997,10 @@ export async function createEngine<L extends Level>(
     image = new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
     warmer = new Warmer(r);
   // a check compiles only what it draws
-  if (!test) warmer.passes([...compiler.programsAhead(), ...Object.values(image.m), ...shadows.passes]);
+  if (!test) {
+    warmer.passes([...compiler.programsAhead(), ...Object.values(image.m), ...shadows.passes]);
+    if (shimmer) warmer.start(shimmer.scene); // a game that opens at night would otherwise stall at sunrise
+  }
   await progress('building the scene', 0.25);
   let engine: Engine<L> | null = null;
   const stage = new Stage(

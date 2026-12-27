@@ -76,7 +76,7 @@ export function joined(sheets: readonly (readonly number[])[]): number[][] {
  */
 export class Shimmer {
   private rt: T.WebGLRenderTarget;
-  private scene = new T.Scene();
+  readonly scene = new T.Scene();
   private cam = new T.Camera();
   readonly material: T.ShaderMaterial;
   constructor(
