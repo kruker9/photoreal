@@ -581,8 +581,9 @@ export class Engine<L extends Level = Level> {
     light: Promise<unknown>,
     rest: Promise<unknown>,
   ) {
-    const { probes, camera, player, flashlight } = this,
-      pieces = this.pieces();
+    const { probes, camera, player, flashlight } = this;
+    this.act(0); // the level puts its moving parts in their place
+    const pieces = this.pieces();
     let waiting = true;
     const arrived = () => (waiting = false);
     rest.then(arrived, arrived);
@@ -590,6 +591,7 @@ export class Engine<L extends Level = Level> {
       player.mob = pieces;
       this.editWorld([]);
     }
+    this.retracePending = false;
     await Promise.race([light, rest]);
     while (probes && probes.trace(5) < 1) await nextTask();
     player.update(0.001, camera);

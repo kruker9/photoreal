@@ -71,6 +71,7 @@ export class Mover {
   }
   /** Moves the part, or one of its copies; shadows, light and reflections follow. */
   place(m: T.Matrix4, copy = 0) {
+    if (this.places[copy].equals(m)) return;
     this.places[copy].copy(m);
     this.follow(copy);
     this.notify(this);
