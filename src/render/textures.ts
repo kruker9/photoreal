@@ -80,9 +80,16 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D tC, tN, tH;
 uniform float uPass;
+uniform vec3 uFill; // share of the side of each texture that its image covers
+uniform float uTexel;
+// images come first row on top, and may be smaller than the layer: turning and scaling them here costs nothing,
+// whereas the browser does it on the main thread
+vec2 at(float k) {
+  return min(vec2(vUv.x, 1. - vUv.y) * k, k - .5 * uTexel);
+}
 void main() {
-  vec3 h = texture2D(tH, vUv).rgb;
-  gl_FragColor = uPass < .5 ? vec4(texture2D(tC, vUv).rgb, h.r) : vec4(texture2D(tN, vUv).rgb, h.g);
+  vec3 h = texture2D(tH, at(uFill.z)).rgb;
+  gl_FragColor = uPass < .5 ? vec4(texture2D(tC, at(uFill.x)).rgb, h.r) : vec4(texture2D(tN, at(uFill.y)).rgb, h.g);
 }
 `;
 
@@ -96,10 +103,7 @@ const read = async (url: string, priority?: RequestPriority): Promise<Pack> => {
 const RAW = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const;
 const decode = ({ d, o, h }: Pack, k: string) => {
   const [a, n] = h[k];
-  return createImageBitmap(new Blob([new Uint8Array(d, o + a, n)], { type: 'image/avif' }), {
-    imageOrientation: 'flipY',
-    ...RAW,
-  });
+  return createImageBitmap(new Blob([new Uint8Array(d, o + a, n)], { type: 'image/avif' }), RAW);
 };
 const image = async (p: Pack, k: string, srgb: boolean) => {
   const t = new T.Texture((await decode(p, k)) as any);
@@ -147,7 +151,14 @@ function stack(r: T.WebGLRenderer, size: number, layers: number, source: Source,
   const m = new T.ShaderMaterial({
     vertexShader: FSV,
     fragmentShader: FUSION,
-    uniforms: { tC: { value: null }, tN: { value: null }, tH: { value: null }, uPass: { value: 0 } },
+    uniforms: {
+      tC: { value: null },
+      tN: { value: null },
+      tH: { value: null },
+      uPass: { value: 0 },
+      uFill: { value: new T.Vector3(1, 1, 1) },
+      uTexel: { value: 1 / size },
+    },
     depthTest: false,
     depthWrite: false,
   });
@@ -217,14 +228,17 @@ async function replace(
     levels = Math.log2(size) + 1;
   const fetch = async (l: number) => {
     const [p, k] = await source(l);
-    return Promise.all(['c', 'n', 'h'].map((x) => decode(p, k + x)));
+    return Promise.all(
+      ['c', 'n', 'h'].map(async (x) => {
+        const i = await decode(p, k + x);
+        // larger than the layers, when the game asks for small ones
+        return i.width > size ? createImageBitmap(i, { ...RAW, resizeWidth: size, resizeHeight: size }) : i;
+      }),
+    );
   };
   const send = async (image: ImageBitmap, t: T.Texture) => {
-    // an image of another size would need to be scaled: the browser does it, away from the main thread
-    const o = { ...RAW, resizeWidth: size, resizeHeight: size },
-      whole = image.width === size && image.height === size ? image : await createImageBitmap(image, o);
-    for (let y = 0; y < size && alive(); y += STRIP) {
-      const strip = await createImageBitmap(whole, 0, y, size, Math.min(STRIP, size - y), RAW);
+    for (let y = 0; y < image.height && alive(); y += STRIP) {
+      const strip = await createImageBitmap(image, 0, y, image.width, Math.min(STRIP, image.height - y), RAW);
       await breathe();
       if (!alive()) return;
       r.state.activeTexture(gl.TEXTURE0);
@@ -234,7 +248,6 @@ async function replace(
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, strip);
       strip.close();
     }
-    if (whole !== image) whole.close();
     image.close();
   };
   let ahead = fetch(0);
@@ -242,12 +255,14 @@ async function replace(
     const images = await ahead;
     // decoded while this one is being sent
     if (l + 1 < layers) (ahead = fetch(l + 1)).catch(() => {});
+    const fill = images.map((i) => i.width / size);
     for (const [i, image] of images.entries()) await send(image, received[i].texture);
     for (const [i, t] of targets.entries()) {
       await breathe();
       if (!alive()) return;
       ['tC', 'tN', 'tH'].forEach((u, j) => (m.uniforms[u].value = received[j].texture));
       m.uniforms.uPass.value = i;
+      m.uniforms.uFill.value.fromArray(fill);
       blit(r, m, assembled[i]); // its smaller versions are made at the end of this pass
       r.setRenderTarget(null);
       r.state.activeTexture(gl.TEXTURE0);
