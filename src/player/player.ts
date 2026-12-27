@@ -25,6 +25,8 @@ export class Player {
   phase = 0;
   amp = 0;
   keys = new Set<string>();
+  /** Walk asked by a finger or a gamepad: x to the right, y forward, length 1 at most. Pushed all the way: run. */
+  stick = new T.Vector2();
   sensitivity = 1;
   body = 1;
   onStep: (e: StepEvent) => void = () => {};
@@ -148,7 +150,13 @@ export class Player {
     const l = Math.hypot(f, r) || 1;
     f /= l;
     r /= l;
-    const run = on('ShiftLeft', 'ShiftRight') && f > 0,
+    const { stick } = this,
+      pushed = stick.length() > 0.12;
+    if (pushed) {
+      f = stick.y;
+      r = stick.x;
+    }
+    const run = f > 0 && (pushed ? stick.length() > 0.97 && f > 0.8 : on('ShiftLeft', 'ShiftRight')),
       cr = on('KeyC', 'ControlLeft');
     this.crouch += ((cr ? 1 : 0) - this.crouch) * (1 - Math.exp(-dt * 9));
     this.wade = this.terrain.wadeDepth?.(this.pos.x, this.pos.z, this.pos.y) ?? 0;

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { FramePacer } from './pacer';
 import { triangles } from './geometry/triangles';
-import { Controls } from './player/controls';
+import { Controls, type Listeners } from './player/controls';
 import { Body } from './player/body';
 import { Player } from './player/player';
 import { Flashlight, type Carrier } from './player/flashlight';
@@ -41,6 +41,10 @@ export interface Options {
   onPlayingChange?(playing: boolean): void;
   /** A key pressed during play. F already toggles the flashlight. */
   onKey?(code: string): void;
+  /** The graphics card gave up: driver restarted, memory exhausted. The image is frozen; dispose() and create again. */
+  onLost?(): void;
+  /** On a touch screen, the stick under the left thumb, to draw it: centre and offset in pixels; null once released. */
+  onStick?: Listeners['onStick'];
   /** After every frame. */
   onFrame?(dt: number, pending: number): void;
   settings?: Partial<Settings>;
@@ -62,6 +66,16 @@ const f = (value: number) => ({ value }),
   v3 = (x = 0, y = 0, z = 0) => ({ value: new T.Vector3(x, y, z) }),
   v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new T.Vector4(x, y, z, w) }),
   list = <A>(n: number, g: () => A) => ({ value: Array.from({ length: n }, g) });
+/** Does CSS give the canvas its size? Otherwise its size in the page follows its number of pixels. */
+const sizedByPage = (c: HTMLCanvasElement) => {
+  const { width, height } = c,
+    before = c.clientWidth;
+  c.width = width + 64;
+  const sized = c.clientWidth === before;
+  c.width = width;
+  c.height = height;
+  return sized;
+};
 /** Passes of the indirect light before a photograph. */
 const GATHERED = 32;
 const nextTask = () => new Promise<void>((ok) => setTimeout(ok, 0));
@@ -100,9 +114,15 @@ export class Engine<L extends Level = Level> {
   /** Path of the sun and the moon over this level. */
   readonly celestial: Celestial;
   private motion: Motion;
+  private sized: boolean | null = null;
   private last = 0;
   /** The loop waits: a photograph is being taken. */
-  private paused = false;
+  private busy = false;
+  private waiting = false;
+  /** Is any part of the canvas on screen? */
+  private seen = true;
+  private closed = false;
+  private watch: IntersectionObserver | null = null;
 
   /** @internal Use createEngine(). */
   constructor(
@@ -122,6 +142,11 @@ export class Engine<L extends Level = Level> {
     readonly character: Character | null,
   ) {
     this.settings = image.settings;
+    o.canvas.addEventListener('webglcontextlost', () => {
+      if (this.closed) return;
+      this.r.setAnimationLoop(null);
+      o.onLost?.();
+    });
     this.camera.far = level.look?.viewDistance ?? 9000;
     this.celestial = new Celestial(level.sun);
     this.motion = new Motion(stage.movers.values());
@@ -141,6 +166,7 @@ export class Engine<L extends Level = Level> {
         }
         o.onKey?.(c);
       },
+      onStick: o.onStick,
     });
     player.onStep = (e) => {
       const s = level.footstep?.(e.x, e.z, e.y) ?? 'gravel';
@@ -384,15 +410,13 @@ export class Engine<L extends Level = Level> {
   }
 
   // ---------------- loop ----------------
-  /** Image size, from the screen. */
+  /** Image size: that of the canvas in the page, or of the window when CSS does not size the canvas. */
   size(): [number, number] {
-    const d = this.o.test
-        ? 1
-        : this.resolution === 'screen'
-          ? Math.min(devicePixelRatio, 2)
-          : this.resolution / innerWidth,
-      w = Math.round(innerWidth * d),
-      h = Math.round(innerHeight * d);
+    const { clientWidth: cw, clientHeight: ch } = this.o.canvas,
+      [W, H] = cw && ch && (this.sized ??= sizedByPage(this.o.canvas)) ? [cw, ch] : [innerWidth, innerHeight],
+      d = this.o.test ? 1 : this.resolution === 'screen' ? Math.min(devicePixelRatio, 2) : this.resolution / W,
+      w = Math.round(W * d),
+      h = Math.round(H * d);
     this.r.setPixelRatio(1);
     this.r.setSize(w, h, false);
     return [w, h];
@@ -457,7 +481,7 @@ export class Engine<L extends Level = Level> {
   async photograph(w: number, h: number, images = 64): Promise<Blob> {
     const { r, image, timeScale } = this,
       canvas = r.domElement;
-    this.paused = true;
+    this.busy = true;
     this.timeScale = 0;
     try {
       r.setPixelRatio(1);
@@ -477,16 +501,52 @@ export class Engine<L extends Level = Level> {
     } finally {
       image.still = 0;
       this.size();
-      this.paused = false;
+      this.busy = false;
       this.timeScale = timeScale;
     }
   }
-  /** Starts the frame loop. */
+  /** The loop stops: nothing moves, nothing is drawn, and the sound falls silent. */
+  get paused() {
+    return this.waiting;
+  }
+  set paused(b: boolean) {
+    this.waiting = b;
+    this.hush();
+  }
+  /** Off screen, the engine rests too. */
+  private get resting() {
+    return this.waiting || !this.seen;
+  }
+  private hush() {
+    if (this.resting) this.sound.ctx?.suspend();
+    else this.sound.ctx?.resume();
+  }
+  /** Ends the engine and gives back all the video memory. The canvas cannot be used again: remove it from the page. */
+  dispose() {
+    if (this.closed) return;
+    this.closed = true;
+    this.watch?.disconnect();
+    this.r.setAnimationLoop(null);
+    this.controls.dispose();
+    this.sound.ctx?.close();
+    this.r.dispose();
+    this.r.forceContextLoss();
+  }
+  /** Starts the frame loop. It rests while the canvas is off screen. */
   start() {
     const { r, player, pacer, controls, sound } = this;
     this.last = performance.now();
+    this.watch ??= new IntersectionObserver((e) => {
+      this.seen = e[e.length - 1].isIntersecting;
+      this.hush();
+    });
+    this.watch.observe(this.o.canvas);
     r.setAnimationLoop((t) => {
-      if (this.paused) return;
+      if (this.busy) return;
+      if (this.resting) {
+        this.last = t;
+        return;
+      }
       const pending = t - this.last;
       if (!controls.playing && !this.benchmark && pending < 32) return; // menu: 30 frames per second are enough
       if (!pacer.ready(pending)) return;

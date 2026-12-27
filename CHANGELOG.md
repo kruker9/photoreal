@@ -14,6 +14,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `look.dampness`: wet floors, darker and glossier, with wider puddles.
 - Blue hour: after sunset the sky turns deep blue, fills the shadows, and the eye opens. `evening: 0` in the grading keeps the daytime response. `engine.celestial.elevation(hour)` gives the height of the sun.
 - Binary files of a level may be gzipped, whatever the web server: the engine recognises them. `download` does the same for your own files.
+- A scene can live inside an ordinary page: the image takes the size CSS gives the canvas, the engine rests off screen or when `engine.paused` is set, `engine.dispose()` ends it and gives back the video memory, and `onLost` tells when the graphics card gives up.
+- Fingers: a stick under the left thumb, the view under the right. `onStick` tells where to draw the stick, `player.stick` also takes a gamepad.
 
 ### Changed
 
@@ -23,6 +25,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Default tones are darker and closer to a photograph: deeper shadows, less blue, no halo around bright patches, gentler sharpening. A level with its own `grading` keeps its exposure and tint.
 - The `flame` recipe burns with the light it surrounds, whichever its number, with a white-hot heart.
 - Night has quieter tones: navy shadows that stay readable, warm lamps that keep their colour, thinner mist.
+- Outside play, the keyboard belongs to the page: the engine no longer blocks Space, Tab or the arrows.
 
 ### Fixed
 
