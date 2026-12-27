@@ -860,6 +860,13 @@ export const RECIPES: Record<string, Recipe> = {
   float mo = vW.y < uWaterY + .02 && water(vW) > 0 ? smoothstep(.02, .0, vW.y - uWaterY) : 0.;
   s.alb *= 1. - .45 * mo;
   s.ro = mix(s.ro, .18, mo);
+#else
+  // a stone at the edge of the water is wet, up to a hand above it
+  if (vW.y < uWaterY + .25 && water(vW) > 0) {
+    float mo = smoothstep(.13, .0, vW.y - uWaterY - .12 * g);
+    s.alb *= 1. - .5 * mo;
+    s.ro = mix(s.ro, .3, mo);
+  }
 #endif
 `,
   },

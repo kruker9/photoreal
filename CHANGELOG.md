@@ -82,6 +82,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A patch of sun keeps the texture of the floor instead of turning into a flat bright shape: it is taken from the darker of the three exposures that make the image.
 - Flames dim little by little from sunset on, as the eye opens, instead of all at once at night.
 - Objects keep their full version farther on tall images, and as far as needed in a photograph.
+- Stones and other scanned objects are wet a hand above the water they stand in.
 
 ### Fixed
 
