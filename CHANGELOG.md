@@ -4,6 +4,12 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+The light of a whole evening: stained glass, lanterns that cast their shadows, water that sends the sun back, real nights. A first launch is far shorter, and a scene fits in a web page.
+
+To upgrade, rename three settings of `water`: `absorption` is now `pool.sunlight`, `pool` is `pool.colour`, `uncapped` is `open.colour`. Default tones and nights are darker; a level with its own `grading` keeps its exposure and its tint.
+
 ### Added
 
 - Posters, murals and signs laid on walls, worn with their support: `world.decals`.
