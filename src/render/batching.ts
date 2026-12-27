@@ -27,6 +27,8 @@ const sphereOf = (g: T.BufferGeometry) => {
 export class Batching {
   /** Limit of the pass under way, for the batches that follow it (shadows of the flashlight). */
   reach: { p: T.Vector3; r: number } | null = null;
+  /** Does the pass under way show what is only drawn up close? Otherwise the version for the distance stands in. */
+  close = false;
   readonly gl: WebGL2RenderingContext;
   readonly ext: any;
   private view = new T.Frustum();
@@ -46,11 +48,12 @@ export class Batching {
       this.eye.setFromMatrixPosition(camera.matrixWorld);
     };
   }
-  /** Is it in view, and within the limits? near: distance beyond which it disappears, 0 for none. */
-  sees({ sphere: s }: Zone, bounded: boolean, near = 0) {
+  /** Is it in view, and within the limits? It is shown between the distances `from` and `near`, 0 for no limit. */
+  sees({ sphere: s }: Zone, bounded: boolean, near = 0, from = 0) {
     return (
       !(bounded && this.reach && s.center.distanceTo(this.reach.p) >= this.reach.r) &&
       !(near && s.center.distanceTo(this.eye) >= near) &&
+      !(from && this.close && s.center.distanceTo(this.eye) < from) &&
       this.view.intersectsSphere(s)
     );
   }
@@ -217,13 +220,14 @@ export class Copies {
   }
 }
 
-/** Copies that do not change version, sorted by zones. near: distance beyond which they disappear, 0 for none. */
+/** Copies that do not change version, sorted by zones and shown between two distances, 0 for no limit. */
 export function scattered(
   batching: Batching,
   m: T.Material,
   items: { geo: T.BufferGeometry; m: ArrayLike<number>; c: ArrayLike<number> }[],
   size: [number, number],
   near: number,
+  from: number,
 ): Copies {
   const zones: { shape: number; first: number; ids: number[]; sphere: T.Sphere }[] = [],
     total = items.reduce((s, it) => s + it.m.length / 16, 0),
@@ -264,6 +268,6 @@ export function scattered(
   for (let i = 0; i < total; i++) o.picks[o.lists + i] = i;
   o.n = zones.length;
   o.send();
-  o.choose = () => zones.forEach((z, i) => (o.shown[i] = batching.sees(z, true, near) ? z.ids.length : 0));
+  o.choose = () => zones.forEach((z, i) => (o.shown[i] = batching.sees(z, true, near, from) ? z.ids.length : 0));
   return o;
 }

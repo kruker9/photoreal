@@ -24,7 +24,7 @@ export class Motion {
           uniforms: { ...this.shared, uNow: { value: mover.matrix }, uBefore: { value: before } },
           side: T.DoubleSide,
         }),
-        meshes = [...mover.piece.geos.values()].map((g) => new T.Mesh(g, material));
+        meshes = mover.meshes.map(({ o }) => new T.Mesh(o.geometry, material));
       for (const o of meshes) {
         o.frustumCulled = false;
         this.scene.add(o);
@@ -38,7 +38,10 @@ export class Motion {
     for (const { mover, before: b, meshes } of this.parts) {
       const moved = !cut && !mover.matrix.equals(b);
       any ||= moved;
-      for (const o of meshes) o.visible = moved;
+      meshes.forEach((o, i) => {
+        o.visible = moved;
+        o.geometry = mover.meshes[i].o.geometry;
+      });
     }
     if (any) {
       this.shared.tDep.value = depth;

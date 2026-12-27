@@ -139,8 +139,11 @@ export interface Instances {
   m: Float32Array | number[];
   c: Float32Array | number[];
   shadow: boolean;
-  /** Beyond this distance the object is no longer drawn. */
+  /** Beyond this distance the object is no longer drawn; nearer than `from` neither: another version takes over. */
   near?: number;
+  from?: number;
+  /** Is it worth drawing from here? For the plants of a garden that a closed door hides. */
+  active?(eye: T.Vector3): boolean;
   /** Takes part in the indirect light. */
   bake?: boolean;
   /** Lighter versions, and the on-screen radii (in pixels) below which they take over. */
@@ -166,6 +169,37 @@ export interface MovingPart {
   shadow?: boolean;
   /** Box at rest: it stops the indirect light and the player, and follows the part. For simple parts. */
   box?: Box;
+  /** Does the indirect light follow it? true by default; false for small things that never come to rest. */
+  light?: boolean;
+  /** Two lighter versions, with the same materials: for the part seen beyond 7, then 24 times its radius. */
+  lighter?: Map<string, T.BufferGeometry>[];
+}
+
+/** Something that floats. Its shape is a moving part, modelled around its own origin, z along its length. */
+export interface Floating {
+  /** Name of the moving part. */
+  part: string;
+  x: number;
+  z: number;
+  /** In radians. */
+  angle: number;
+  /** Its outline: a disc, or three along an axis of that half length, in metres. */
+  radius: number;
+  axis?: number;
+  /** Height of its origin above the water, and depth below it, in metres. */
+  height: number;
+  draught: number;
+  /** A small boat weighs 5, a ball 0.5. */
+  mass: number;
+  /** Rocking on calm water: pitch and roll, in radians. */
+  sway: readonly [number, number];
+  /** Radius of a ball, which rolls as it goes. */
+  ball?: number;
+}
+export interface Floats {
+  parts: Floating[];
+  /** Keeps a disc of that radius and draught in the water by moving p. Returns true if it touched an edge. */
+  banks(p: { x: number; z: number }, radius: number, draught: number): boolean;
 }
 
 /** A poster, a painting, a sign: an image laid flat on a support and worn with it. */
@@ -397,6 +431,8 @@ export interface Level {
   /** Viewpoint of the ambient reflections. */
   reflectionProbe: V3;
   water?: Water;
+  /** What drifts on the water, and moves aside when the player wades through. */
+  floats?: Floats;
   /** Sharp reflections: wet floors and water. If omitted, the water reflects wherever its sheets are. */
   mirrors?: { puddles?: Mirror; water?: Mirror };
   /** Floor height under (x, z), without props. y: height of the player. */

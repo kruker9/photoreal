@@ -31,6 +31,9 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Recipes `littered_floor`, `cast_iron`, `rope`, `paper` and `wax`; `plain` takes `metal`; scanned props can be thin cloth, and those that move take their grime along and darken at the waterline.
 - The player looks at their own body: with the eyes on the floor, the head draws back, the chest comes forward and the hands wait in front of the hips. `player.aim` and `player.autoMove` drive the player for a guided tour or a film.
 - New sounds, all synthesised: footsteps on `wood` and `grass`, a heavy door on its rail (`engine.sound.roll`), a thud and a knock heard from where they happen (`engine.sound.play`). In `ambience`: `lapping`, `birds` (an owl at night) and `fires` that crackle. `ambience` can be a function, asked at every image, to follow the place of the player.
+- Things float: `floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through, with rings on the water and a knock of wood.
+- Moving parts can have lighter versions for the distance (`lighter`), and small ones that never rest can leave the indirect light alone (`light: false`). Those out of view are no longer drawn.
+- Repeated objects: `from` and `near` hand over from one version to another by distance, `active` leaves out what cannot be seen from here.
 
 ### Changed
 

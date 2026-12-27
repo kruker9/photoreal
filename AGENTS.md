@@ -35,6 +35,7 @@ Run `check` and `format` before every commit.
 | `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader, several recipes per program), `cases` (keeps the recipes of one program apart) |
 | `src/{device,quality,pacer}.ts` | what the machine can do: check before loading, automatic quality, frame pacing |
 | `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |
+| `src/floats.ts` | what drifts on the water |
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls; synthesised sound |
 | `tools/` | `vite.js`: plugin that serves and copies `assets`; `lighten.js`: light scans, compressed models |
 | `assets/light/` | made from `assets/scans` and `assets/character` by `lighten.js`: never edit, make again |

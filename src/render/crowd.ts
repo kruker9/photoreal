@@ -23,12 +23,15 @@ type Kind = {
   cells: Cell[];
   threshold: number[];
   kept: number[][];
+  active?: Instances['active'];
 };
 export class Crowd {
   batches: { copies: Copies; kinds: Kind[] }[] = [];
   p = new T.Vector3(1e9, 0, 0);
   f = new T.Vector3();
   n = 0;
+  /** What the level says of the objects it can leave out, at the last update. */
+  private active = new Map<NonNullable<Instances['active']>, boolean>();
   constructor(
     batching: Batching,
     insts: Instances[],
@@ -37,6 +40,7 @@ export class Crowd {
     maps: (k: string) => boolean,
     add: (o: Copies, mat: string) => void,
   ) {
+    for (const { active } of insts) if (active) this.active.set(active, false);
     const byMaterial = new Map<string, Instances[]>();
     for (const it of insts) byMaterial.set(it.mat, [...(byMaterial.get(it.mat) ?? []), it]);
     for (const [name, its] of byMaterial) {
@@ -69,7 +73,15 @@ export class Crowd {
         }
         const threshold = it.threshold ?? (maps(name) ? THRESHOLD : SHARDS),
           first = j,
-          L: Kind = { first, shape: shapes.length, r: new Float32Array(N), cells: [], threshold, kept: [] };
+          L: Kind = {
+            first,
+            shape: shapes.length,
+            r: new Float32Array(N),
+            cells: [],
+            threshold,
+            kept: [],
+            active: it.active,
+          };
         for (const ids of cs.values()) {
           ids.sort((a, b) => rad(b) - rad(a));
           const q: Cell = { x: 0, y: 0, z: 0, r: 0, a: j - first, n: ids.length };
@@ -99,7 +111,13 @@ export class Crowd {
   /** halfAngle: half of the diagonal field of view, in radians. */
   update(cam: T.Camera, halfAngle: number, force = false) {
     const f = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-    if (!force && this.p.distanceToSquared(cam.position) < 0.09 && f.dot(this.f) > 0.9925) return;
+    let same = !force && this.p.distanceToSquared(cam.position) < 0.09 && f.dot(this.f) > 0.9925;
+    for (const [active, before] of this.active) {
+      const now = active(cam.position);
+      if (now !== before) same = false;
+      this.active.set(active, now);
+    }
+    if (same) return;
     this.p.copy(cam.position);
     this.f.copy(f);
     const lim = halfAngle + 0.2;
@@ -110,6 +128,7 @@ export class Crowd {
         w = copies.lists;
       for (const L of kinds) {
         for (const l of L.kept) l.length = 0;
+        if (L.active && !this.active.get(L.active)) continue;
         for (const q of L.cells) {
           const dx = q.x - this.p.x,
             dy = q.y - this.p.y,

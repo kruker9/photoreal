@@ -31,29 +31,48 @@ export interface Draw {
   empty?: () => boolean;
 }
 
+/** Distances beyond which the lighter versions of a moving part take over, in radii. */
+const LIGHTER = [7, 24];
 /** Moving part placed in the world. */
 export class Mover {
   /** Current placement. */
   readonly matrix = new T.Matrix4();
+  private version = 0;
   constructor(
     readonly piece: MovingPart,
-    private batches: { o: T.InstancedMesh; e: Draw }[],
-    private middle: T.Vector3,
+    /** One mesh per material. */
+    readonly meshes: { o: T.InstancedMesh; e: Draw; versions: T.BufferGeometry[] }[],
+    private sphere: T.Sphere,
     private notify: (m: Mover) => void,
-  ) {}
+  ) {
+    this.follow();
+  }
   /** Middle of the part at its current placement. */
   get center() {
-    return this.middle.clone().applyMatrix4(this.matrix);
+    return this.sphere.center.clone().applyMatrix4(this.matrix);
+  }
+  private follow() {
+    for (const { o, e } of this.meshes) {
+      o.setMatrixAt(0, this.matrix);
+      o.instanceMatrix.needsUpdate = true;
+      o.boundingSphere!.copy(this.sphere).applyMatrix4(this.matrix);
+      e.center.copy(o.boundingSphere!.center);
+    }
   }
   /** Moves the part; shadows, light and reflections follow. */
   place(m: T.Matrix4) {
     this.matrix.copy(m);
-    for (const { o, e } of this.batches) {
-      o.setMatrixAt(0, m);
-      o.instanceMatrix.needsUpdate = true;
-      e.center.copy(this.center);
-    }
+    this.follow();
     this.notify(this);
+  }
+  /** Shows the version that suits the distance, or the given one. */
+  adapt(eye: T.Vector3, version?: number) {
+    if (!this.piece.lighter?.length) return;
+    const d = this.center.distanceTo(eye) / Math.max(0.1, this.sphere.radius),
+      k = version ?? LIGHTER.filter((x) => d > x).length;
+    if (k === this.version) return;
+    this.version = k;
+    for (const { o, versions } of this.meshes) o.geometry = versions[Math.min(k, versions.length - 1)];
   }
   /** Box at its current placement. */
   get box() {
@@ -88,6 +107,8 @@ export class Stage {
   readonly movers = new Map<string, Mover>();
   readonly crowd: Crowd;
   readonly batching: Batching;
+  /** The eye of the player, whatever the camera of the pass under way. */
+  readonly eye = new T.Vector3();
   private panes: T.Mesh | null = null;
   private transparents: T.Object3D[] = [];
   private dome: T.Mesh;
@@ -124,17 +145,16 @@ export class Stage {
     this.crowd = this.repeat(world.instances ?? [], add);
     for (const p of world.movers ?? []) {
       const c = new T.Box3(),
-        batches = [...p.geos].map(([k, g]) => {
+        meshes = [...p.geos].map(([k, g]) => {
           const { m, d } = compiler.get(k, { mover: true }),
-            o = new T.InstancedMesh(g, m, 1);
-          o.setMatrixAt(0, new T.Matrix4());
-          o.frustumCulled = false;
+            o = new T.InstancedMesh(g, m, 1),
+            versions = [g, ...(p.lighter ?? []).map((l) => l.get(k)!)];
+          o.boundingSphere = new T.Sphere();
           if (!g.boundingBox) g.computeBoundingBox();
           c.union(g.boundingBox!);
-          return { o, e: add(o, { m, d, shadow: p.shadow !== false }) };
+          return { o, versions, e: add(o, { m, d, shadow: p.shadow !== false }) };
         });
-      this.movers.set(p.name, new Mover(p, batches, c.getCenter(new T.Vector3()), onMove));
-      for (const { e } of batches) c.getCenter(e.center);
+      this.movers.set(p.name, new Mover(p, meshes, c.getBoundingSphere(new T.Sphere()), onMove));
     }
     if (world.decals?.items.length) this.stick(world.decals.items, add);
     if (world.panes?.length) this.panes = this.glaze(world.panes, level, U, common);
@@ -204,17 +224,27 @@ export class Stage {
         add(o.mesh, { m, d, nearest: 1e9, empty: () => !o.n });
       },
     );
-    const alike = new Map<string, Instances[]>();
+    const alike: Instances[][] = [];
     for (const it of insts) {
       if (it.lod) continue;
-      const k = [it.mat, it.shadow, it.near ?? 0].join();
-      alike.set(k, [...(alike.get(k) ?? []), it]);
+      const same = alike.find(([a]) =>
+        (['mat', 'shadow', 'near', 'from', 'active'] as const).every((k) => (a[k] || 0) === (it[k] || 0)),
+      );
+      if (same) same.push(it);
+      else alike.push([it]);
     }
-    for (const its of alike.values()) {
-      const { mat, shadow, near = 0 } = its[0],
-        { m, d } = compiler.get(mat, { instanced: true });
-      // the distance is measured to the middle of a zone: 7 m is half of one
-      add(scattered(batching, m, its, [ZX, ZZ], near && near + 7).mesh, { m, d, nearest: near, shadow });
+    for (const its of alike) {
+      const { mat, shadow, near = 0, from = 0, active } = its[0],
+        { m, d } = compiler.get(mat, { instanced: true }),
+        // the distance is measured to the middle of a zone: 7 m is half of one
+        [to, since] = [near, from].map((x) => x && x + 7);
+      add(scattered(batching, m, its, [ZX, ZZ], to, since).mesh, {
+        m,
+        d,
+        nearest: near,
+        shadow,
+        empty: active && (() => !active(this.eye)),
+      });
     }
     return crowd;
   }

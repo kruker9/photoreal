@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { Buoyancy } from './floats';
 import { FramePacer } from './pacer';
 import { triangles } from './geometry/triangles';
 import { Controls, type Listeners } from './player/controls';
@@ -130,11 +131,17 @@ export class Engine<L extends Level = Level> {
   private age = 99;
   private ripple = 0;
   private leak = 0;
+  /** Time of the last knock between two floating things. */
+  private knocked = 0;
+  /** Version of the moving parts to show, while everything is being prepared. */
+  private rehearsed?: number;
   private retracePending = false;
   private benchmark: Benchmark | null = null;
   /** Path of the sun and the moon over this level. */
   readonly celestial: Celestial;
   readonly motion: Motion;
+  /** What drifts on the water. */
+  readonly floats: Buoyancy | null;
   private sized: boolean | null = null;
   private last = 0;
   /** The loop waits: a photograph is being taken. */
@@ -177,6 +184,15 @@ export class Engine<L extends Level = Level> {
     this.camera.far = level.look?.viewDistance ?? 9000;
     this.celestial = new Celestial(level.sun);
     this.motion = new Motion(stage.movers.values());
+    this.floats =
+      level.floats && level.water
+        ? new Buoyancy(
+            level.floats,
+            level.water.y,
+            (x, z, force) => this.addRipple(x, z, force),
+            (x, z, speed) => this.knock(x, z, speed),
+          )
+        : null;
     this._hour = level.hour;
     this.pacer = new FramePacer(r);
     this.sound = new Sound(typeof level.ambience === 'function' ? {} : level.ambience);
@@ -279,7 +295,7 @@ export class Engine<L extends Level = Level> {
       this.player.mob = this.pieces();
       this.retracePending = true;
     }
-    this.refresh(false);
+    if (m.piece.light !== false) this.refresh(false);
   }
   get movers() {
     return this.stage.movers;
@@ -297,6 +313,25 @@ export class Engine<L extends Level = Level> {
   /** A ring on the water. */
   addRipple(x: number, z: number, force = 1) {
     this.uniforms.uRip.value[this.ripple++ % 8].set(x, z, this.time, force);
+  }
+  /** Two floating things touch. */
+  private knock(x: number, z: number, speed: number) {
+    if (this.time - this.knocked < 0.12) return;
+    this.knocked = this.time;
+    this.sound.play('knock', [x, this.level.water!.y, z], Math.min(1, speed * 3));
+  }
+  private float(dt: number) {
+    const { floats, player: p, level } = this;
+    if (!floats) return;
+    const { x, y, z } = p.pos;
+    floats.update(Math.min(dt, 0.1), this.time, {
+      x,
+      z,
+      vx: p.vel.x,
+      vz: p.vel.z,
+      inWater: (level.wadeDepth?.(x, z, y) ?? 0) > 0.02,
+    });
+    for (const b of floats.bodies) this.movers.get(b.part)?.place(b.matrix);
   }
   /** A drop falls: the ring and the sound in the same place. */
   private drip(): [number, number] {
@@ -409,6 +444,9 @@ export class Engine<L extends Level = Level> {
     const jittered = jitter(cam.projectionMatrix.clone(), image.frame, image.w, image.h);
 
     this.level.onFrame?.(dt, this);
+    this.float(dt);
+    stage.eye.copy(cam.position);
+    for (const m of this.movers.values()) m.adapt(cam.position, this.rehearsed);
     body?.update(dt, player, cam, flashlight.lit, image.reset > 0 || !!o.test);
     if (this.freeView) {
       cam.position.set(...this.freeView.from);
@@ -433,12 +471,14 @@ export class Engine<L extends Level = Level> {
     const visible = (d: (typeof stage.draws)[number]) => (d.body ? character!.visible(d, !!this.freeView) : !d.role);
     r.setRenderTarget(image.main);
     r.clear();
+    stage.batching.close = true;
     stage.depth(true);
     stage.show((d) => !!d.d && visible(d), false, false);
     r.render(stage.scene, cam);
     stage.depth(false);
     stage.show(visible, true, true);
     stage.paint(r, cam);
+    stage.batching.close = false;
     r.setRenderTarget(image.vel);
     r.setClearColor(0, 0);
     r.clear();
@@ -491,9 +531,11 @@ export class Engine<L extends Level = Level> {
     flashlight.force(true);
     const [w, h] = this.size();
     for (let i = 0; i < 4; i++) {
+      this.rehearsed = i % 3;
       this.render(1 / 60, w, h);
       await progress('lighting', 0.85 + i * 0.04);
     }
+    this.rehearsed = undefined;
     flashlight.force(false);
     this.cutCamera();
   }
