@@ -422,8 +422,8 @@ void main() {
     if (k >= 0 && chance <= 0.) return;
     cs = leaf ? abs(cs) * .6 + .1 : cs;
     vec3 E;
-    // outside, off the grid: the ground and the trees see the sky, not the probes at the edge
-    if ((any(lessThan(P, uMin - .3)) || any(greaterThan(P, uMin + vec3(uN - 1) * uCell + .3)))) E =
+    // outside, off the grid: the ground and the trees see the sky, not the probes at the edge; a nook is still indoors
+    if (nook(P) <= 0. && (any(lessThan(P, uMin - .3)) || any(greaterThan(P, uMin + vec3(uN - 1) * uCell + .3)))) E =
       mix(uSkyZen, uSkyHor, .1 + .25 * (1. - abs(n.y))) * (.5 + .5 * n.y) * uT2;
     else E = giEval(giGet(P, n), n) * uT.w;
     if (uSunBit == 1) {

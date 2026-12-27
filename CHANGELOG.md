@@ -17,6 +17,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 ### Fixed
 
 - Light sent back by the water no longer leaves stains behind the cracks of a closed door.
+- The nooks of a level (`nook`) no longer receive light from the sky, which made the doors at their end far too bright.
 
 ## [0.2.0] - 2026-12-27
 
