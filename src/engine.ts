@@ -285,6 +285,7 @@ export class Engine<L extends Level = Level> {
       ];
     uShafts.value.fromArray(light.shafts ?? day.map((v, i) => v + (dusk[i] - v) * time.night));
     uShaftTint.value = light.shaftTint ?? 1;
+    this.image.dust = light.dust ?? 1 - 0.5 * time.night;
     this.lookFar();
     this.clock = time;
     this.sound.night = time.night;

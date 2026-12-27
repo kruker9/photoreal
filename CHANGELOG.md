@@ -65,6 +65,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Grass and shores under the woods receive the long shade of the crowns, pierced with light.
 - Every material reads three textures fewer: the indirect light comes from its compact copy alone. More recipes fit in one program, and rich levels stay under the limit of 16.
 - Softer light shafts by day: the shadow of a window bar seen edge-on no longer draws a black line across the image. `daylight.shafts` sets their softness.
+- Nights are darker by default, half a stop, and their air is twice as clear: `dust` in `daylight` sets how much of the light the air catches, `bias` in the `night` grading how dark the night is.
 
 ### Fixed
 

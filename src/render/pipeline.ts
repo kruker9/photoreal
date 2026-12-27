@@ -704,6 +704,8 @@ export class Pipeline {
   h = 0;
   frame = 0;
   reset = 2;
+  /** Dust in the air at this hour, 1 by day. */
+  dust = 1;
   /** Long exposure: 1 starts averaging the images, with time stopped; 0 goes back to moving images. */
   still = 0;
   m: Record<string, T.ShaderMaterial> = {};
@@ -905,7 +907,7 @@ export class Pipeline {
       m.ao.uniforms.tZ2.value = this.z2.texture;
       this.pass('ao', this.ao);
     }
-    m.vol.uniforms.uFog.value = S.air ? S.mist : 0;
+    m.vol.uniforms.uFog.value = S.air ? S.mist * this.dust : 0;
     this.pass('vol', this.vol);
     m.comp.uniforms.tAO.value = this.ao.texture;
     m.comp.uniforms.tVol.value = this.vol.texture;

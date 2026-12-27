@@ -44,7 +44,7 @@ A closed room without windows can be declared with `dark(eye)`: the eye opens th
 - `sky`: a photographed cloud layer, otherwise a clear computed sky.
 - `look`: exposure of the outdoors seen from inside, mist, treeline, view distance, `dampness` of the floors. `grading` changes the mood by hour. After sunset the engine opens the eye by itself: softer contrast, blue sky, sky-lit shadows. `evening: 0` in the grading turns that off.
 - `grading(moment)` is called at every image with the hour, the place of the eye, the flashlight and the dark rooms. Everything it returns is documented on the `Grading` type: exposure, `outdoors` seen from inside and `indoors` seen from outside, white balance, contrast, tones of the shadows and lights, `night`.
-- `daylight(time)` is called when the hour changes: strength of the `sun`, colour of the `moon`, `mist`, light `shafts`, and `glow`, the warm band that stays low in the sky after sunset and lights the walls that face it.
+- `daylight(time)` is called when the hour changes: strength of the `sun`, colour of the `moon`, `mist`, light `shafts`, `dust` in the air, and `glow`, the warm band that stays low in the sky after sunset and lights the walls that face it.
 - `glass` tints what is seen through the panes.
 
 ## Water

@@ -22,7 +22,7 @@ export const NIGHT: Required<NightGrading> = {
   adaptation: [0.6, 0.3],
   adaptationLit: [0.6, 0],
   ceiling: 5.2,
-  bias: 0,
+  bias: -0.45,
   rods: [0.66, 1, 1.42, 0.6],
   colour: [0.04, 0.22, -1, 0],
   shadows: [0.72, 0.98, 1.42],

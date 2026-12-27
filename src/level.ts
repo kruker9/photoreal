@@ -410,6 +410,8 @@ export interface Daylight {
   shafts?: V4;
   /** Share of the colour of the sun they keep, 1 by default. */
   shaftTint?: number;
+  /** Dust in the air, 1 by day and 0.5 at night by default: the clearer the air, the deeper the shadows. */
+  dust?: number;
 }
 
 /** The player's body: skeleton and scans, or nothing for a bare camera. */
