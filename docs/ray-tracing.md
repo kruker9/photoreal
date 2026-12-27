@@ -57,7 +57,7 @@ The light itself is written once, in the GLSL of the engine and of the level. `s
 | `doubt`, `smooth` | averages the pixels of a same surface, wider where the result is still uncertain |
 | `send` | light and where it comes from, reflection, shadow of the lamps, depth and normal, sixteen bytes a pixel |
 
-The rays work at half the resolution of the image, beside it and less often. Their work is cut into parts, one at each image, that take about a third of its time: no image waits longer than the others. The image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
+The rays work at half the resolution of the image, beside it and less often: they take about a third of the graphics card at most, in short parts, so that the image keeps its pace. The image takes the latest result and finds the light of a pixel by its place in the world, so it never waits. Where nothing matches, at the edge of a sudden turn, the probes answer.
 
 ## Build and test the program
 
