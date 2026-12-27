@@ -280,7 +280,7 @@ export class Engine<L extends Level = Level> {
       ),
       { uShafts, uShaftTint } = this.image.m.vol.uniforms,
       [day, dusk] = [
-        [0.66, 0.9, 2, 0.03],
+        [0.66, 0.9, 2, 0.14],
         [0.55, 2, 0.12, 0.015],
       ];
     uShafts.value.fromArray(light.shafts ?? day.map((v, i) => v + (dusk[i] - v) * time.night));

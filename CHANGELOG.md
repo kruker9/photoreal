@@ -64,6 +64,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Penumbras are cleaner where a near and a far obstacle meet: a plank on the ground and the roof above it each keep their own softness.
 - Grass and shores under the woods receive the long shade of the crowns, pierced with light.
 - Every material reads three textures fewer: the indirect light comes from its compact copy alone. More recipes fit in one program, and rich levels stay under the limit of 16.
+- Softer light shafts by day: the shadow of a window bar seen edge-on no longer draws a black line across the image. `daylight.shafts` sets their softness.
 
 ### Fixed
 
@@ -87,6 +88,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - A lamp no longer lights the back of the wall it stands behind.
 - No ring of sun under a floor when the roof above is pierced, no bright edge on faces almost in line with the sun.
 - The first image after loading or after a jump in time has its full light: the level places its lamps, and the water sends back the sun, before the indirect light and the ambient reflection are computed.
+- Reflections in puddles and on water no longer stretch into stripes at the edge of the image.
 
 ## [0.1.0] - 2026-12-26
 

@@ -413,6 +413,13 @@ float bodySun(vec3 p, vec3 n, vec2 px) {
   }
   return s / 12.;
 }
+// Reads a mirror at u, moved by d by the relief of the surface. The move shrinks near the edges: beyond them, the last
+// pixel would stretch into a stripe.
+vec2 nudge(vec2 u, vec2 d) {
+  vec2 t = abs(d) / (max(min(u, 1. - u), 0.) + 1e-4);
+  t *= t;
+  return clamp(u + d * pow(1. + t * t, vec2(-.25)), .002, .998);
+}
 float ptFall(float d2, float r) {
   float q = d2 / (r * r);
   q = sat(1. - q * q);

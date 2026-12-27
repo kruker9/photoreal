@@ -308,7 +308,7 @@ void main() {
   if (s.wet > .02 && uRefl < .5) {
     bool m1 = abs(vW.y - MIRROR1) < abs(vW.y - MIRROR0);
     vec4 q = m1 ? uPlanM1 * vec4(vW, 1.) : uPlanM0 * vec4(vW, 1.);
-    vec2 uv = q.xy / q.w + N.xz * vec2(.55, .35);
+    vec2 uv = nudge(q.xy / q.w, N.xz * vec2(.55, .35));
     vec3 pl = textureLod(uPlan, vec3(uv, m1 ? 1. : 0.), 0.).rgb;
     sp = mix(sp, pl, smoothstep(.02, .6, s.wet));
   }

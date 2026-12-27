@@ -94,8 +94,9 @@ void main() {
   vec3 R = reflect(-V, N);
   float wR = length(fwidth(R)) * .6 + .0004;
   // mirror: the ray reflected by the wave is followed for a few metres then read back in the flipped image
-  vec4 q = uPlanM1 * vec4(vW + vec3(R.x, max(R.y, .02), R.z) * uGlint.w, 1.);
-  vec3 r = textureLod(uPlan, vec3(clamp(q.xy / q.w, vec2(.002), vec2(.998)), 1.), 0.).rgb;
+  vec4 q = uPlanM1 * vec4(vW + vec3(R.x, max(R.y, .02), R.z) * uGlint.w, 1.), q0 = uPlanM1 * vec4(vW, 1.);
+  vec2 u = q0.xy / q0.w;
+  vec3 r = textureLod(uPlan, vec3(nudge(u, q.xy / q.w - u), 1.), 0.).rgb;
   vec3 sh = sunShadow(vW, vec3(0., 1., 0.), gl_FragCoord.xy) * bodySun(vW, vec3(0., 1., 0.), gl_FragCoord.xy)
     * sunFilterFine(vW, gl_FragCoord.xy);
   vec3 sp = uSunCol * sh * uGlint.z * glint(length(R - uSunDir), .0105, wR);
