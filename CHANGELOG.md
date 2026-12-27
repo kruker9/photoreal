@@ -30,6 +30,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Tinted panes: `glass`. The `canopy` hook puts the shade of a tree on them.
 - Recipes `littered_floor`, `cast_iron`, `rope`, `paper` and `wax`; `plain` takes `metal`; scanned props can be thin cloth, and those that move take their grime along and darken at the waterline.
 - The player looks at their own body: with the eyes on the floor, the head draws back, the chest comes forward and the hands wait in front of the hips. `player.aim` and `player.autoMove` drive the player for a guided tour or a film.
+- New sounds, all synthesised: footsteps on `wood` and `grass`, a heavy door on its rail (`engine.sound.roll`), a thud and a knock heard from where they happen (`engine.sound.play`). In `ambience`: `lapping`, `birds` (an owl at night) and `fires` that crackle. `ambience` can be a function, asked at every image, to follow the place of the player.
 
 ### Changed
 
@@ -45,6 +46,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Programs are compiled while the scene is built and the images arrive, instead of after.
 - Far less work for the processor at each image: everything that shares a material leaves in one draw call. A pool of 1,400 calls goes down to 260. A level describes its world as before.
 - `water.absorption` is now `water.pool.sunlight`, `water.pool` is `water.pool.colour`, and `water.uncapped` is `water.open.colour`.
+- Sound is louder, footsteps most of all: they were lost behind the wind.
 
 ### Fixed
 

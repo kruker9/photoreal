@@ -2,6 +2,7 @@ import type * as T from 'three';
 import type { Material, Recipe } from './materials/types';
 import type { Engine } from './engine';
 import type { SunPath } from './render/celestial';
+import type { Footstep } from './sound/sound';
 
 export type V3 = [number, number, number];
 export type V4 = [number, number, number, number];
@@ -348,7 +349,7 @@ export interface Character {
   light?: string;
 }
 
-/** Background sounds, 0 to 1. */
+/** Background sounds, 0 to 1, where the player is. */
 export interface Ambience {
   wind?: number;
   /** Echo of the room. */
@@ -356,6 +357,12 @@ export interface Ambience {
   drips?: number;
   creaks?: number;
   crickets?: number;
+  /** Water against a wall or a bank. */
+  lapping?: number;
+  /** Birds by day, an owl at night. */
+  birds?: number;
+  /** Hearths that crackle. reach: metres at which they are half as loud, 2.6 by default. */
+  fires?: { position: V3; reach?: number; force?: number }[];
 }
 
 /** A level: everything a game tells the engine. */
@@ -398,7 +405,7 @@ export interface Level {
   wadeDepth?(x: number, z: number, y: number): number;
   ladders?: Ladder[];
   /** Sound of footsteps here. */
-  footstep?(x: number, z: number, y: number): 'tile' | 'gravel' | 'water' | 'puddle' | 'metal';
+  footstep?(x: number, z: number, y: number): Footstep;
   /**
    * Share of the outdoors in what the eye sees: 0 deep inside a room, 1 outside. Default: from the distance to the
    * edge of the rooms.
@@ -425,7 +432,8 @@ export interface Level {
   uniforms?: Uniforms;
   /** false: no body, only a camera. Default: the engine's character. */
   character?: Character | false;
-  ambience?: Ambience;
+  /** What is heard all the time; a function is asked at every image, for instance to follow the distance to the water. */
+  ambience?: Ambience | ((ear: T.Vector3) => Ambience);
   look?: {
     /**
      * Exposure of the outdoors seen from deep inside a room: 0.14 recovers the windows like a photographer would, 1

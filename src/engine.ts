@@ -179,7 +179,7 @@ export class Engine<L extends Level = Level> {
     this.motion = new Motion(stage.movers.values());
     this._hour = level.hour;
     this.pacer = new FramePacer(r);
-    this.sound = new Sound(level.ambience);
+    this.sound = new Sound(typeof level.ambience === 'function' ? {} : level.ambience);
     this.sound.drop = level.leaks?.length ? () => this.drip() : null;
     this.controls = new Controls(o.canvas, player, {
       onPlayingChange: (b) => {
@@ -302,11 +302,10 @@ export class Engine<L extends Level = Level> {
   private drip(): [number, number] {
     const l = this.level.leaks!,
       [x, z] = l[Math.random() < 0.5 ? 0 : this.leak++ % l.length],
-      v = new T.Vector3(x, this.level.water?.y ?? 0, z).sub(this.camera.position),
-      d = v.length();
+      p: V3 = [x, this.level.water?.y ?? 0, z],
+      d = this.camera.position.distanceTo(new T.Vector3(...p));
     this.addRipple(x + (Math.random() - 0.5) * 0.05, z, 0.5);
-    const right = v.dot(new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)) / d;
-    return [Math.max(-0.9, Math.min(0.9, right)), 1.5 / (1 + d / 9)];
+    return [this.sound.hear(p)[0], 1.5 / (1 + d / 9)];
   }
 
   // ---------------- one frame ----------------
@@ -574,7 +573,8 @@ export class Engine<L extends Level = Level> {
   }
   /** Starts the frame loop. It rests while the canvas is off screen. */
   start() {
-    const { r, player, pacer, controls, sound } = this;
+    const { r, player, pacer, controls, sound } = this,
+      { ambience } = this.level;
     this.last = performance.now();
     this.watch ??= new IntersectionObserver((e) => {
       this.seen = e[e.length - 1].isIntersecting;
@@ -597,6 +597,8 @@ export class Engine<L extends Level = Level> {
       if (!controls.playing || this.benchmark) player.keys.clear();
       if (this.benchmark && !this.benchmark.image(dt)) this.benchmark = null;
       player.update(dt, this.camera);
+      sound.ear.copy(this.camera.matrixWorld);
+      if (typeof ambience === 'function') sound.ambience = ambience(this.camera.position);
       sound.tick(dt);
       r.info.reset();
       pacer.begin();
