@@ -37,7 +37,7 @@ Run `check` and `format` before every commit.
 | `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |
 | `src/floats.ts` | what drifts on the water |
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls, guided tour; synthesised sound |
-| `tools/` | `vite.js`: plugin that serves and copies `assets`; `lighten.js`: light scans, compressed models; `programs.js`: list of the programs of a game, compiled ahead by `src/materials/prepared.ts` |
+| `tools/` | `vite.js`: plugin that serves and copies `assets`; `objects.js`: scanned objects from .glb and .gltf models, with the lighter versions of `lighter.js`; `lighten.js`: light scans, compressed models; `programs.js`: list of the programs of a game, compiled ahead by `src/materials/prepared.ts` |
 | `assets/light/` | made from `assets/scans` and `assets/character` by `lighten.js`: never edit, make again |
 
 ## Rules

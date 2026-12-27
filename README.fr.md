@@ -19,6 +19,7 @@ Un moteur de rendu photoréaliste à la première personne pour le navigateur, a
 - **Toutes les heures du jour.** `engine.hour` règle d'un coup le soleil, la lune, le ciel, les ombres, la brume et les couleurs. La nuit a ses étoiles, ses ombres bleu marine et des lampes qui gardent leur couleur.
 - **Lanternes, bougies et poêles.** `level.lamps` les déclare : ils s'allument à leur heure, vacillent et projettent des ombres douces, celle de leur propre corps comprise.
 - **Matières scannées.** 31 surfaces photographiées et une bibliothèque de recettes, avec usure, humidité, poussière et flaques. Une nouvelle recette s'écrit en quelques lignes de GLSL.
+- **Objets scannés.** Une commande transforme des modèles `.glb` et `.gltf` en objets de votre lieu, avec des versions légères pour le lointain, jugées à l'image : aucune poignée ne disparaît. [Explications](docs/objects.md), en anglais.
 - **Eau et reflets.** Houle, éclats nets, miroirs pour l'eau et les sols mouillés, lumière qui danse sur les murs, objets qui flottent, dérivent et s'entrechoquent.
 - **Une image de photographe.** Exposition locale, balance des blancs automatique, rayons dans la poussière, étalonnage, grain. `engine.photograph()` prend une photo 4K sans bruit.
 - **Un joueur avec un corps** et une lampe torche, et des **sons synthétisés**, sans aucun fichier audio.
@@ -35,7 +36,7 @@ npm install
 npm run dev
 ```
 
-**Room** est le plus petit lieu complet. **Sundial** est un petit jeu où l'on déplace le soleil. **Embed** montre une scène dans une page web ordinaire, chargée au clic : [explications](docs/web-page.md), en anglais.
+**Room** est le plus petit lieu complet. **Storeroom** y ajoute des objets scannés. **Sundial** est un petit jeu où l'on déplace le soleil. **Embed** montre une scène dans une page web ordinaire, chargée au clic : [explications](docs/web-page.md), en anglais.
 
 ## Limites de la version 0.1
 

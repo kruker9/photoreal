@@ -64,7 +64,7 @@ export const level: Level = {
 - `albedo` is the average colour the indirect light sees. Without it, the surface neither blocks nor bounces indirect light.
 - `probes` is the volume where indirect light is computed.
 
-`examples/room/main.ts` is a complete room with a window, and `examples/sundial/level.ts` a small game. [Levels](levels.md) covers every field.
+`examples/room/main.ts` is a complete room with a window, `examples/storeroom/main.ts` the same with [scanned objects](objects.md), and `examples/sundial/level.ts` a small game. [Levels](levels.md) covers every field.
 
 ## 3. Start
 

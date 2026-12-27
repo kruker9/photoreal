@@ -31,7 +31,7 @@ materials: {
 | `plain`                                                    | small modelled objects: leather, plastic, card, or fabric with the `FABRIC` flag                                                                                |
 | `rope`, `paper`, `wax`                                     | laid rope; written or printed sheets; candles that let light in                                                                                                 |
 | `foliage`, `grass`, `bark`                                 | plants                                                                                                                                                          |
-| `prop`                                                     | scanned objects with their own textures (`level.props`)                                                                                                         |
+| `prop`                                                     | scanned objects with their own textures: see [Objects](objects.md)                                                                                              |
 | `bulb`, `flame`                                            | string lights; a flame burns with the point light it surrounds, or, tinted `[lamp, 0, 0]` (candle) and `[lamp, 0, glow]` (embers), with the lamp of that number |
 | `decal`                                                    | posters and signs: used by `world.decals`, no material to declare                                                                                               |
 

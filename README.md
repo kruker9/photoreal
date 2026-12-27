@@ -19,6 +19,7 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 - **Any hour of the day.** Set `engine.hour` and the sun, moon, sky, shadows, mist and colour grading all change together. Nights have their stars, their navy shadows and lamps that keep their colour.
 - **Lanterns, candles and stoves.** `level.lamps` declares them: they light up at their hour, flicker, and cast soft shadows, their own body included.
 - **Scanned materials.** 31 photographed surfaces and a library of recipes (peeling plaster, aggregate concrete, wood, rust, mossy stone…), with wear, damp, dust and puddles. You can write your own recipe in a few lines of GLSL.
+- **Scanned objects.** One command turns `.glb` and `.gltf` models into objects of a level: textures side by side, and lighter versions for the distance, judged by eye so that no handle ever vanishes. See [Objects](docs/objects.md).
 - **Water and reflections.** Swell, crisp glints, planar mirrors for water and wet floors, light that dances on the walls, and things that float, drift and knock into each other.
 - **A photographic image.** Temporal smoothing, ambient occlusion, light shafts, bloom, local exposure, automatic white balance, grading, grain, optional lens distortion. `engine.photograph()` takes a clean 4K picture.
 - **A player with a body.** Walking, running, crouching, stairs, collisions, a flashlight with real shadows, and an animated body that appears in shadows and reflections. Or a bare camera if you prefer.
@@ -38,7 +39,7 @@ npm install
 npm run dev
 ```
 
-Then open **Room**, the smallest complete level, **Sundial**, a small game where you move the sun, or **Embed**, a scene inside an ordinary page.
+Then open **Room**, the smallest complete level, **Storeroom**, the same with scanned objects, **Sundial**, a small game where you move the sun, or **Embed**, a scene inside an ordinary page.
 
 To use the engine in your own Vite project:
 

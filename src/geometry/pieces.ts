@@ -50,13 +50,20 @@ export async function loadPieces(url: string, out: Pieces = new Map()): Promise<
 }
 
 export type PutOpts = {
+  /** Tilt, in radians. */
   rx?: number;
   rz?: number;
+  /** Scale. */
   s?: number;
+  /** Dust settled on it, 0 to 1: 0.5 by default. */
   d?: number;
+  /** Tint, 1 for the colour of the scan. */
   k?: number;
+  /** The height given is that of its origin: hung from a nail rather than laid down. */
   raw?: boolean;
+  /** How deep it sinks into the floor, in metres. */
   sink?: number;
+  /** Stops the player: by default if it is taller than 24 cm and is no plant. */
   hit?: boolean;
 };
 /** Placing pieces: each object is lowered until it touches the given floor, whatever its tilt. */
@@ -64,8 +71,8 @@ export class Stock {
   m = new Map<string, { m: number[]; c: number[] }>();
   constructor(
     public P: Pieces,
-    public collide: (a: V3, b: V3) => void,
-    public R: () => number,
+    public collide: (a: V3, b: V3) => void = () => {},
+    public R: () => number = Math.random,
   ) {}
   /** d: settled dust (0 to 1), k: tint (1 = colour of the scan). Returns the height of its top. */
   put(n: string, x: number, y: number, z: number, ry = 0, o: PutOpts = {}): number {

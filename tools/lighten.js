@@ -4,34 +4,13 @@
 // The first command needs sharp: npm install --save-dev sharp
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-
-/** Scan pack: header size (4 bytes), JSON header { name: [start, length] }, then the AVIF images. */
-const read = (/** @type {string} */ file) => {
-  const d = readFileSync(file),
-    n = d.readUInt32LE(0),
-    /** @type {Record<string, [number, number]>} */
-    h = JSON.parse(d.subarray(4, 4 + n).toString());
-  return Object.entries(h).map(([k, [a, l]]) => ({ k, image: d.subarray(4 + n + a, 4 + n + a + l) }));
-};
-const write = (/** @type {string} */ file, /** @type {{ k: string, image: Buffer }[]} */ images) => {
-  /** @type {Record<string, [number, number]>} */
-  const h = {};
-  let a = 0;
-  for (const { k, image } of images) {
-    h[k] = [a, image.length];
-    a += image.length;
-  }
-  const head = Buffer.from(JSON.stringify(h)),
-    size = Buffer.alloc(4);
-  size.writeUInt32LE(head.length);
-  writeFileSync(file, Buffer.concat([size, head, ...images.map((i) => i.image)]));
-};
+import { readPack, writePack } from './packs.js';
 
 const [action, ...files] = process.argv.slice(2);
 if (action === 'scans' && files.length === 2) {
   const { default: sharp } = await import('sharp'),
     images = [];
-  for (const { k, image } of read(files[0])) {
+  for (const { k, image } of readPack(files[0])) {
     // colour, relief, then height and cavity: the eye forgives the last one the most
     const [side, quality] = k.endsWith('h') ? [512, 58] : [1024, 60];
     images.push({
@@ -42,7 +21,7 @@ if (action === 'scans' && files.length === 2) {
         .toBuffer(),
     });
   }
-  write(files[1], images);
+  writePack(files[1], images);
 } else if (action === 'gzip' && files.length) {
   for (const f of files) {
     const d = readFileSync(f),

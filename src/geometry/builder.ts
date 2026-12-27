@@ -134,9 +134,10 @@ export class Builder {
     this.add(key, g, o);
     if (o.solid) this.collide(min, max);
   }
-  collide(min: V3, max: V3) {
+  /** A box the player cannot cross. Can be handed over as it is: `new Stock(pieces, builder.collide)`. */
+  collide = (min: V3, max: V3) => {
     this.colliders.push({ min, max });
-  }
+  };
 
   /** Bar between two points, w × h section. */
   beam(key: string, a: V3, b: V3, w: number, h: number, o: AddOpts & { bevel?: number; roll?: number } = {}) {

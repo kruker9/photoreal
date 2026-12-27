@@ -16,6 +16,8 @@ export default defineConfig({
     outDir: path('../dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
-    rollupOptions: { input: ['.', './room', './sundial', './embed'].map((p) => path(`${p}/index.html`)) },
+    rollupOptions: {
+      input: ['.', './room', './storeroom', './sundial', './embed'].map((p) => path(`${p}/index.html`)),
+    },
   },
 });
