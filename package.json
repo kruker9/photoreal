@@ -24,6 +24,9 @@
     "./device": "./src/device.ts",
     "./vite": "./tools/vite.js"
   },
+  "bin": {
+    "photoreal-desktop": "./tools/desktop.js"
+  },
   "files": [
     "src",
     "tools",
@@ -32,26 +35,39 @@
     "CHANGELOG.md"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "vite -c examples/vite.config.ts",
     "build": "vite build -c examples/vite.config.ts",
+    "desktop": "npm run build && node tools/desktop.js run dist",
     "check": "tsc --noEmit && tsc -p tests",
     "test": "vitest run --exclude tests/image.test.ts",
     "test:image": "npm run build && vitest run tests/image.test.ts",
-    "format": "prettier --write \"{src,tools,examples,tests,.github}/**/*.{ts,js}\"",
-    "format:check": "prettier --check \"{src,tools,examples,tests,.github}/**/*.{ts,js}\""
+    "format": "prettier --write \"{src,tools,examples,tests,.github}/**/*.{ts,js,cjs}\"",
+    "format:check": "prettier --check \"{src,tools,examples,tests,.github}/**/*.{ts,js,cjs}\""
   },
   "peerDependencies": {
-    "three": ">=0.188.0"
+    "three": ">=0.188.0",
+    "electron": ">=45",
+    "@electron/packager": ">=20"
+  },
+  "peerDependenciesMeta": {
+    "electron": {
+      "optional": true
+    },
+    "@electron/packager": {
+      "optional": true
+    }
   },
   "dependencies": {
     "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "three": "^0.188.0",
