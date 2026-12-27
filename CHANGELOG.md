@@ -4,6 +4,10 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+The world beyond the doors: forests and mountains that hold in full daylight, weathered stone, clearer lakes, and a lighter engine.
+
 To upgrade a level that calls `landscape()`: the centre and the trees are now options, `landscape(terrain, woods, images, toolkit, { center, trees, size })`; the second `uv` of the terrain is the share of forest, 0 to 1; and `TREES` holds other trees. Four of the old ones remain, some under a new name: `broadleaf1`, `broadleaf3` (now `broadleaf2`), `pin1` (now `pine1`) and `fir4` (now `fir1`). The spruces replace the other firs, and `bush` the two bushes.
 
 ### Added
@@ -24,7 +28,7 @@ To upgrade a level that calls `landscape()`: the centre and the trees are now op
 ### Fixed
 
 - Water, seen from its banks, no longer takes the shade of the nooks of its bottom, which drew a straight line across the lake where the bottom ends. Reflections there are clearer.
-- With `programs`, a first launch no longer freezes the browser for up to 20 seconds while the longest materials compile.
+- With `programs`, a first launch freezes the page less while the longest materials compile: 1.7 seconds at worst instead of 2.8 in our largest level, on a laptop RTX 5070.
 - Light sent back by the water no longer leaves stains behind the cracks of a closed door.
 - The nooks of a level (`nook`) no longer receive light from the sky, which made the doors at their end far too bright.
 - Walking past an object no longer leaves copies of it on the scenery it uncovers, most visible in the shade.
