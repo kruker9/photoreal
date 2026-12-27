@@ -11,12 +11,14 @@ A game describes a place with a `Level` object and calls `createEngine(level, { 
 - [Materials](docs/materials.md): recipes, scans, how to write a recipe
 - [The player's body](docs/character.md): disable or replace it, file formats
 - [Performance](docs/performance.md): measuring, settings, costs
+- [In a web page](docs/web-page.md): embed a scene, download less, adapt to the machine, touch
 - [Guide for coding assistants](AGENTS.md): map of the code, rules, traps
 
 ## Examples
 
 - [Room](examples/room/main.ts): the smallest complete level
 - [Sundial](examples/sundial/level.ts): custom materials, moving door, game rule
+- [Embed](examples/embed/main.ts): a scene inside a page, loaded on demand
 
 ## Reference
 

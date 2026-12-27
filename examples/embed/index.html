@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A playable scene inside a page</title>
+    <style>
+      body { max-width: 60rem; margin: 0 auto; padding: 4rem 1.5rem; background: #14110d; color: #d9d2c4; font: 1.05rem/1.6 Georgia, serif; }
+      figure { position: relative; margin: 3rem 0; aspect-ratio: 16 / 9; background: #0b0907; overflow: hidden; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      button { font: inherit; padding: .5em 1.2em; border: 1px solid currentColor; background: #14110dcc; color: inherit; cursor: pointer; }
+      figure button { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; }
+      #leave { inset: auto 1rem 1rem auto; margin: 0; }
+      [hidden] { display: none; }
+      .tall { height: 60vh; }
+    </style>
+  </head>
+  <body>
+    <h1>A playable scene inside a page</h1>
+    <p>
+      Nothing is downloaded before the click. The scene takes the size of its frame, rests when it is scrolled out of
+      sight, and gives all its memory back when you leave.
+    </p>
+    <figure>
+      <button id="play">Walk in</button>
+      <button id="leave" hidden>Leave</button>
+    </figure>
+    <p id="report"></p>
+    <p class="tall">Scroll down: the scene rests.</p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

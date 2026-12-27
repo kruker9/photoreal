@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-Then open **Room**, the smallest complete level, or **Sundial**, a small game where you move the sun.
+Then open **Room**, the smallest complete level, **Sundial**, a small game where you move the sun, or **Embed**, a scene inside an ordinary page.
 
 To use the engine in your own Vite project:
 
@@ -60,7 +60,7 @@ document.body.onclick = () => engine.controls.enter();
 engine.hour = 18.5; // sunset
 ```
 
-[Getting started](docs/getting-started.md) builds a first level step by step.
+[Getting started](docs/getting-started.md) builds a first level step by step. [In a web page](docs/web-page.md) shows how to embed a scene in a site, with a light download and automatic quality.
 
 ## Working with an AI assistant
 

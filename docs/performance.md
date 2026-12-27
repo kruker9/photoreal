@@ -16,7 +16,9 @@ tour: [{ name: 'Entrance', hour: 18, from: [0, 0, 3], to: [0, 0, -3], yaw: [0, 0
 
 `engine.settings` can change at any time. `scale` has the most effect: 0.62 is fast, 1 is native. `reflections`, `air` and `occlusion` switch whole passes. `engine.resolution` sets the output width.
 
-At creation, `rays` sets the rays per probe (192) and `scans` the size of the textures (2048).
+`quality: 'auto'` adjusts all this to the machine: see [In a web page](web-page.md).
+
+At creation, `rays` sets the rays per probe (192) and `textures` the scans to load ('full', 'light', 'progressive').
 
 ## Where time goes
 

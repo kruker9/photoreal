@@ -31,7 +31,7 @@ npm install
 npm run dev
 ```
 
-**Room** est le plus petit lieu complet. **Sundial** est un petit jeu où l'on déplace le soleil.
+**Room** est le plus petit lieu complet. **Sundial** est un petit jeu où l'on déplace le soleil. **Embed** montre une scène dans une page web ordinaire, chargée au clic : [explications](docs/web-page.md), en anglais.
 
 ## Limites de la version 0.1
 
