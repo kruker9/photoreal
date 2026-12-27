@@ -336,7 +336,9 @@ vec3 meet(vec3 O, vec3 d, bool met, Hit h, out float chance, out bool gone) {
   chance = 0.;
   float t = met ? h.t : 1e4;
   vec3 L;
-  bool stopped = rayStop(O, d, t, L);
+  // a door that the level describes by a plane is also here with its real thickness: a ray that leaves it from behind
+  // this plane must not find its other side
+  bool stopped = rayStop(O + d * .2, d, t - .2, L);
   gone = stopped || !met;
   if (!stopped) {
     if (!met) L = skyRay(d);
