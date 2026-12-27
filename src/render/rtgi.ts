@@ -128,7 +128,8 @@ export class RTGI {
   private atlas: T.WebGLRenderTarget;
   private state: T.WebGLRenderTarget;
   private donor: T.WebGLRenderTarget;
-  private mTrace: T.ShaderMaterial;
+  private mTrace!: T.ShaderMaterial;
+  private base: Record<string, T.IUniform>;
   private mState: T.ShaderMaterial;
   private mDonor: T.ShaderMaterial;
   private mLight: T.ShaderMaterial;
@@ -155,8 +156,7 @@ export class RTGI {
   constructor(
     private r: T.WebGLRenderer,
     private g: Grid,
-    tris: Tris,
-    G: Record<string, T.IUniform>,
+    private G: Record<string, T.IUniform>,
     readonly rays: number,
     /** Shared GLSL library, then what the rays see of the level. */
     common: string,
@@ -166,9 +166,6 @@ export class RTGI {
     this.order = Array.from({ length: nz }, (_, z) => z);
     this.W = nx * ny;
     this.rows = rays + 6;
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.BufferAttribute(tris.pos, 3));
-    const tree = gpuBvh(new MeshBVH(geo, { strategy: SAH, maxLeafTris: 4 } as any), geo, tris);
     this.settled =
       !!r.getContext().getExtension('EXT_float_blend') && !!r.getContext().getExtension('EXT_color_buffer_float');
     const near = {
@@ -230,191 +227,14 @@ export class RTGI {
       t.minFilter = t.magFilter = T.LinearFilter;
       t.type = T.HalfFloatType;
     }
-    const base = {
+    this.base = {
       uN: { value: new T.Vector3(nx, ny, nz) },
       uRays: { value: rays },
       uSeeds: this.seeds,
       uMin: { value: new T.Vector3(...(g.min as [number, number, number])) },
       uCell: { value: g.cell },
     };
-    const v4 = () => ({ value: Array.from({ length: MAXB }, () => new T.Vector4()) });
-    const vs = 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      mk = (fragmentShader: string, uniforms: Record<string, T.IUniform>, o = {}) =>
-        new T.ShaderMaterial({
-          glslVersion: T.GLSL3,
-          vertexShader: vs,
-          fragmentShader,
-          uniforms: { ...base, ...uniforms },
-          depthTest: false,
-          depthWrite: false,
-          blending: T.NoBlending,
-          ...o,
-        });
-    this.mTrace = mk(
-      PRE +
-        `#define PILE ${tree.depth + 2}\n` +
-        GRID +
-        /* glsl */ `
-uniform usampler2D uNo;
-uniform sampler2D uTri, uCol;
-uniform vec4 uCutA[${MAXB}], uCutB[${MAXB}], uAddA[${MAXB}], uAddB[${MAXB}], uAddC[${MAXB}];
-uniform int uNCut, uNAdd, uSunBit, uY0;
-uniform vec3 uSunDir;
-layout(location = 0) out uvec2 o;
-// Descent into the triangle tree, both children tested at once. Foliage lets rays through at random according to its
-// density, without casting the ray again. shade: stop at the first obstacle, whatever it is
-bool castRay(vec3 O, vec3 d, uint seed, bool shade, out float best, out vec3 bn, out vec3 ba, out bool leaf,
-  out bool back) {
-  d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
-  vec3 iv = 1. / d, oi = O * iv;
-  uint pile[PILE];
-  float far[PILE];
-  int sp = 0;
-  uint cur = 0u;
-  int id = -1;
-  best = 1e20;
-  bn = ba = vec3(0.);
-  leaf = back = false;
-  for (int it = 0; it < 4096; it++) {
-    if ((cur & 0x80000000u) == 0u) {
-      ivec2 c = ivec2(int(cur & 511u) << 2, int(cur >> 9));
-      uvec4 a = texelFetch(uNo, c, 0), b = texelFetch(uNo, c + ivec2(1, 0), 0);
-      vec3 l0 = uintBitsToFloat(a.xyz) * iv - oi, l1 = uintBitsToFloat(b.xyz) * iv - oi,
-        r0 = uintBitsToFloat(texelFetch(uNo, c + ivec2(2, 0), 0).xyz) * iv - oi,
-        r1 = uintBitsToFloat(texelFetch(uNo, c + ivec2(3, 0), 0).xyz) * iv - oi, ln = min(l0, l1), lx = max(l0, l1),
-        rn = min(r0, r1), rx = max(r0, r1);
-      float g0 = max(max(ln.x, ln.y), max(ln.z, 0.)), d0 = max(max(rn.x, rn.y), max(rn.z, 0.));
-      bool g = g0 <= min(min(lx.x, lx.y), min(lx.z, best)), e = d0 <= min(min(rx.x, rx.y), min(rx.z, best));
-      if (g && e) {
-        bool k = g0 <= d0;
-        pile[sp] = k ? b.w : a.w;
-        far[sp++] = k ? d0 : g0;
-        cur = k ? a.w : b.w;
-        continue;
-      }
-      if (g) {
-        cur = a.w;
-        continue;
-      }
-      if (e) {
-        cur = b.w;
-        continue;
-      }
-    }
-    else {
-      int i = int(cur & 0xffffffu), n = i + int(cur >> 24 & 127u);
-      for (; i < n; i++) {
-        ivec2 c = ivec2((i % 682) * 3, i / 682);
-        vec4 v = texelFetch(uTri, c, 0);
-        vec3 e1 = texelFetch(uTri, c + ivec2(1, 0), 0).xyz, e2 = texelFetch(uTri, c + ivec2(2, 0), 0).xyz,
-          pv = cross(d, e2);
-        float det = dot(e1, pv);
-        if (det == 0.) continue;
-        float k = 1. / det;
-        vec3 s = O - v.xyz;
-        float u = dot(s, pv) * k;
-        if (u < -1e-5 || u > 1.00001) continue;
-        vec3 q = cross(s, e1);
-        float w = dot(d, q) * k;
-        if (w < -1e-5 || u + w > 1.00001) continue;
-        float t = dot(e2, q) * k;
-        if (t <= 0. || t >= best) continue;
-        if (v.w > 0. && float(pcg(seed ^ uint(i) * 2654435769u) & 0xffffu) / 65536. < v.w) continue;
-        if (uNCut > 0) {
-          vec3 h = O + d * t;
-          bool hollow = false;
-          for (int m = 0; m < uNCut;
-            m++) if (all(greaterThan(h, uCutA[m].xyz)) && all(lessThan(h, uCutB[m].xyz))) hollow = true;
-          if (hollow) continue;
-        }
-        best = t;
-        id = i;
-        back = det < 0.;
-        if (shade) return true;
-      }
-    }
-    bool end_ = true;
-    while (sp > 0) {
-      sp--;
-      if (far[sp] < best) {
-        cur = pile[sp];
-        end_ = false;
-        break;
-      }
-    }
-    if (end_) break;
-  }
-  if (id >= 0) {
-    ivec2 c = ivec2((id % 682) * 3, id / 682);
-    vec3 n = normalize(cross(texelFetch(uTri, c + ivec2(1, 0), 0).xyz, texelFetch(uTri, c + ivec2(2, 0), 0).xyz));
-    bn = back ? -n : n;
-    vec4 k = texelFetch(uCol, ivec2(id & 2047, id >> 11), 0);
-    ba = k.rgb;
-    leaf = k.a > 0.;
-  }
-  for (int i = 0; i < uNAdd; i++) {
-    vec3 a = (uAddA[i].xyz - O) / d, b = (uAddB[i].xyz - O) / d, lo = min(a, b), hi = max(a, b);
-    float t0 = max(max(lo.x, lo.y), lo.z), t1 = min(min(hi.x, hi.y), hi.z);
-    if (t1 < max(t0, 0.)) continue;
-    bool in_ = t0 < 0.;
-    float t = in_ ? t1 : t0;
-    if (t < best) {
-      best = t;
-      ba = uAddC[i].rgb;
-      leaf = false;
-      back = in_;
-      vec3 s = in_ ? step(hi, vec3(t1 + 1e-6)) : step(vec3(t0 - 1e-6), lo);
-      bn = normalize(-sign(d) * s);
-    }
-  }
-  return best < FAR;
-}
-void main() {
-  ivec2 f = ivec2(gl_FragCoord.xy) + ivec2(0, uY0);
-  int R = uRays + 6;
-  ivec3 p = ivec3(f.x % uN.x, f.x / uN.x, f.y / R);
-  int q = f.y % R;
-  vec3 O = uMin + vec3(p) * uCell, d = rayDir(q, rnd2(p));
-  o = uvec2(65535u, 0u);
-  uint seed = pcg(uint(f.x) + pcg(uint(f.y) + uint(uSeeds[p.z]) * 7919u));
-  float best;
-  vec3 bn, ba;
-  bool leaf, back;
-  if (!castRay(O, d, seed, false, best, bn, ba, leaf, back)) return;
-  // light at rest: does this point see the sun? a true ray, more accurate than the shadow map
-  bool sun = false;
-  if (uSunBit == 1 && q < uRays && (leaf || dot(bn, uSunDir) > 0.)) {
-    seed = pcg(seed);
-    uint s2 = pcg(seed);
-    seed = pcg(s2);
-    vec3 jt = (vec3(s2 & 1023u, s2 >> 10 & 1023u, s2 >> 20 & 1023u) / 1023. - .5) * .012;
-    float t;
-    vec3 a, b;
-    bool l, k;
-    sun = !castRay(O + d * best + bn * .003, normalize(uSunDir + jt), seed, true, t, a, b, l, k);
-  }
-  uvec2 e = uvec2(round((octE(bn) * .5 + .5) * 255.));
-  uvec3 a = uvec3(round(ba * 255.));
-  o = uvec2(min(uint(best / FAR * 65535.), 65534u) | e.x << 16 | e.y << 24,
-    a.r | a.g << 8 | a.b << 16 | (leaf ? 1u << 24 : 0u) | (back ? 1u << 25 : 0u) | (sun ? 1u << 26 : 0u));
-}
-`,
-      {
-        uNo: { value: tree.no },
-        uTri: { value: tree.tri },
-        uCol: { value: tree.col },
-        uCutA: v4(),
-        uCutB: v4(),
-        uAddA: v4(),
-        uAddB: v4(),
-        uAddC: v4(),
-        uNCut: { value: 0 },
-        uNAdd: { value: 0 },
-        uSunBit: this.sunBit,
-        uY0: this.y0,
-        uSunDir: G.uSunDir,
-      },
-    );
+    const mk = this.pass.bind(this);
     // probe trapped inside matter (it sees too many wall backs), and visible neighbours
     this.mState = mk(
       PRE +
@@ -667,6 +487,191 @@ void main() {
     }
     r.setRenderTarget(null);
   }
+  private pass(fragmentShader: string, uniforms: Record<string, T.IUniform>, o = {}) {
+    return new T.ShaderMaterial({
+      glslVersion: T.GLSL3,
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader,
+      uniforms: { ...this.base, ...uniforms },
+      depthTest: false,
+      depthWrite: false,
+      blending: T.NoBlending,
+      ...o,
+    });
+  }
+  /** Sorts the triangles the rays will meet: the slow part, about a second. Returns the pass to compile. */
+  load(tris: Tris): T.Material {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(tris.pos, 3));
+    const tree = gpuBvh(new MeshBVH(geo, { strategy: SAH, maxLeafTris: 4 } as any), geo, tris),
+      v4 = () => ({ value: Array.from({ length: MAXB }, () => new T.Vector4()) });
+    this.mTrace = this.pass(
+      PRE +
+        `#define PILE ${tree.depth + 2}\n` +
+        GRID +
+        /* glsl */ `
+uniform usampler2D uNo;
+uniform sampler2D uTri, uCol;
+uniform vec4 uCutA[${MAXB}], uCutB[${MAXB}], uAddA[${MAXB}], uAddB[${MAXB}], uAddC[${MAXB}];
+uniform int uNCut, uNAdd, uSunBit, uY0;
+uniform vec3 uSunDir;
+layout(location = 0) out uvec2 o;
+// Descent into the triangle tree, both children tested at once. Foliage lets rays through at random according to its
+// density, without casting the ray again. shade: stop at the first obstacle, whatever it is
+bool castRay(vec3 O, vec3 d, uint seed, bool shade, out float best, out vec3 bn, out vec3 ba, out bool leaf,
+  out bool back) {
+  d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
+  vec3 iv = 1. / d, oi = O * iv;
+  uint pile[PILE];
+  float far[PILE];
+  int sp = 0;
+  uint cur = 0u;
+  int id = -1;
+  best = 1e20;
+  bn = ba = vec3(0.);
+  leaf = back = false;
+  for (int it = 0; it < 4096; it++) {
+    if ((cur & 0x80000000u) == 0u) {
+      ivec2 c = ivec2(int(cur & 511u) << 2, int(cur >> 9));
+      uvec4 a = texelFetch(uNo, c, 0), b = texelFetch(uNo, c + ivec2(1, 0), 0);
+      vec3 l0 = uintBitsToFloat(a.xyz) * iv - oi, l1 = uintBitsToFloat(b.xyz) * iv - oi,
+        r0 = uintBitsToFloat(texelFetch(uNo, c + ivec2(2, 0), 0).xyz) * iv - oi,
+        r1 = uintBitsToFloat(texelFetch(uNo, c + ivec2(3, 0), 0).xyz) * iv - oi, ln = min(l0, l1), lx = max(l0, l1),
+        rn = min(r0, r1), rx = max(r0, r1);
+      float g0 = max(max(ln.x, ln.y), max(ln.z, 0.)), d0 = max(max(rn.x, rn.y), max(rn.z, 0.));
+      bool g = g0 <= min(min(lx.x, lx.y), min(lx.z, best)), e = d0 <= min(min(rx.x, rx.y), min(rx.z, best));
+      if (g && e) {
+        bool k = g0 <= d0;
+        pile[sp] = k ? b.w : a.w;
+        far[sp++] = k ? d0 : g0;
+        cur = k ? a.w : b.w;
+        continue;
+      }
+      if (g) {
+        cur = a.w;
+        continue;
+      }
+      if (e) {
+        cur = b.w;
+        continue;
+      }
+    }
+    else {
+      int i = int(cur & 0xffffffu), n = i + int(cur >> 24 & 127u);
+      for (; i < n; i++) {
+        ivec2 c = ivec2((i % 682) * 3, i / 682);
+        vec4 v = texelFetch(uTri, c, 0);
+        vec3 e1 = texelFetch(uTri, c + ivec2(1, 0), 0).xyz, e2 = texelFetch(uTri, c + ivec2(2, 0), 0).xyz,
+          pv = cross(d, e2);
+        float det = dot(e1, pv);
+        if (det == 0.) continue;
+        float k = 1. / det;
+        vec3 s = O - v.xyz;
+        float u = dot(s, pv) * k;
+        if (u < -1e-5 || u > 1.00001) continue;
+        vec3 q = cross(s, e1);
+        float w = dot(d, q) * k;
+        if (w < -1e-5 || u + w > 1.00001) continue;
+        float t = dot(e2, q) * k;
+        if (t <= 0. || t >= best) continue;
+        if (v.w > 0. && float(pcg(seed ^ uint(i) * 2654435769u) & 0xffffu) / 65536. < v.w) continue;
+        if (uNCut > 0) {
+          vec3 h = O + d * t;
+          bool hollow = false;
+          for (int m = 0; m < uNCut;
+            m++) if (all(greaterThan(h, uCutA[m].xyz)) && all(lessThan(h, uCutB[m].xyz))) hollow = true;
+          if (hollow) continue;
+        }
+        best = t;
+        id = i;
+        back = det < 0.;
+        if (shade) return true;
+      }
+    }
+    bool end_ = true;
+    while (sp > 0) {
+      sp--;
+      if (far[sp] < best) {
+        cur = pile[sp];
+        end_ = false;
+        break;
+      }
+    }
+    if (end_) break;
+  }
+  if (id >= 0) {
+    ivec2 c = ivec2((id % 682) * 3, id / 682);
+    vec3 n = normalize(cross(texelFetch(uTri, c + ivec2(1, 0), 0).xyz, texelFetch(uTri, c + ivec2(2, 0), 0).xyz));
+    bn = back ? -n : n;
+    vec4 k = texelFetch(uCol, ivec2(id & 2047, id >> 11), 0);
+    ba = k.rgb;
+    leaf = k.a > 0.;
+  }
+  for (int i = 0; i < uNAdd; i++) {
+    vec3 a = (uAddA[i].xyz - O) / d, b = (uAddB[i].xyz - O) / d, lo = min(a, b), hi = max(a, b);
+    float t0 = max(max(lo.x, lo.y), lo.z), t1 = min(min(hi.x, hi.y), hi.z);
+    if (t1 < max(t0, 0.)) continue;
+    bool in_ = t0 < 0.;
+    float t = in_ ? t1 : t0;
+    if (t < best) {
+      best = t;
+      ba = uAddC[i].rgb;
+      leaf = false;
+      back = in_;
+      vec3 s = in_ ? step(hi, vec3(t1 + 1e-6)) : step(vec3(t0 - 1e-6), lo);
+      bn = normalize(-sign(d) * s);
+    }
+  }
+  return best < FAR;
+}
+void main() {
+  ivec2 f = ivec2(gl_FragCoord.xy) + ivec2(0, uY0);
+  int R = uRays + 6;
+  ivec3 p = ivec3(f.x % uN.x, f.x / uN.x, f.y / R);
+  int q = f.y % R;
+  vec3 O = uMin + vec3(p) * uCell, d = rayDir(q, rnd2(p));
+  o = uvec2(65535u, 0u);
+  uint seed = pcg(uint(f.x) + pcg(uint(f.y) + uint(uSeeds[p.z]) * 7919u));
+  float best;
+  vec3 bn, ba;
+  bool leaf, back;
+  if (!castRay(O, d, seed, false, best, bn, ba, leaf, back)) return;
+  // light at rest: does this point see the sun? a true ray, more accurate than the shadow map
+  bool sun = false;
+  if (uSunBit == 1 && q < uRays && (leaf || dot(bn, uSunDir) > 0.)) {
+    seed = pcg(seed);
+    uint s2 = pcg(seed);
+    seed = pcg(s2);
+    vec3 jt = (vec3(s2 & 1023u, s2 >> 10 & 1023u, s2 >> 20 & 1023u) / 1023. - .5) * .012;
+    float t;
+    vec3 a, b;
+    bool l, k;
+    sun = !castRay(O + d * best + bn * .003, normalize(uSunDir + jt), seed, true, t, a, b, l, k);
+  }
+  uvec2 e = uvec2(round((octE(bn) * .5 + .5) * 255.));
+  uvec3 a = uvec3(round(ba * 255.));
+  o = uvec2(min(uint(best / FAR * 65535.), 65534u) | e.x << 16 | e.y << 24,
+    a.r | a.g << 8 | a.b << 16 | (leaf ? 1u << 24 : 0u) | (back ? 1u << 25 : 0u) | (sun ? 1u << 26 : 0u));
+}
+`,
+      {
+        uNo: { value: tree.no },
+        uTri: { value: tree.tri },
+        uCol: { value: tree.col },
+        uCutA: v4(),
+        uCutB: v4(),
+        uAddA: v4(),
+        uAddB: v4(),
+        uAddC: v4(),
+        uNCut: { value: 0 },
+        uNAdd: { value: 0 },
+        uSunBit: this.sunBit,
+        uY0: this.y0,
+        uSunDir: this.G.uSunDir,
+      },
+    );
+    return this.mTrace;
+  }
   private band(t: T.WebGLRenderTarget, m: T.ShaderMaterial, y: number, h: number, x = 0, w = t.width) {
     t.scissorTest = true;
     t.scissor.set(x, y, w, h);
@@ -796,9 +801,9 @@ void main() {
       k -= h;
     }
   }
-  /** Materials that fill the image, to compile ahead. */
+  /** Materials that fill the image, to compile ahead. load() gives the last one. */
   get passes() {
-    return [this.mTrace, this.mState, this.mDonor, this.mLight, this.mOut];
+    return [this.mState, this.mDonor, this.mLight, this.mOut];
   }
   /** Whole grid, several bounces: on loading and when the hour jumps. */
   full(bounces = 5) {

@@ -571,6 +571,8 @@ export interface Level {
   /** Dripping points: [x, z]. */
   leaks?: [number, number][];
   tour?: TourStop[];
+  /** Scenes the level draws itself, from onFrame: their programs are compiled during the loading. */
+  scenes?: T.Scene[];
   /** Called every frame, once the camera is in place: animate moving parts and lights. */
   onFrame?(dt: number, engine: Engine): void;
 }

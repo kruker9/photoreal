@@ -405,7 +405,7 @@ export class Engine<L extends Level = Level> {
   // ---------------- one frame ----------------
   private indirect() {
     const s = this.probes;
-    if (!s) return;
+    if (!s || this.rehearsed !== undefined) return;
     const flashlight = this.flashlight.k > 0.01,
       flowing = this.timeScale !== 0,
       slices = Math.max(1, Math.round(this.slices * this.quality.light)),
@@ -572,22 +572,35 @@ export class Engine<L extends Level = Level> {
     this.r.setSize(w, h, false);
     return [w, h];
   }
-  /** Traces the light before entering, then renders a few complete images with the flashlight on. */
-  async prepare(progress: (label: string, part: number) => Promise<void>) {
+  /**
+   * Traces the light as soon as its own programs are ready (`light`), and lets it settle until the rest is there
+   * (`rest`). Then renders a few complete images with the flashlight on, for the first ones of the game to be smooth.
+   */
+  async prepare(
+    progress: (label: string, part: number) => Promise<void>,
+    light: Promise<unknown>,
+    rest: Promise<unknown>,
+  ) {
     const { probes, camera, player, flashlight } = this,
       pieces = this.pieces();
+    let waiting = true;
+    const arrived = () => (waiting = false);
+    rest.then(arrived, arrived);
     if (pieces.length) {
       player.mob = pieces;
       this.editWorld([]);
     }
-    for (let k = probes ? 0 : 1; k < 1;) {
-      k = probes!.trace(5);
-      await progress('indirect light', 0.75 + k * 0.05);
-    }
+    await Promise.race([light, rest]);
+    while (probes && probes.trace(5) < 1) await nextTask();
     player.update(0.001, camera);
     player.setLook(player.yaw, player.pitch);
     this.relight();
-    if (this.o.test) return;
+    if (this.o.test) return void (await rest);
+    while (probes && waiting && probes.calm < GATHERED) {
+      probes.settle(64);
+      await drawn(this.r.getContext() as WebGL2RenderingContext);
+    }
+    await rest;
     flashlight.force(true);
     const [w, h] = this.size();
     for (let i = 0; i < 4; i++) {
@@ -597,6 +610,8 @@ export class Engine<L extends Level = Level> {
     }
     this.rehearsed = undefined;
     flashlight.force(false);
+    // the light found during the wait is kept
+    this.live = this.fresh = 0;
     this.cutCamera();
   }
   /** Time stopped: the indirect light gathers until its noise can no longer be seen, or patience runs out. */
@@ -824,21 +839,27 @@ class Warmer {
   private camera = new T.PerspectiveCamera();
   private quad = new T.PlaneGeometry(2, 2);
   constructor(private r: T.WebGLRenderer) {}
+  depths(stage: Stage) {
+    stage.depth(true);
+    const job = this.start(stage.scene);
+    stage.depth(false);
+    return job;
+  }
   stage(stage: Stage) {
-    for (const depth of [true, false]) {
-      stage.depth(depth);
-      this.start(stage.scene);
-    }
+    this.depths(stage);
+    this.start(stage.scene);
   }
   passes(materials: Iterable<T.Material>) {
     const scene = new T.Scene();
     for (const m of materials) scene.add(new T.Mesh(this.quad, m));
-    this.start(scene);
+    return this.start(scene);
   }
-  start(scene: T.Scene) {
-    this.jobs.push(this.r.compileAsync(scene, this.camera));
+  start(scene: T.Scene): Promise<unknown> {
+    const job = this.r.compileAsync(scene, this.camera);
+    this.jobs.push(job);
     // without a flush, Chrome keeps the last compilation waiting for more than twenty seconds
     this.r.getContext().flush();
+    return job;
   }
   /** Waits for all of them. tick: share already compiled. */
   async done(tick: (part: number) => void) {
@@ -996,10 +1017,25 @@ export async function createEngine<L extends Level>(
     { sky } = level,
     image = new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
     warmer = new Warmer(r);
-  // a check compiles only what it draws
+  let probes: RTGI | null = null;
+  if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
+    probes = new RTGI(
+      r,
+      { min: s.min, cell: s.cell, n: s.n },
+      G,
+      // the hits of the whole grid share one texture: fewer rays on GPUs with small textures or for deep grids
+      Math.min(o.rays ?? 192, Math.floor(r.capabilities.maxTextureSize / s.n[2]) - 6),
+      library,
+      rayHooks(glsl),
+    );
+    probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
+  }
+  // what the indirect light needs, first in the queue. A check compiles only what it draws
+  const ahead: Promise<unknown>[] = [];
   if (!test) {
-    warmer.passes([...compiler.programsAhead(), ...Object.values(image.m), ...shadows.passes]);
-    if (shimmer) warmer.start(shimmer.scene); // a game that opens at night would otherwise stall at sunrise
+    ahead.push(warmer.passes([...(probes?.passes ?? []), ...shadows.passes, ...compiler.depthsAhead()]));
+    for (const scene of [shimmer?.scene, ...(level.scenes ?? [])]) if (scene) ahead.push(warmer.start(scene));
+    warmer.passes(Object.values(image.m));
   }
   await progress('building the scene', 0.25);
   let engine: Engine<L> | null = null;
@@ -1018,23 +1054,15 @@ export async function createEngine<L extends Level>(
     (m) => engine?.moverChanged(m),
     r,
   );
-  warmer.stage(stage);
+  ahead.push(warmer.depths(stage));
   await progress('indirect light', 0.35);
-  let probes: RTGI | null = null;
-  if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
-    probes = new RTGI(
-      r,
-      { min: s.min, cell: s.cell, n: s.n },
-      triangles(world, level.materials),
-      G,
-      // the hits of the whole grid share one texture: fewer rays on GPUs with small textures or for deep grids
-      Math.min(o.rays ?? 192, Math.floor(r.capabilities.maxTextureSize / s.n[2]) - 6),
-      library,
-      rayHooks(glsl),
-    );
-    probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
+  if (probes) {
+    const rays = probes.load(triangles(world, level.materials));
+    if (!test) ahead.push(warmer.passes([rays]));
   }
-  if (probes && !test) warmer.passes(probes.passes);
+  // the longest to compile come last: the light settles meanwhile
+  if (!test) warmer.passes(compiler.programsAhead());
+  warmer.stage(stage);
   const body = await model;
   const { position, yaw, pitch = 0 } = level.spawn,
     player = new Player(world.collisions, level);
@@ -1062,8 +1090,11 @@ export async function createEngine<L extends Level>(
     warmer.start(engine.character.scene);
   }
   warmer.start(engine.motion.scene);
-  await Promise.all([images, warmer.done((k) => o.onProgress?.('compiling materials', 0.4 + k * 0.35))]);
-  await engine.prepare(progress);
+  await engine.prepare(
+    progress,
+    Promise.all(ahead),
+    Promise.all([images, warmer.done((k) => o.onProgress?.('compiling materials', 0.4 + k * 0.4))]),
+  );
   await progress('ready', 1);
   return engine;
 }

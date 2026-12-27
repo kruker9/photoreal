@@ -162,12 +162,13 @@ export class MaterialCompiler {
   }
   /** Every program the materials will need, to compile while the scene is being built. */
   *programsAhead(): Generator<T.Material> {
-    for (const [name, variant] of this.wanted()) {
-      const { m, d } = this.get(name, variant);
-      yield m;
-      yield d;
-    }
-    yield* Object.values(this.body({}));
+    for (const [name, variant] of this.wanted()) yield this.get(name, variant).m;
+    yield this.body({}).m;
+  }
+  /** Those of the depth pass and of the shadows: short, and the light waits for them. */
+  *depthsAhead(): Generator<T.Material> {
+    for (const [name, variant] of this.wanted()) yield this.get(name, variant).d;
+    yield this.body({}).d;
   }
 
   /** Shares the materials of the level among as few programs as possible, before any is compiled. */

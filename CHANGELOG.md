@@ -47,6 +47,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Lanterns afloat: a lamp that `follows` a moving part, `mooring` for what floats, `copies` of a moving part in a single draw call, `veiled` for a flame behind paper.
 - Recipes: `s.glow`, the light a surface gives off, seen the same from a dark room and from outdoors.
 - Water: the `threshold` hook blends the pool into the open water where they meet, and the bottom no longer ends on a bright edge when a room is seen from outside.
+- `level.scenes`: the scenes a level renders itself, compiled with the rest during the loading.
 
 ### Changed
 
@@ -71,6 +72,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Nights are darker by default, half a stop, and their air is twice as clear: `dust` in `daylight` sets how much of the light the air catches, `bias` in the `night` grading how dark the night is.
 - A wall in the shade that fills the view, in broad daylight, is no longer blue and dark when the level sets a `fixed` exposure: the exposure gives in and the white balance follows the shade. `shade` in the grading sets it.
 - At night without the flashlight, the walls of a truly black room can be guessed: `givesIn` in the `night` grading.
+- The indirect light settles while the materials compile. A game used to open with patches on the walls, which took up to two minutes to fade.
 
 ### Fixed
 
