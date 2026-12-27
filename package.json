@@ -1,7 +1,7 @@
 {
   "name": "photoreal-engine",
   "version": "0.3.0",
-  "description": "Photorealistic first-person rendering engine for the browser, on top of three.js",
+  "description": "Photorealistic first-person game engine for the web, on top of three.js",
   "keywords": [
     "three.js",
     "webgl",
@@ -37,9 +37,11 @@
   "scripts": {
     "dev": "vite -c examples/vite.config.ts",
     "build": "vite build -c examples/vite.config.ts",
-    "check": "tsc --noEmit",
-    "format": "prettier --write \"{src,tools,examples}/**/*.{ts,js}\"",
-    "format:check": "prettier --check \"{src,tools,examples}/**/*.{ts,js}\""
+    "check": "tsc --noEmit && tsc -p tests",
+    "test": "vitest run --exclude tests/image.test.ts",
+    "test:image": "npm run build && vitest run tests/image.test.ts",
+    "format": "prettier --write \"{src,tools,examples,tests,.github}/**/*.{ts,js}\"",
+    "format:check": "prettier --check \"{src,tools,examples,tests,.github}/**/*.{ts,js}\""
   },
   "peerDependencies": {
     "three": ">=0.188.0"
@@ -50,9 +52,11 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "three": "^0.188.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
