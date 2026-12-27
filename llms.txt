@@ -15,6 +15,7 @@ Not in the engine yet: multiplayer, general physics, characters other than the p
 - [The player's body](docs/character.md): disable or replace it, file formats
 - [Performance](docs/performance.md): measuring, settings, costs
 - [On a computer](docs/desktop.md): try and package a game as a desktop application
+- [Ray tracing](docs/ray-tracing.md): light found by rays on RTX cards, what a level should know, how it works
 - [In a web page](docs/web-page.md): embed a scene, download less, adapt to the machine, touch
 - [Outside tools](docs/tools.md): which one for which task, how to check it, those rejected
 - [Guide for coding assistants](AGENTS.md): map of the code, rules, traps

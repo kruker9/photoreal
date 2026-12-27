@@ -4,6 +4,18 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+On an RTX card, the light of every pixel is now found by rays.
+
+### Added
+
+- Ray tracing in the desktop application, on graphics cards that have the cores for it: the indirect light is computed for each pixel, objects included, instead of being read from the probes. It turns on by itself, and the engine goes back to the probes when the card cannot trace rays or cannot keep up. Nothing to change in a game: [Ray tracing](docs/ray-tracing.md) says what a level should know.
+- `rtx: 'off'` in the options of `createEngine`, and `--rtx=off` for the application, to do without. `engine.rtx` tells what the rays do.
+
+### Changed
+
+- A level that draws a texture itself and reads it in a hook must mark it with `needsUpdate` after each drawing, for the rays to see it.
+- Lists of programs compiled ahead must be made again, as with every version: `tools/programs.js`.
+
 ## [0.4.0] - 2026-12-27
 
 A game made with the engine is now also an application for the computer.

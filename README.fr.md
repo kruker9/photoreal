@@ -27,6 +27,7 @@ De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec l
 ## Ce qu'il fait
 
 - **Lumière indirecte en temps réel.** Une grille de sondes lance des rayons sur la carte graphique et se rallume à chaque image, sur plusieurs rebonds. Rien n'est calculé d'avance : le soleil bouge, une porte s'ouvre, un mur est percé, et la lumière suit.
+- **Rayons RTX.** Dans l'application pour ordinateur, les cœurs de calcul dédiés de la carte graphique trouvent la lumière de chaque pixel : ce qu'une fenêtre étale sur un sol, l'ombre sous une table, la couleur qu'un mur prête à son voisin. Sans carte de ce type, ou si elle ne suit pas, le moteur éclaire la scène avec ses sondes, de lui-même. [Explications](docs/ray-tracing.md), en anglais.
 - **Toutes les heures du jour.** `engine.hour` règle d'un coup le soleil, la lune, le ciel, les ombres, la brume et les couleurs. La nuit a ses étoiles, ses ombres bleu marine et des lampes qui gardent leur couleur.
 - **Lanternes, bougies et poêles.** `level.lamps` les déclare : ils s'allument à leur heure, vacillent et projettent des ombres douces, celle de leur propre corps comprise.
 - **Matières scannées.** 31 surfaces photographiées et une bibliothèque de recettes, avec usure, humidité, poussière et flaques. Une nouvelle recette s'écrit en quelques lignes de GLSL.
@@ -43,6 +44,7 @@ Le moteur ne connaît rien du jeu : ses règles, son histoire et son interface r
 
 PhotoReal Engine doit devenir un moteur de jeu complet, pas seulement un moteur de rendu. Tout ce qui précède existe aujourd'hui. Ce qui suit est prévu, et rien n'en est encore dans le moteur :
 
+- **Plus de rayons dans l'image** sur les cartes RTX : les reflets, puis les ombres du soleil et des lampes. Aujourd'hui, ils calculent la lumière indirecte seulement.
 - **Un cœur sans image**, qu'un serveur de jeu peut aussi utiliser : temps fixe, entités, une seule façon de se déplacer et de se heurter pour le joueur et le serveur.
 - **Le multijoueur** : un serveur qui décide, et des joueurs qui restent d'accord avec lui.
 - **Une physique générale**, au-delà des collisions du joueur et des objets qui flottent.
@@ -76,6 +78,19 @@ npx photoreal-desktop build dist   # fabriquer l'application Windows, dans deskt
 ```
 
 Le dossier créé dans `desktop/` est complet : copie-le sur n'importe quel ordinateur sous Windows et lance le jeu.
+
+## Avec ou sans carte RTX
+
+Rien à choisir, rien à installer. Au démarrage, l'application demande à la carte graphique si elle sait lancer des rayons :
+
+| Le joueur a | Ce qui éclaire la scène |
+|---|---|
+| une carte avec des cœurs de ray tracing (NVIDIA RTX, AMD Radeon RX 6000 ou plus récente, Intel Arc) | des rayons pour chaque pixel, par-dessus la lumière des sondes |
+| la même carte, trop lente pour ce jeu | les sondes, après quelques secondes de réglage automatique |
+| une autre carte | les sondes |
+| un navigateur | les sondes : une page web n'a pas accès à ces cœurs |
+
+Les sondes sont la lumière indirecte que le moteur a toujours eue : un jeu reste beau partout, et rien ne s'écrit deux fois dans un lieu. Le programme qui lance les rayons est livré avec le paquet de chaque [version](https://github.com/kruker9/photoreal/releases) ; `npm run native` le construit depuis sa source, dans [native/](native).
 
 ## Limites actuelles
 
