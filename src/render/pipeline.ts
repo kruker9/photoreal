@@ -338,6 +338,7 @@ uniform vec2 uSunUv;
 uniform float uDt, uBias, uReset;
 uniform vec4 uEye;
 uniform vec3 uEyeB;
+uniform vec2 uGive; // black room at night: stops beyond the ceiling before it gives in, and how far it does
 void main() {
   float s = 0., w = 0., h1 = 0., h2 = 0.;
   for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) {
@@ -351,8 +352,11 @@ void main() {
     s += log2(max(l, 1e-4)) * k;
     w += k;
   }
-  float a = s / w;
-  float ev = mix(clamp(-a * uEye.x - uEye.y, -3.2, uEye.z), uEyeB.y, uEyeB.x) + uEye.w;
+  float raw = -s / w * uEye.x - uEye.y,
+    ev = clamp(raw, -3.2, uEye.z) + clamp(raw - uEye.z - uGive.x, 0., uGive.y);
+  // a wall in the shade that fills the view: the fixed exposure gives in, and the white balance follows (blue channel)
+  float shade = smoothstep(.4, 1.8, ev - uEyeB.y);
+  ev = mix(ev, uEyeB.y, uEyeB.x * (1. - .55 * shade)) + uEye.w;
   // what the flashlight shows never burns
   if (uEyeB.z >= 0.) ev = min(ev, mix(9., log2(.46 * h1 / max(h2, 1e-5)), uEyeB.z));
   float f = 0.;
@@ -367,11 +371,11 @@ void main() {
   }
   vec4 p = textureLod(tPrev, vec2(.5), 0.);
   if (uReset > .5) {
-    gl_FragColor = vec4(ev, f, 0., 1.);
+    gl_FragColor = vec4(ev, f, shade, 1.);
     return;
   }
   float k = 1. - exp(-uDt * (ev < p.r ? 2.6 : 1.1));
-  gl_FragColor = vec4(mix(p.r, ev, k), mix(p.g, f, 1. - exp(-uDt * 14.)), 0., 1.);
+  gl_FragColor = vec4(mix(p.r, ev, k), mix(p.g, f, 1. - exp(-uDt * 14.)), mix(p.b, shade, 1. - exp(-uDt * 1.6)), 1.);
 }
 `;
 /** Display curve in luminance and its exact inverse, shared by the exposure fusion and the last pass. */
@@ -457,6 +461,7 @@ uniform vec2 uSunUv, uOut, uOs;
 uniform float uBias, uLens, uBlur, uFade;
 // see tones.ts
 uniform vec4 uRods, uRodsB;
+uniform vec4 uInShade; // white balance of a wall in the shade, share applied
 uniform vec3 uBalance, uShade, uLift, uLights, uGlare, uHigh, uSunlit, uBlack, uTones, uToneA, uToneB, uToneC;
 uniform vec2 uShoulder, uGamma, uSplit;
 uniform float uExposure, uFuse, uKnee, uSat, uCurve;
@@ -556,10 +561,11 @@ void main() {
       * (1. - smoothstep(.03, .3, l0)) * (1. - smoothstep(.85, 1.5, c.r / max(c.b, 1e-5))
       * smoothstep(uRodsB.x, uRodsB.y, l0 * ev) * smoothstep(uRodsB.z, uRodsB.z + .22, c.r / max(c.g, 1e-5))));
   }
-  c *= ev * uBalance * uExposure;
+  float inShade = ex.b * uInShade.w;
+  c *= ev * mix(uBalance, uInShade.rgb, inShade) * uExposure;
   if (uFuse > 0.) c *= fus(uv, lum(c), uFuse);
   // grading: cool shadows, warm lights
-  c = mix(c * uShade + uLift, c * uLights, smoothstep(.02, uKnee, lum(c)));
+  c = mix(c * mix(uShade, vec3(1.), .9 * inShade) + uLift, c * uLights, smoothstep(.02, uKnee, lum(c)));
   c = mix(vec3(lum(c)), c, uSat);
   c *= mix(1., .5, smoothstep(.4, 1.1, r2 / rm) * .7);
   // at night, a source too bright for the sensor whitens instead of turning pure yellow

@@ -326,6 +326,12 @@ export interface Grading {
   tones?: {
     /** How much the browns are calmed, then the shadows. */
     browns: number;
+  /**
+   * With a fixed exposure, a wall in the shade that fills the view would look photographed at night: the exposure gives
+   * in, and the white balance follows the shade instead of the sun. Gain of red, green and blue there, [1.1, 0.97, 0.93]
+   * by default, and share applied, 0 to 1.
+   */
+  shade?: { balance?: V3; amount?: number };
     shadows: number;
     /** Share applied, 1 by default. */
     amount?: number;
@@ -357,6 +363,11 @@ export interface NightGrading {
   lift?: V3;
   lights?: V3;
   /** Brightness where the lights begin. */
+  /**
+   * A truly black room, without the flashlight: how many stops it asks for beyond the ceiling before the ceiling gives
+   * in, then how far it does. [1.4, 1.2] by default: its walls can still be guessed.
+   */
+  givesIn?: readonly [number, number];
   knee?: number;
   saturation?: number;
   contrast?: number;

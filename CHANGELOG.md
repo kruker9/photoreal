@@ -66,6 +66,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Every material reads three textures fewer: the indirect light comes from its compact copy alone. More recipes fit in one program, and rich levels stay under the limit of 16.
 - Softer light shafts by day: the shadow of a window bar seen edge-on no longer draws a black line across the image. `daylight.shafts` sets their softness.
 - Nights are darker by default, half a stop, and their air is twice as clear: `dust` in `daylight` sets how much of the light the air catches, `bias` in the `night` grading how dark the night is.
+- A wall in the shade that fills the view, in broad daylight, is no longer blue and dark when the level sets a `fixed` exposure: the exposure gives in and the white balance follows the shade. `shade` in the grading sets it.
+- At night without the flashlight, the walls of a truly black room can be guessed: `givesIn` in the `night` grading.
 
 ### Fixed
 
