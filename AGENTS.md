@@ -19,11 +19,12 @@ The order is always the same: propose, build in the engine, publish a version, t
 ```sh
 npm install
 npm run dev      # examples, with hot reload
+npm run desktop  # examples, in the desktop application
 npm run check    # types
 npm run format   # prettier
 npm test         # behaviour, and what each folder may import
 npm run build    # examples into dist/
-npm run test:image   # draws the examples in Chrome and compares them; a minute, no graphics card needed
+npm run test:image   # draws the examples in the desktop application and compares them; a minute, no graphics card needed
 ```
 
 Run `check`, `format` and `test` before every commit, and `test:image` when the image may have changed. Working on the engine takes Node 22.
@@ -46,6 +47,7 @@ Run `check`, `format` and `test` before every commit, and `test:image` when the 
 | `src/floats.ts` | what drifts on the water |
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls, guided tour; synthesised sound |
 | `tools/` | `vite.js`: plugin that serves and copies `assets`; `objects.js`: scanned objects from .glb and .gltf models, with the lighter versions of `lighter.js`; `lighten.js`: light scans, compressed models; `programs.js`: list of the programs of a game, compiled ahead by `src/materials/prepared.ts` |
+| `tools/desktop.js`, `tools/window/` | the `photoreal-desktop` command, and the Electron window it opens or packages; `src/desktop.ts` is what the game sees of it |
 | `tests/` | `boundaries` (who may import what), one file per subject, and `image` with its references in `image.json` |
 | `.github/release.js` | publishes the version of `package.json`, with its notes from the changelog |
 | `assets/light/` | made from `assets/scans` and `assets/character` by `lighten.js`: never edit, make again |
@@ -58,7 +60,7 @@ Run `check`, `format` and `test` before every commit, and `test:image` when the 
 4. **Every light source must reach the indirect light** (`rtgi.ts`) as well as surfaces, water and air.
 5. **Defaults keep existing levels unchanged.** Adding an option must not alter an image that does not use it.
 6. **English** names and comments. Comments say why, with units. No dead code, no unused option.
-7. **Measure before claiming.** Compare images before and after with `test: true`, and speed with `runBenchmark()` on a real GPU.
+7. **Measure before claiming.** Compare images before and after with `test: true`, and speed with `runBenchmark()` on a real GPU, both in the desktop application rather than a browser.
 
 ## Traps
 
