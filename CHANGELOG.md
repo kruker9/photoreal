@@ -81,6 +81,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - The indirect light asks far less of the graphics card: each ray is lit in its own pixel, and the rays aimed at the sun are cast again only when it has moved. Four times faster to settle, and 3 ms less per image with the flashlight on a laptop RTX 5070.
 - A patch of sun keeps the texture of the floor instead of turning into a flat bright shape: it is taken from the darker of the three exposures that make the image.
 - Flames dim little by little from sunset on, as the eye opens, instead of all at once at night.
+- Objects keep their full version farther on tall images, and as far as needed in a photograph.
 
 ### Fixed
 

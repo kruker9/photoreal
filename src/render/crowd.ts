@@ -30,6 +30,7 @@ export class Crowd {
   p = new T.Vector3(1e9, 0, 0);
   f = new T.Vector3();
   n = 0;
+  private sharpness = 1;
   /** What the level says of the objects it can leave out, at the last update. */
   private active = new Map<NonNullable<Instances['active']>, boolean>();
   constructor(
@@ -108,10 +109,11 @@ export class Crowd {
       add(copies, name);
     }
   }
-  /** halfAngle: half of the diagonal field of view, in radians. */
-  update(cam: T.Camera, halfAngle: number, force = false) {
+  /** halfAngle: half of the diagonal field of view, in radians. sharpness: full versions hold that much farther. */
+  update(cam: T.Camera, halfAngle: number, sharpness = 1, force = false) {
     const f = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-    let same = !force && this.p.distanceToSquared(cam.position) < 0.09 && f.dot(this.f) > 0.9925;
+    let same =
+      !force && sharpness === this.sharpness && this.p.distanceToSquared(cam.position) < 0.09 && f.dot(this.f) > 0.9925;
     for (const [active, before] of this.active) {
       const now = active(cam.position);
       if (now !== before) same = false;
@@ -120,6 +122,7 @@ export class Crowd {
     if (same) return;
     this.p.copy(cam.position);
     this.f.copy(f);
+    this.sharpness = sharpness;
     const lim = halfAngle + 0.2;
     this.n = 0;
     for (const { copies, kinds } of this.batches) {
@@ -140,7 +143,7 @@ export class Crowd {
             Math.acos(Math.min(1, (dx * f.x + dy * f.y + dz * f.z) / d)) > lim + Math.asin(Math.min(1, e / d))
           )
             continue;
-          const dn = Math.max(0.05, d - e) / REF;
+          const dn = Math.max(0.05, d - e) / (REF * sharpness);
           let a = q.a;
           const end = q.a + q.n;
           for (let k = 0; k < L.kept.length && a < end; k++) {

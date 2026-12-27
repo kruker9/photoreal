@@ -375,6 +375,10 @@ export class Engine<L extends Level = Level> {
     this.uniforms.uPtP.value[i].set(...p, range);
     this.uniforms.uPtC.value[i].set(...color);
   }
+  /** The taller the image, the farther objects keep their full version. In play, beyond a point, nobody sees it. */
+  private sharpness(height: number) {
+    return Math.min(this.busy ? 9 : 1.35, Math.max(1, height / 1250));
+  }
   /** A ring on the water. */
   addRipple(x: number, z: number, force = 1) {
     this.uniforms.uRip.value[this.ripple++ % 8].set(x, z, this.time, force);
@@ -508,7 +512,7 @@ export class Engine<L extends Level = Level> {
     this.float(dt);
     this.act(dt);
     stage.eye.copy(cam.position);
-    for (const m of this.movers.values()) m.adapt(cam.position, this.rehearsed);
+    for (const m of this.movers.values()) m.adapt(cam.position, this.sharpness(h), this.rehearsed);
     body?.update(dt, player, cam, flashlight.lit, image.reset > 0 || !!o.test);
     if (this.freeView) {
       cam.position.set(...this.freeView.from);
@@ -531,7 +535,7 @@ export class Engine<L extends Level = Level> {
     cam.projectionMatrix.copy(jittered);
     cam.projectionMatrixInverse.copy(jittered).invert();
     const halfAngle = Math.atan(Math.hypot(1 / jittered.elements[0], 1 / jittered.elements[5]));
-    stage.crowd.update(cam, halfAngle, image.frame < 3);
+    stage.crowd.update(cam, halfAngle, this.sharpness(h), image.frame < 3);
     character?.aimAt(cam);
     const visible = (d: (typeof stage.draws)[number]) =>
       d.body ? character!.visible(d, !!this.freeView) : !d.role && !d.idle?.();

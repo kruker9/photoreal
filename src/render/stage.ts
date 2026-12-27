@@ -94,9 +94,9 @@ export class Mover {
     return d;
   }
   /** Shows the version that suits the distance, or the given one. */
-  adapt(eye: T.Vector3, version?: number) {
+  adapt(eye: T.Vector3, sharpness: number, version?: number) {
     if (!this.piece.lighter?.length && this.places.length < 2) return;
-    const d = this.nearest(eye) / Math.max(0.1, this.sphere.radius),
+    const d = this.nearest(eye) / (Math.max(0.1, this.sphere.radius) * sharpness),
       k = version ?? LIGHTER.filter((x) => d > x).length;
     if (k === this.version) return;
     this.version = k;
