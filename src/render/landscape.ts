@@ -202,11 +202,14 @@ void main() {
   float c0 = treetops(p), cx = treetops(p + vec2(.12, 0.)), cz = treetops(p + vec2(0., .12));
   float pre = smoothstep(.56, .66, g + .12 * (g2 - .5)) * smoothstep(1200., 300., dist),
     roc = smoothstep(.62, .45, N.y + .25 * (g2 - .5)) * smoothstep(180., 420., vW.y);
-  float bo = (1. - pre) * (1. - roc) * smoothstep(4., 22., vD);
-  vec3 n = normalize(N - vec3(cx - c0, 0., cz - c0) * (4.2 * k * bo) - vec3(g3 - .5, 0., g2 - .5) * .35);
+  float bo = (1. - pre) * (1. - roc) * smoothstep(4., 22., vD),
+    under = smoothstep(620., 260., dist) * smoothstep(3., 14., vD);
+  vec3 n = normalize(N - vec3(cx - c0, 0., cz - c0) * (4.2 * k * bo * (1. - .75 * under)) - vec3(g3 - .5, 0., g2 - .5) * .35);
   vec3 a = mix(vec3(.030, .047, .022), vec3(.052, .070, .028), g3) * (.55 + .9 * mix(.5, max(c0, 0.), k));
   a = mix(a, vec3(.078, .092, .042) * (.65 + .7 * g3) * (.8 + .4 * g2), pre);
   a = mix(a, vec3(.17, .16, .145) * (.55 + .8 * g2), roc);
+  // at the foot of the trees drawn one by one: needles and shade, no lawn
+  a = mix(a, vec3(.040, .034, .018) * (.5 + g3), .5 * under) * (1. - .3 * under);
   a = mix(mix(vec3(.12, .105, .07), vec3(.075, .09, .035), smoothstep(2., 9., vD)) * (.6 + .8 * g3), a,
     smoothstep(3., 16., vD));
   a *= 1. - .5 * smoothstep(.6, -.2, vD);

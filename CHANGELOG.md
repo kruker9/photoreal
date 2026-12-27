@@ -83,6 +83,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Flames dim little by little from sunset on, as the eye opens, instead of all at once at night.
 - Objects keep their full version farther on tall images, and as far as needed in a photograph.
 - Stones and other scanned objects are wet a hand above the water they stand in.
+- Forests of `landscape()`: needles and shade between the trees instead of a lawn.
 
 ### Fixed
 
