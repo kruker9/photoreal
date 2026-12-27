@@ -4,6 +4,10 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+### Changed
+
+- Indirect light costs less: one pass of rays where there were two or three, long slanted triangles cut before the rays meet them, and at rest most images no longer cast any. The image stays the same.
+
 ## [0.2.0] - 2026-12-27
 
 The light of a whole evening: stained glass, lanterns that cast their shadows, water that sends the sun back, real nights. A first launch is far shorter, and a scene fits in a web page.

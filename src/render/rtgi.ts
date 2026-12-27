@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { MeshBVH, SAH } from 'three-mesh-bvh';
 import { blit } from './textures';
+import { split } from '../geometry/split';
 import type { Tris } from '../geometry/triangles';
 /**
  * Real-time indirect light. A grid of probes casts rays into the world (on the GPU) and remembers what each ray hits.
@@ -179,6 +180,7 @@ export class RTGI {
   private hits: T.WebGLRenderTarget;
   private small: T.WebGLRenderTarget;
   private first = { value: 0 };
+  private slices = { value: new Int32Array(BATCH) };
   private kind = { value: 0 };
   private atlas: T.WebGLRenderTarget;
   private state: T.WebGLRenderTarget;
@@ -379,7 +381,7 @@ void main() {
         /* glsl */ `
 uniform usampler2D uHits, uAimHits;
 uniform vec4 uT;
-uniform int uSunBit, uFirst;
+uniform int uSunBit, uSlices[${BATCH}];
 uniform float uT2;
 layout(location = 0) out highp uvec2 o;
 ${rayGlsl}
@@ -388,7 +390,7 @@ ${rayGlsl}
 void main() {
   ivec2 f = ivec2(gl_FragCoord.xy);
   int R = uRays + uAims, q = f.y % R, k = q - uRays;
-  ivec3 p = ivec3(f.x % uN.x, f.x / uN.x, uFirst + f.y / R);
+  ivec3 p = ivec3(f.x % uN.x, f.x / uN.x, uSlices[f.y / R]);
   o = uvec2(0u);
   // area of the patches of sun, seen from the sun
   float area = texelFetch(uPatches, ivec2(0), ${Math.log2(CELLS)}).r * uShadowInfo.x * uShadowInfo.x;
@@ -483,7 +485,7 @@ void main() {
         uT: this.tune,
         uT2: this.outside,
         uSunBit: this.sunBit,
-        uFirst: this.first,
+        uSlices: this.slices,
       },
       { defines: { SUNT: 7 } },
     );
@@ -513,7 +515,7 @@ void main() {
   o2 = C / float(uRays);
 }
 `,
-      { uShades: { value: this.shades.texture }, uAims: this.aim.uAims, uFirst: this.first },
+      { uShades: { value: this.shades.texture }, uAims: this.aim.uAims, uFirst: { value: 0 } },
       {
         blending: T.CustomBlending,
         blendEquation: T.AddEquation,
@@ -657,10 +659,11 @@ void main() {
     });
   }
   /** Sorts the triangles the rays will meet: the slow part, about a second. Returns the pass to compile. */
-  load(tris: Tris): T.Material {
-    const geo = new T.BufferGeometry();
+  load(world: Tris): T.Material {
+    const tris = split(world),
+      geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(tris.pos, 3));
-    const tree = gpuBvh(new MeshBVH(geo, { strategy: SAH, maxLeafTris: 4 } as any), geo, tris),
+    const tree = gpuBvh(new MeshBVH(geo, { strategy: SAH, targetLeafSize: 4 }), geo, tris),
       v4 = () => ({ value: Array.from({ length: MAXB }, () => new T.Vector4()) });
     this.mTrace = this.pass(
       PRE +
@@ -676,8 +679,8 @@ uniform int uNCut, uNAdd, uSunBit, uFirst, uKind;
 uniform vec3 uSunDir;
 layout(location = 0) out uvec2 o;
 // Descent into the triangle tree, both children tested at once. Foliage lets rays through at random according to its
-// density, without casting the ray again. shade: stop at the first obstacle, whatever it is
-bool castRay(vec3 O, vec3 d, uint seed, bool shade, out float best, out vec3 bn, out vec3 ba, out bool leaf,
+// density, without casting the ray again. reach: nothing matters beyond. shade: stop at the first obstacle, whatever it is
+bool castRay(vec3 O, vec3 d, float reach, uint seed, bool shade, out float best, out vec3 bn, out vec3 ba, out bool leaf,
   out bool back) {
   d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
   vec3 iv = 1. / d, oi = O * iv;
@@ -686,7 +689,7 @@ bool castRay(vec3 O, vec3 d, uint seed, bool shade, out float best, out vec3 bn,
   int sp = 0;
   uint cur = 0u;
   int id = -1;
-  best = 1e20;
+  best = reach;
   bn = ba = vec3(0.);
   leaf = back = false;
   for (int it = 0; it < 4096; it++) {
@@ -781,7 +784,7 @@ bool castRay(vec3 O, vec3 d, uint seed, bool shade, out float best, out vec3 bn,
       bn = normalize(-sign(d) * s);
     }
   }
-  return best < FAR;
+  return best < min(reach, FAR);
 }
 void main() {
   ivec2 f = ivec2(gl_FragCoord.xy);
@@ -791,21 +794,24 @@ void main() {
   bool aimed = uKind == 1 || (uKind == 2 && q >= uRays);
   f.y += uFirst * R;
   vec3 O = uMin + vec3(p) * uCell, d;
-  float reach = FAR;
+  // the last six rays, along the axes, only ask whether the next probe is hidden: the one that ran along a roof met all
+  // of its rafters, three thousand triangles, and the whole graphics card waited for it
+  float reach = q < uRays ? 1e20 : uCell * 1.1, slack = 0.;
   o = uvec2(65535u, 0u);
   if (aimed) {
     if (texelFetch(uPatches, ivec2(0), ${Math.log2(CELLS)}).r <= 0.) return;
     d = aimAt(p, uKind == 1 ? q : q - uRays) - O;
     reach = max(length(d), 1e-3);
     d /= reach;
+    slack = .03 + .004 * reach;
   } else d = rayDir(q, rnd2(p));
   uint seed = pcg(uint(f.x) + pcg(uint(f.y) + uint(uSeeds[p.z]) * 7919u));
   float best;
   vec3 bn, ba;
   bool leaf, back;
-  if (!castRay(O, d, seed, false, best, bn, ba, leaf, back)) return;
+  if (!castRay(O, d, reach + slack, seed, false, best, bn, ba, leaf, back)) return;
   // something stands in front of the patch
-  if (aimed && abs(best - reach) > .03 + .004 * reach) return;
+  if (aimed && best < reach - slack) return;
   // light at rest: does this point see the sun? a true ray, more accurate than the shadow map
   bool sun = false;
   if (uSunBit == 1 && (aimed || q < uRays) && (leaf || dot(bn, uSunDir) > 0.)) {
@@ -816,7 +822,7 @@ void main() {
     float t;
     vec3 a, b;
     bool l, k;
-    sun = !castRay(O + d * best + bn * .003, normalize(uSunDir + jt), seed, true, t, a, b, l, k);
+    sun = !castRay(O + d * best + bn * .003, normalize(uSunDir + jt), 1e20, seed, true, t, a, b, l, k);
   }
   uvec2 e = uvec2(round((octE(bn) * .5 + .5) * 255.));
   uvec3 a = uvec3(round(ba * 255.));
@@ -899,8 +905,8 @@ void main() {
     const nz = this.g.n[2],
       w = Math.ceil(this.W / PART);
     if (this.traced < nz) return;
-    // each part traces then relights a strip of probes: every frame costs the same. The graphics card waits for the
-    // longest ray whatever the width of the strip, so all the parts of a frame go in one
+    // each part traces then relights a strip of probes. The graphics card waits for the longest ray whatever the width of
+    // the strip, about a millisecond: all the parts of a frame go in one, and the engine leaves some frames without any
     while (parts > 0 && this.quiet < SETTLED) {
       const z = this.zq,
         n = Math.min(parts, PART - this.part),
@@ -914,7 +920,8 @@ void main() {
       this.sunBit.value = 1;
       this.mShade.uniforms.uHits.value = this.small.texture;
       this.band(this.small, this.mTrace, 0, this.small.height, x, l);
-      this.light(z, 1, Math.max(mix, 1 / (this.quiet + 2)), x, l);
+      this.first.value = 0;
+      this.light([[z, 1]], Math.max(mix, 1 / (this.quiet + 2)), x, l);
       this.mShade.uniforms.uHits.value = this.hits.texture;
       this.aim.uAims.value = AIMED;
       this.kind.value = this.sunBit.value = 0;
@@ -922,11 +929,7 @@ void main() {
       parts -= n;
       if (this.part < PART) continue;
       this.part = 0;
-      for (const y of [z - 1, z, z + 1])
-        if (y >= 0 && y < nz) {
-          this.mOut.uniforms.uZ.value = y;
-          blit(this.r, this.mOut, this.rt3, y);
-        }
+      this.publish(z - 1, 3);
       if (++this.zq >= nz) {
         this.zq = 0;
         this.quiet++;
@@ -945,13 +948,30 @@ void main() {
     blit(this.r, this.mPatches, this.entering);
     blit(this.r, this.mEdges, this.patches);
   }
-  /** What the rays of h slices bring back, blended with what their probes know. */
-  private light(z: number, h: number, mix: number, x = 0, w = this.W) {
-    this.first.value = z;
-    this.band(this.shades, this.mShade, 0, h * (this.rays + this.aim.uAims.value), x, w);
+  /**
+   * What the rays of a few slices bring back, blended with what their probes know. groups: [first slice, how many],
+   * BATCH slices at most. All the rays leave in one pass, then come the sums: the graphics card waits for the longest
+   * ray of each pass.
+   */
+  private light(groups: [number, number][], mix: number, x = 0, w = this.W) {
+    let n = 0;
+    for (const [a, h] of groups) for (let i = 0; i < h; i++) this.slices.value[n++] = a + i;
+    if (!n) return;
+    this.band(this.shades, this.mShade, 0, n * (this.rays + this.aim.uAims.value), x, w);
     this.mSum.blendAlpha = mix;
-    this.band(this.atlas, this.mSum, z, h, x, w);
-    this.first.value = 0;
+    n = 0;
+    for (const [a, h] of groups) {
+      this.mSum.uniforms.uFirst.value = a - n;
+      this.band(this.atlas, this.mSum, a, h, x, w);
+      n += h;
+    }
+  }
+  /** Writes h slices into the maps the surfaces read. */
+  private publish(a: number, h: number) {
+    for (let z = Math.max(0, a); z < Math.min(this.g.n[2], a + h); z++) {
+      this.mOut.uniforms.uZ.value = z;
+      blit(this.r, this.mOut, this.rt3, z);
+    }
   }
   /** Light or world changed: back to full smoothing and the fast pace. */
   live() {
@@ -970,7 +990,14 @@ void main() {
    */
   update(k: number, mix = 0.6, around?: number) {
     const nz = this.g.n[2],
-      relight = (a: number, h: number) => {
+      groups: [number, number][] = [];
+    let n = 0;
+    const relight = () => {
+        this.light(groups, mix);
+        for (const [a, h] of groups.splice(0)) this.publish(a, h);
+        n = 0;
+      },
+      add = (a: number, h: number) => {
         // the patches hardly move from one image to the next: each slice aims at them once, until they have
         const slices = this.sighted.subarray(a, a + h);
         if (slices.some((v) => v !== this.sight)) {
@@ -979,11 +1006,8 @@ void main() {
           this.band(this.aims, this.mTrace, a * AIMED, h * AIMED);
           this.kind.value = 0;
         }
-        this.light(a, h, mix);
-        for (let z = a; z < a + h; z++) {
-          this.mOut.uniforms.uZ.value = z;
-          blit(this.r, this.mOut, this.rt3, z);
-        }
+        groups.push([a, h]);
+        n += h;
       };
     const sun = this.G.uSunDir.value as T.Vector3;
     if (sun.distanceTo(this.sighting) > 0.005) {
@@ -996,17 +1020,19 @@ void main() {
         a = Math.min(nz - 1, Math.max(0, c - 9)),
         b = Math.max(a + 1, Math.min(nz, c + 10));
       if (this.nearby < a || this.nearby >= b) this.nearby = a;
-      const h = Math.min(k - 1, b - this.nearby, BATCH);
-      relight(this.nearby, h);
+      const h = Math.min(k - 1, b - this.nearby, BATCH - 1);
+      if (h > 0) add(this.nearby, h);
       this.nearby += h;
       k = 1;
     }
     while (k > 0) {
-      const h = Math.min(k, nz - this.row, BATCH);
-      relight(this.row, h);
+      const h = Math.min(k, nz - this.row, BATCH - n);
+      add(this.row, h);
       this.row = (this.row + h) % nz;
       k -= h;
+      if (n >= BATCH) relight();
     }
+    relight();
   }
   /** Materials that fill the image, to compile ahead. load() gives the last one. */
   get passes() {

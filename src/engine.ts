@@ -375,6 +375,10 @@ export class Engine<L extends Level = Level> {
     this.uniforms.uPtP.value[i].set(...p, range);
     this.uniforms.uPtC.value[i].set(...color);
   }
+  /** A menu is open: nobody plays, nothing is being measured. */
+  private get idle() {
+    return !this.controls.playing && !this.benchmark && !this.measuring;
+  }
   /** The taller the image, the farther objects keep their full version. In play, beyond a point, nobody sees it. */
   private sharpness(height: number) {
     return Math.min(this.busy ? 9 : 1.35, Math.max(1, height / 1250));
@@ -432,8 +436,9 @@ export class Engine<L extends Level = Level> {
     if (flashlight) this.live = Math.max(this.live, 40);
     if (this.live === 120 || (flashlight && s.calm > 0)) s.live();
     if (this.live-- <= 0) {
-      const { cost } = this.pacer;
-      s.settle(cost < 5.4 ? 2 : 1);
+      // even a narrow pass of rays holds the graphics card for a millisecond: in play, most images go without
+      const pace = this.idle ? 1 : this.pacer.cost < 5.4 ? 2 : s.calm < 8 ? 3 : 6;
+      if (this.image.frame % pace === 0) s.settle();
     } else if (this.fresh > 0) s.update(slices * q.factor, q.blend);
     else if (flashlight && this.live < 40) s.update(6, 0.5, this.uniforms.uBouncePos.value.z);
     else if (flowing && !flashlight) s.update(4, 0.35);
@@ -728,7 +733,7 @@ export class Engine<L extends Level = Level> {
         return;
       }
       const pending = t - this.last;
-      if (!controls.playing && !this.benchmark && !this.measuring && pending < 32) return; // menu: 30 frames per second are enough
+      if (this.idle && pending < 32) return; // 30 frames per second are enough
       if (!pacer.ready(pending)) return;
       this.last = t;
       const dt = Math.min(0.1, Math.max(0.0005, pending / 1000)),
