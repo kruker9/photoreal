@@ -33,7 +33,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - New sounds, all synthesised: footsteps on `wood` and `grass`, a heavy door on its rail (`engine.sound.roll`), a thud and a knock heard from where they happen (`engine.sound.play`). In `ambience`: `lapping`, `birds` (an owl at night) and `fires` that crackle. `ambience` can be a function, asked at every image, to follow the place of the player.
 - Things float: `floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through, with rings on the water and a knock of wood.
 - Moving parts can have lighter versions for the distance (`lighter`), and small ones that never rest can leave the indirect light alone (`light: false`). Those out of view are no longer drawn.
-- Repeated objects: `from` and `near` hand over from one version to another by distance, `active` leaves out what cannot be seen from here.
+- Repeated objects: `from` and `near` hand over from one version to another by distance, `active` leaves out what cannot be seen from here, moving parts included.
 - `level.lamps`: declare candles, lanterns and stoves; the engine lights them at their hour, makes them flicker and casts their shadows. `power` puts one out.
 - Materials: `tinted` keeps the vertex colours of repeated objects, for reeds or flowers modelled in several colours.
 - `engine.clock`: the hour, the height of the sun and how dark it is.
@@ -41,7 +41,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Sunset glow: `glow` in `daylight` leaves a warm band low in the sky, that stays after the sun has set and lights the walls that face it.
 - `water.skyline`: the far bank hides the low sun, which stops glittering on the lake.
 - `engine.photograph` takes `{ images, patience }`: seconds given to the light to settle, so that a player who takes a picture does not wait. A photograph is always at full quality, whatever the quality in play.
-- `engine.guide(steps)`: a guided tour. The player walks from step to step as in play, footsteps and water included; each step can turn the head, wait, bring an hour, light the flashlight or call your code.
+- `engine.guide(steps)`: a guided tour. The player walks from step to step as in play, footsteps and water included; each step can turn the head, wait, bring an hour, light the flashlight or call your code. `cut` changes the shot, through black if you give a function that darkens the page.
 - What the hand can reach: `engine.player.within(points, reach)` finds the lantern to light or the drawer to open.
 - Thin roofs and floors: the hooks `probeZone`, `inward`, `underFloor` and `covered` keep the light from leaking through boards and slates thinner than the grid of the indirect light or than the shadow map.
 - Lanterns afloat: a lamp that `follows` a moving part, `mooring` for what floats, `copies` of a moving part in a single draw call, `veiled` for a flame behind paper.
@@ -65,7 +65,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Programs are compiled while the scene is built and the images arrive, instead of after.
 - Far less work for the processor at each image: everything that shares a material leaves in one draw call. A pool of 1,400 calls goes down to 260. A level describes its world as before.
 - `water.absorption` is now `water.pool.sunlight`, `water.pool` is `water.pool.colour`, and `water.uncapped` is `water.open.colour`.
-- Sound is louder, footsteps most of all: they were lost behind the wind.
+- Sound is louder, now at the level of a film, and footsteps most of all: they were lost behind the wind.
 - Stone under water, silt and mossy cobbles have calmer, more neutral colours.
 - Penumbras are cleaner where a near and a far obstacle meet: a plank on the ground and the roof above it each keep their own softness.
 - Grass and shores under the woods receive the long shade of the crowns, pierced with light.
@@ -73,7 +73,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Softer light shafts by day: the shadow of a window bar seen edge-on no longer draws a black line across the image. `daylight.shafts` sets their softness.
 - Nights are darker by default, half a stop, and their air is twice as clear: `dust` in `daylight` sets how much of the light the air catches, `bias` in the `night` grading how dark the night is.
 - A wall in the shade that fills the view, in broad daylight, is no longer blue and dark when the level sets a `fixed` exposure: the exposure gives in and the white balance follows the shade. `shade` in the grading sets it.
-- At night without the flashlight, the walls of a truly black room can be guessed: `givesIn` in the `night` grading.
+- At night without the flashlight, the walls of a truly black room can be guessed: `givesIn` in the `night` grading. Only the shadows rise that far, `blackRoom`: a patch of moonlight on the floor does not burn.
 - The indirect light settles while the materials compile: a game used to open with patches on the walls, which took up to two minutes to fade.
 - A small patch of sun lights a whole room evenly. Part of the rays of the indirect light now go straight to the patches the sun draws indoors, through windows, holes and coloured glass: what took a hundred passes now takes one, with the same brightness.
 - The indirect light asks far less of the graphics card: each ray is lit in its own pixel, and the rays aimed at the sun are cast again only when it has moved. Four times faster to settle, and 3 ms less per image with the flashlight on a laptop RTX 5070.
@@ -103,6 +103,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Reflections in puddles and on water no longer stretch into stripes at the edge of the image.
 - `engine.photograph` no longer freezes the page while it renders: each image is waited for.
 - A game that opens at night no longer stalls at sunrise: the light dancing under the water is compiled with the rest.
+- Planks and beams made with `Builder.wood` keep the grain along their length on every side: the sides of a tall piece were stretched.
 
 ## [0.1.0] - 2026-12-26
 

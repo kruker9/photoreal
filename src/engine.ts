@@ -765,9 +765,10 @@ export class Engine<L extends Level = Level> {
   }
   /**
    * Guided tour: the player walks from step to step as if someone held the keys. Resolves to true at the end, to false
-   * if play stops before. Call `controls.play(true)` first.
+   * if play stops before. Call `controls.play(true)` first. fade: darkens the page, then brings it back, around the
+   * steps that `cut` to another place.
    */
-  guide(steps: readonly TourStep[]): Promise<boolean> {
+  guide(steps: readonly TourStep[], fade?: (dark: boolean) => void): Promise<boolean> {
     this.tour?.stop();
     return new Promise((ok) => {
       const { flashlight, sound } = this,
@@ -790,6 +791,8 @@ export class Engine<L extends Level = Level> {
             if (on !== flashlight.lit) sound.click();
             flashlight.lit = on;
           },
+          cut: () => this.cutCamera(),
+          fade,
         },
         (done) => {
           this.tour = null;

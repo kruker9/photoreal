@@ -13,7 +13,9 @@ export interface TourStep {
   /** Hour reached at the end of the step: time runs faster until then. */
   hour?: number;
   flashlight?: boolean;
-  /** Called as the step begins: open a door, show a title. */
+  /** Change of shot: the step begins somewhere else. Place, x and z, then yaw and pitch. */
+  cut?: readonly [number, number, number, number];
+  /** Called as the step begins, after the cut: open a door, show a title. */
   begin?(): void;
 }
 /** What the tour drives besides the player. */
@@ -21,7 +23,13 @@ interface Host {
   hour: number;
   timeScale: number;
   light(on: boolean): void;
+  /** The image starts afresh after a cut. */
+  cut(): void;
+  /** Darkens the page before a cut, brings it back after. */
+  fade?(dark: boolean): void;
 }
+/** Black between two shots, in seconds: a little more than the fade itself. */
+const BLACK = 1.25;
 
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -33,6 +41,7 @@ export class Tour {
   private pause = 0;
   private left = 0;
   private stuck = 0;
+  private black = 0;
   private v = new T.Vector2();
   private turning = new T.Vector2();
   private look: readonly [number, number];
@@ -51,18 +60,37 @@ export class Tour {
     const s = this.steps[++this.k],
       p = this.player.pos;
     if (!s) return this.stop(true);
+    const [x, z] = s.cut ?? [p.x, p.z];
+    this.black = s.cut && this.host.fade ? BLACK : 0;
     this.there = !s.to;
     this.pause = s.wait ?? 0;
-    this.left = (s.to ? Math.hypot(s.to[0] - p.x, s.to[1] - p.z) / (s.pace ?? 1.2) : 0) + this.pause;
+    this.left = (s.to ? Math.hypot(s.to[0] - x, s.to[1] - z) / (s.pace ?? 1.2) : 0) + this.pause + this.black;
     this.stuck = 0;
     this.look = s.look ?? this.look;
-    if (s.flashlight !== undefined) this.host.light(s.flashlight);
+    if (this.black) this.host.fade!(true);
+    else this.shoot(s);
+  }
+  /** The step begins, from its own place if it has one. */
+  private shoot(s: TourStep) {
+    const { player, host } = this;
+    if (s.cut) {
+      const [x, z, yaw, pitch] = s.cut;
+      player.pos.set(x, player.pos.y, z);
+      player.vel.set(0, 0, 0);
+      player.setLook(yaw, pitch);
+      player.autoMove?.set(0, 0, 0);
+      this.v.set(0, 0);
+      this.turning.set(0, 0);
+      host.cut();
+    }
+    if (s.flashlight !== undefined) host.light(s.flashlight);
     s.begin?.();
   }
   stop(done = false) {
     this.k = this.steps.length;
     this.player.autoMove = null;
     this.host.timeScale = 0;
+    if (this.black > 0) this.host.fade!(false);
     this.over(done);
   }
   tick(seconds: number) {
@@ -74,6 +102,11 @@ export class Tour {
     this.left -= dt;
     // the hour is reached just as the step ends
     host.timeScale = s.hour === undefined ? 0 : Math.max(0, ((s.hour - host.hour) * 3600) / Math.max(0.4, this.left));
+    if (this.black > 0) {
+      if ((this.black -= dt) > 0) return;
+      this.shoot(s);
+      host.fade!(false);
+    }
     // damped spring: a head that turns, not a mouse
     const [yaw, pitch] = player.heading,
       w = 1.25;

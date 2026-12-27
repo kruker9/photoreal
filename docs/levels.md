@@ -99,7 +99,10 @@ const finished = await engine.guide([
   { to: [1.5, -4], look: [0.6, -0.1], hour: 19.5 },
   { begin: () => door.open(), wait: 4 },
   { to: [0, -9], pace: 0.9, hour: 21, flashlight: true, wait: 5 },
-]);
+  { cut: [6, 2, 1.6, 0], wait: 4 },
+], (dark) => veil.classList.toggle('dark', dark));
 ```
+
+`cut` changes the shot: the step begins somewhere else, x, z, yaw and pitch. The function given last darkens the page before the cut and brings it back after, in about a second; without it the cut is sharp.
 
 For anything else, `engine.player.aim(yaw, pitch)` turns the head smoothly and `engine.player.autoMove` walks at a given velocity.
