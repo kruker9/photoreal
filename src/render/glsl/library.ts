@@ -241,6 +241,7 @@ vec3 mist(vec3 c, vec3 p) {
   vec3 t = exp(-d * uMist.x * vec3(.80, 1., 1.30));
   float m = max(dot(v, uSunDir), 0.), k = uMist.y;
   vec3 h = mix(uSkyHor, uSkyZen, .30) * .74 + uSunCol * (pow(m, 6.) * .026 + pow(m, 40.) * .05) * (1. - uNight * .8);
+  h *= 1. - .58 * uNight; // at night the haze darkens faster than the sky, or the hills would glow in front of it
   float bas = exp(-max(p.y - uWaterY, 0.) * .045) * smoothstep(60., 420., d);
   t *= 1. - uMist.z * bas;
   return c * t + h * k * (1. - t);

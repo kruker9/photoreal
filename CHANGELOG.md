@@ -19,6 +19,7 @@ To upgrade a level that calls `landscape()`: the centre and the trees are now op
 ### Changed
 
 - Indirect light costs less: one pass of rays where there were two or three, long slanted triangles cut before the rays meet them, and at rest most images no longer cast any. The image stays the same.
+- At night the haze darkens with the sky: distant hills no longer glow in front of it.
 
 ### Fixed
 
