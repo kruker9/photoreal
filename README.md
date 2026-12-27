@@ -16,12 +16,14 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 ## What it does
 
 - **Real-time indirect light.** A grid of probes casts rays on the GPU and relights itself every frame, over several bounces. Nothing is precomputed: move the sun, open a door or carve a wall, and the light follows.
-- **Any hour of the day.** Set `engine.hour` and the sun, moon, sky, shadows, mist and colour grading all change together.
+- **Any hour of the day.** Set `engine.hour` and the sun, moon, sky, shadows, mist and colour grading all change together. Nights have their stars, their navy shadows and lamps that keep their colour.
+- **Lanterns, candles and stoves.** `level.lamps` declares them: they light up at their hour, flicker, and cast soft shadows, their own body included.
 - **Scanned materials.** 31 photographed surfaces and a library of recipes (peeling plaster, aggregate concrete, wood, rust, mossy stone…), with wear, damp, dust and puddles. You can write your own recipe in a few lines of GLSL.
-- **Water and reflections.** Swell, crisp glints, and planar mirrors for water and wet floors.
-- **A photographic image.** Temporal smoothing, ambient occlusion, light shafts, bloom, local exposure, grading, grain, optional lens distortion.
+- **Water and reflections.** Swell, crisp glints, planar mirrors for water and wet floors, light that dances on the walls, and things that float, drift and knock into each other.
+- **A photographic image.** Temporal smoothing, ambient occlusion, light shafts, bloom, local exposure, automatic white balance, grading, grain, optional lens distortion. `engine.photograph()` takes a clean 4K picture.
 - **A player with a body.** Walking, running, crouching, stairs, collisions, a flashlight with real shadows, and an animated body that appears in shadows and reflections. Or a bare camera if you prefer.
-- **Synthesised sound.** Footsteps by surface, wind, drips, creaks, room echo. No audio file.
+- **Synthesised sound.** Footsteps by surface, wind, drips, birds, fires, creaks, room echo. No audio file.
+- **Short waits.** The programs of a finished game are compiled ahead, light textures come first, and the light settles while the rest loads.
 
 The engine knows nothing about your game. Rules, story, interface and multiplayer stay on your side.
 
