@@ -39,6 +39,7 @@ export class Player {
   private stepY = 0;
   private lookLag = new T.Vector2();
   locked = false;
+  /** Velocity to walk at, in metres per second, instead of the keys: guided tours, films. */
   autoMove: T.Vector3 | null = null;
   ladder = false;
   constructor(
@@ -71,6 +72,11 @@ export class Player {
   setLook(y: number, p: number) {
     this.yaw = this.ty = y;
     this.pitch = this.tp = p;
+  }
+  /** Turns the head towards an angle, with the same smoothing as the mouse. */
+  aim(yaw: number, pitch: number) {
+    this.ty = yaw;
+    this.tp = Math.max(-1.5, Math.min(1.5, pitch));
   }
   ground(x: number, z: number, y: number) {
     const r = 0.2;
@@ -162,9 +168,14 @@ export class Player {
     this.wade = this.terrain.wadeDepth?.(this.pos.x, this.pos.z, this.pos.y) ?? 0;
     const v = (run ? 4.5 : 2.15) * (1 - 0.5 * this.crouch) * (1 - 0.5 * Math.min(1, this.wade));
     const sy = Math.sin(this.yaw),
-      cy = Math.cos(this.yaw),
-      tx = (-sy * f + cy * r) * v,
+      cy = Math.cos(this.yaw);
+    let tx = (-sy * f + cy * r) * v,
       tz = (-cy * f - sy * r) * v;
+    if (this.autoMove) {
+      tx = this.autoMove.x;
+      tz = this.autoMove.z;
+      f = Math.hypot(tx, tz) > 0.02 ? 1 : 0;
+    }
     const a = 1 - Math.exp(-dt * (this.grounded ? (f || r ? 9 : 11) : 1.6));
     this.vel.x += (tx - this.vel.x) * a;
     this.vel.z += (tz - this.vel.z) * a;
@@ -234,6 +245,11 @@ export class Player {
       this.roll + Math.sin(ph + 0.4) * 0.0052 * A + br2 * 0.0011 * B,
       'YXZ',
     );
+    // the head draws back a little when it bows
+    const bow = Math.min(1, Math.max(0, (-this.pitch - 0.6) / 0.75)),
+      back = 0.05 * bow * bow * (3 - 2 * bow);
+    cam.position.x += sy * back;
+    cam.position.z += cy * back;
     cam.updateMatrixWorld(true);
   }
   /** Capsules of the body (animated legs) for the cast shadow. */

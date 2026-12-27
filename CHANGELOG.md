@@ -29,6 +29,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Two waters in one level, `water.pool` and `water.open`: colour, light lost on the way down and back, caustics, silt. `water.depth` makes the bottom of a lake fade where it is deep, sooner at a grazing angle, and each swell of a lake has its own gusts.
 - Tinted panes: `glass`. The `canopy` hook puts the shade of a tree on them.
 - Recipes `littered_floor`, `cast_iron`, `rope`, `paper` and `wax`; `plain` takes `metal`; scanned props can be thin cloth, and those that move take their grime along and darken at the waterline.
+- The player looks at their own body: with the eyes on the floor, the head draws back, the chest comes forward and the hands wait in front of the hips. `player.aim` and `player.autoMove` drive the player for a guided tour or a film.
 
 ### Changed
 

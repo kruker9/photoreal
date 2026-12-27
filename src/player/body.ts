@@ -192,7 +192,9 @@ export class Body {
       root = V(pl.pos.x, pl.pos.y, pl.pos.z),
       c = cam.position.clone().sub(root).applyQuaternion(toM).divideScalar(K),
       down = -Math.min(0, pl.pitch),
-      cr = pl.crouch;
+      cr = pl.crouch,
+      // eyes on the floor: the chest comes forward and the hands in front of the hips, or only the legs would show
+      low = smooth(0.6, 1.35, down);
     // torso: the neck follows the camera, the chest leans when running and when looking down
     const lean = 0.13 * this.runK * Math.min(1, A) + 0.62 * cr + 0.05 * A,
       qv = qy(dy),
@@ -214,7 +216,7 @@ export class Body {
           .sub(neck0)
           .applyQuaternion(qv.clone().multiply(qx(pit * 0.62))),
       )
-      .add(V(0, -0.012, -0.035 - 0.03 * down).applyQuaternion(qv));
+      .add(V(0, -0.012, -0.035 - 0.03 * down + 0.06 * low).applyQuaternion(qv));
     const chest = neck.clone().sub(neck0.clone().sub(this.r('chest')).applyQuaternion(qCh)),
       spine = chest.clone().sub(this.r('chest').sub(this.r('spine')).applyQuaternion(qSp)),
       hips = spine.clone().sub(this.r('spine').sub(this.r('hips')).applyQuaternion(qHip));
@@ -368,7 +370,7 @@ export class Body {
           .multiply(new T.Quaternion().setFromAxisAngle(V(0, 0, 1), sd * -0.03)),
         clP = chest.clone().add(cl.clone().sub(this.r('chest')).applyQuaternion(qCh)),
         S0 = clP.clone().add(ua.clone().sub(cl).applyQuaternion(qC));
-      const rest = V(sd * 0.1, -0.465, 0.05 + 0.17 * a * mv + 0.02),
+      const rest = V(sd * 0.1, -0.465 + 0.04 * low, 0.07 + 0.17 * a * mv + 0.12 * low),
         e = (a + 1) / 2,
         fwd = V(
           -sd * (0.01 + 0.055 * e),
