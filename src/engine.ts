@@ -608,6 +608,7 @@ export class Engine<L extends Level = Level> {
     if (this.live > 0) {
       while (s.trace(8) < 1) await nextTask();
       this.relight();
+      await drawn(this.r.getContext() as WebGL2RenderingContext);
     }
     this.live = this.fresh = 0;
     for (const end = performance.now() + patience * 1000; s.calm < GATHERED && performance.now() < end;) {
@@ -635,11 +636,12 @@ export class Engine<L extends Level = Level> {
       r.setSize(w, h, false);
       await this.gather(patience);
       this.cutCamera();
-      // the first images settle the exposure and the reflections
+      // the first images settle the exposure and the reflections. Each one is waited for: sent all at once, they would
+      // freeze the page until the last
       for (let i = -8; i < images - 1; i++) {
         if (!i) image.still = 1;
         this.render(1e-5, w, h);
-        await nextTask();
+        await drawn(r.getContext() as WebGL2RenderingContext);
       }
       this.render(1e-5, w, h);
       return await new Promise((ok, ko) =>
