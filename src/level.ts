@@ -4,6 +4,7 @@ import type { Engine } from './engine';
 import type { SunPath } from './render/celestial';
 
 export type V3 = [number, number, number];
+export type V4 = [number, number, number, number];
 /** Axis-aligned box, in metres. */
 export interface Box {
   min: readonly number[];
@@ -202,7 +203,7 @@ export interface TourStop {
   pitch: number;
 }
 
-/** Mood of the image at a given hour. */
+/** Mood of the image. Only the first three are needed; the others refine a level that is compared with photographs. */
 export interface Grading {
   /** Bluish shadows: 0 to 1. */
   tint: number;
@@ -211,6 +212,74 @@ export interface Grading {
   highlights: number;
   /** How much the eye opens once the sun is down: 1 by default, 0 keeps the daytime response. */
   evening?: number;
+  /** Exposure of the outdoors seen from inside, then of the rooms seen from outside: 1 for no correction. */
+  outdoors?: number;
+  indoors?: number;
+  /** Adaptation of the eye: slope, offset (see `look.eyeAdaptation`). ceiling: how far it opens, in stops. */
+  adaptation?: readonly [number, number];
+  ceiling?: number;
+  /** Outdoors, a photographer sets the exposure on the sun: share of that fixed exposure, and its value in stops. */
+  fixed?: readonly [number, number];
+  /** Local blending of the exposures (see `look.fusion`). */
+  fusion?: V4;
+  /** White balance: gain of red, green and blue. */
+  balance?: V3;
+  /** 0.4 by default. */
+  contrast?: number;
+  saturation?: number;
+  /** Cool shadows and golden lights, 1.2 and 1 by default. */
+  split?: readonly [number, number];
+  /** Tint of the sun patches. */
+  sunlit?: V3;
+  /** Last touch, on the finished image, by brightness. */
+  tones?: {
+    /** How much the browns are calmed, then the shadows. */
+    browns: number;
+    shadows: number;
+    /** Share applied, 1 by default. */
+    amount?: number;
+    /** Gain of the shadows, of the middle tones and of the lights. */
+    cool?: V3;
+    middle?: V3;
+    lights?: V3;
+  };
+  /** Mood of the night. What is left out keeps the default of the engine, NIGHT in render/tones.ts. */
+  night?: NightGrading;
+}
+export interface NightGrading {
+  /** Adaptation of the eye: slope, offset; then with the flashlight on. */
+  adaptation?: readonly [number, number];
+  adaptationLit?: readonly [number, number];
+  ceiling?: number;
+  /** Exposure added, in stops. */
+  bias?: number;
+  /** Colour of what is too dark for the cones, and how far it goes there. */
+  rods?: V4;
+  /**
+   * What keeps its colour all the same: above which brightness (two bounds), from which red over green ratio on, and
+   * whether leaves turn blue-green, 0 to 1.
+   */
+  colour?: V4;
+  /** Gain of the shadows, then with the flashlight on; light added to them; gain of the lights. */
+  shadows?: V3;
+  shadowsLit?: V3;
+  lift?: V3;
+  lights?: V3;
+  /** Brightness where the lights begin. */
+  knee?: number;
+  saturation?: number;
+  contrast?: number;
+  black?: V3;
+  /** A source too bright for the sensor whitens: strength, from, to. */
+  glare?: V3;
+  /** Held-back highlights: from, strength. */
+  shoulder?: readonly [number, number];
+  /** Share of the golden sun patch curve kept at night. */
+  curve?: number;
+  /** Share of the local blending of the exposures. */
+  fusion?: number;
+  /** Share of `tones` kept at night. */
+  tones?: number;
 }
 export interface TimeOfDay {
   hour: number;
@@ -218,6 +287,33 @@ export interface TimeOfDay {
   elevation: number;
   /** 0 by day, 1 at night. */
   night: number;
+}
+/** The time, where the eye is and what lights it. */
+export interface Moment extends TimeOfDay {
+  /** Direction of the sun, or of the moon at night. */
+  sun: T.Vector3;
+  eye: T.Vector3;
+  /** Share of the outdoors in what the eye sees, 0 to 1. */
+  outside: number;
+  /** Flashlight, 0 to 1. */
+  flashlight: number;
+  /** Closed room without windows (see `dark`), 0 to 1. */
+  dark: number;
+}
+/** What a level changes in the light of an hour. */
+export interface Daylight {
+  /** Strength of the sun, 1 by default. A low sun that burns what it touches needs less. */
+  sun?: number;
+  /** Colour of the moonlight. */
+  moon?: V3;
+  /** Deep blue of the sky after sunset: 1 by default, 0 for a sky that stays neutral. */
+  blueHour?: number;
+  /** Mist: thickness of the air per metre, then how much of it lies in the valleys. */
+  mist?: readonly [number, number];
+  /** Light in the air: focus around the sun, its strength, dust lit all around, softness in metres. */
+  shafts?: V4;
+  /** Share of the colour of the sun they keep, 1 by default. */
+  shaftTint?: number;
 }
 
 /** The player's body: skeleton and scans, or nothing for a bare camera. */
@@ -308,6 +404,8 @@ export interface Level {
     fusion?: [number, number, number, number];
     /** Thickness of the outdoor air. */
     outdoorAir?: number;
+    /** 1, humid air: everything beyond forty metres pales. 0, clear air: only the side of the sun does. */
+    haze?: number;
     /** Height of the treeline in sky reflections: 1 wooded hills, 0 bare horizon. */
     horizon?: number;
     /** Morning and evening mist: 1 mountain lake, 0 none. */
@@ -317,7 +415,12 @@ export interface Level {
     /** Wet floors, 0 to 1: darker, glossier, and the puddles spread. */
     dampness?: number;
   };
-  grading?(m: TimeOfDay): Grading;
+  /** Called at every image. */
+  grading?(m: Moment): Grading;
+  /** Called when the hour changes. */
+  daylight?(t: TimeOfDay): Daylight;
+  /** Is this point in a closed room, dark in full daylight? 0 to 1. */
+  dark?(eye: T.Vector3): number;
   /** Dripping points: [x, z]. */
   leaks?: [number, number][];
   tour?: TourStop[];

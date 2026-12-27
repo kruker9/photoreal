@@ -64,11 +64,16 @@ export class Reflections {
   /** Refreshes the ambient reflection, whole or one face at a time to avoid any hitch. */
   ambience(stage: Stage, face = -1) {
     const { G, r, camCube, cube } = this,
-      before = { outdoorExposure: G.uOutdoorExposure.value, n: G.uCapN.value, env: G.uEnv.value },
+      before = {
+        outdoors: G.uOutdoorExposure.value,
+        indoors: G.uIndoorExposure.value,
+        n: G.uCapN.value,
+        env: G.uEnv.value,
+      },
       flashlight = G.uTorchCol.value.clone();
     camCube.position.copy(G.uEnvPos.value);
     camCube.updateMatrixWorld(true);
-    G.uOutdoorExposure.value = 1;
+    G.uOutdoorExposure.value = G.uIndoorExposure.value = 1;
     G.uTorchCol.value.set(0, 0, 0);
     G.uCapN.value = 0;
     G.uRefl.value = 1;
@@ -85,7 +90,8 @@ export class Reflections {
     G.uRefl.value = 0;
     G.uTorchCol.value.copy(flashlight);
     G.uCapN.value = before.n;
-    G.uOutdoorExposure.value = before.outdoorExposure;
+    G.uOutdoorExposure.value = before.outdoors;
+    G.uIndoorExposure.value = before.indoors;
   }
 
   /**

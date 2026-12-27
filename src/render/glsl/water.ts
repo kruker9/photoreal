@@ -121,7 +121,7 @@ void main() {
   vec3 E = giE(vW, vec3(0., 1., 0.), vec3(0., 1., 0.)) + uSunCol * sh * max(uSunDir.y, 0.) / PI;
   vec3 fc = vec3(.13, .115, .07) * E;
   float a = mix(F, 1., film);
-  vec3 c = r * F * (1. - film) + (fc * film + sp * (1. - film)) * (lake ? uOutdoorExposure : 1.);
+  vec3 c = r * F * (1. - film) + (fc * film + sp * (1. - film)) * (lake ? uOutdoorExposure : uIndoorExposure);
   // the deep lake: offshore, the bottom is no longer visible, only the colour of the water lit by the sky
   if (lake) {
     float pr = deep(vW);

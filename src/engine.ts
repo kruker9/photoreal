@@ -5,7 +5,7 @@ import { Controls, type Listeners } from './player/controls';
 import { Body } from './player/body';
 import { Player } from './player/player';
 import { Flashlight, type Carrier } from './player/flashlight';
-import type { Box, Grading, Level, Uniforms, V3 } from './level';
+import type { Box, Level, Moment, TimeOfDay, Uniforms, V3 } from './level';
 import { MaterialCompiler, usedScans } from './materials/compiler';
 import { Benchmark } from './benchmark';
 import { cardName, isModest } from './device';
@@ -14,7 +14,8 @@ import { Celestial } from './render/celestial';
 import { Stage, type Mover } from './render/stage';
 import { common } from './render/glsl/library';
 import { rayHooks } from './render/glsl/hooks';
-import { grading, smoothstep, applyHour, openEye } from './render/hour';
+import { smoothstep, applyHour } from './render/hour';
+import { develop, grading } from './render/tones';
 import { Shadows } from './render/shadows';
 import { Character } from './render/character';
 import { overscan, Pipeline, DEFAULT_SETTINGS, type Settings } from './render/pipeline';
@@ -116,7 +117,9 @@ export class Engine<L extends Level = Level> {
   slices = 10;
   private _hour: number;
   private time = 0;
-  private grade: Grading = { tint: 0.6, exposure: 1, highlights: 0 };
+  private clock!: TimeOfDay;
+  /** Is the eye in a closed room? Followed slowly, like a pupil. */
+  private dark = 0;
   private live = 120;
   private fresh = 0;
   /** Face of the ambient reflection to refresh, and seconds since the last refresh. */
@@ -217,10 +220,23 @@ export class Engine<L extends Level = Level> {
   }
   private updateSky() {
     const { level } = this,
-      m = applyHour(this.uniforms, this.celestial, this._hour, level.look?.mist ?? 1, this.clouds);
-    this.grade = (level.grading ?? grading)(m);
-    openEye(this.uniforms, this.image, level.look, m, this.grade.evening);
-    this.sound.night = m.night;
+      { time, light } = applyHour(
+        this.uniforms,
+        this.celestial,
+        this._hour,
+        level.look?.mist,
+        (t) => level.daylight?.(t) ?? {},
+        this.clouds,
+      ),
+      { uShafts, uShaftTint } = this.image.m.vol.uniforms,
+      [day, dusk] = [
+        [0.66, 0.9, 2, 0.03],
+        [0.55, 2, 0.12, 0.015],
+      ];
+    uShafts.value.fromArray(light.shafts ?? day.map((v, i) => v + (dusk[i] - v) * time.night));
+    uShaftTint.value = light.shaftTint ?? 1;
+    this.clock = time;
+    this.sound.night = time.night;
     this.live = 120;
   }
   /** Full indirect light, every bounce included. */
@@ -345,6 +361,22 @@ export class Engine<L extends Level = Level> {
     return 1 - smoothstep(0, 4, depth);
   }
 
+  /** Exposure and mood of the image, from the hour, the place and the flashlight. */
+  private tone(dt: number) {
+    const { level, uniforms: G, image, flashlight, clock } = this,
+      { look } = level,
+      eye = this.camera.position,
+      outside = this.outside(eye),
+      seen = look?.outdoorExposure ?? 0.14,
+      still = image.reset > 0 ? 1 : 1 - Math.exp(-dt * 3.5);
+    this.dark += ((level.dark?.(eye) ?? 0) - this.dark) * still;
+    const t: Moment = { ...clock, sun: G.uSunDir.value, eye, outside, flashlight: flashlight.k, dark: this.dark },
+      g = (level.grading ?? grading)(t);
+    G.uOutdoorExposure.value = g.outdoors ?? seen + (1 - seen) * Math.max(outside, clock.night);
+    G.uIndoorExposure.value = g.indoors ?? 1;
+    develop(image, G, look, g, t);
+  }
+
   /** Renders a w × h image to the screen, or to `output`. */
   render(dt: number, w: number, h: number, output: T.WebGLRenderTarget | null = null) {
     const { uniforms: G, image, camera: cam, settings: S, r, stage, player, flashlight, character, o } = this,
@@ -375,9 +407,6 @@ export class Engine<L extends Level = Level> {
     const jittered = jitter(cam.projectionMatrix.clone(), image.frame, image.w, image.h);
 
     this.level.onFrame?.(dt, this);
-    const outdoorExposure = this.level.look?.outdoorExposure ?? 0.14;
-    G.uOutdoorExposure.value =
-      outdoorExposure + (1 - outdoorExposure) * Math.max(this.outside(cam.position), G.uNight.value);
     body?.update(dt, player, cam, flashlight.lit, image.reset > 0 || !!o.test);
     if (this.freeView) {
       cam.position.set(...this.freeView.from);
@@ -385,6 +414,7 @@ export class Engine<L extends Level = Level> {
       cam.updateMatrixWorld(true);
     }
     flashlight.image(dt, body ?? this.cameraCarrier(), this.shadows, stage);
+    this.tone(dt);
     if (character) {
       G.uCapN.value = player.caps(G.uCaps.value);
       this.shadows.body(stage, player.pos, character.light);
@@ -395,10 +425,6 @@ export class Engine<L extends Level = Level> {
     const right = cam.projectionMatrix.clone();
     cam.projectionMatrix.copy(jittered);
     cam.projectionMatrixInverse.copy(jittered).invert();
-    const end = image.m.end.uniforms;
-    end.uGr.value.x = this.grade.tint;
-    end.uG2.value.z = this.grade.exposure;
-    end.uG2.value.w = this.grade.highlights;
     const halfAngle = Math.atan(Math.hypot(1 / jittered.elements[0], 1 / jittered.elements[5]));
     stage.crowd.update(cam, halfAngle, image.frame < 3);
     character?.aimAt(cam);
@@ -777,6 +803,7 @@ export async function createEngine<L extends Level>(
     uGlint: v4(110, 14, 500, 5),
     uSway: f(0.02),
     uOutdoorExposure: f(1),
+    uIndoorExposure: f(1),
     uHoleA: v3(0, -99, 0),
     uHoleB: v3(0, -99, 0),
   };

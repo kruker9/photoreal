@@ -268,7 +268,7 @@ void main() {
   if (zv == 0) {
     col = mist(col, vW);
     col *= uOutdoorExposure;
-  }
+  } else col *= uIndoorExposure;
   oCol = vec4(max(col, 0.), sat(il / (lum(col) + 1e-5)));
 #ifdef DECAL
   oCol.a = gAl;

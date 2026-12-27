@@ -89,6 +89,7 @@ vec3 giRaw(vec3 p, vec3 n, float sharp) {
 }
 // ---- level: what the game says about the place (see Hooks in level.ts) ----
 uniform float uOutdoorExposure; // exposure of the outdoors seen from inside, like a photographer recovering the windows (1: no correction)
+uniform float uIndoorExposure; // the other way round, the rooms seen from outside: otherwise an open door is a black hole
 ${level}
 // careful read for surfaces: only clear probes count, and above all those in front of the surface
 uniform highp usampler3D uGIP;

@@ -1,7 +1,6 @@
 import type * as T from 'three';
-import type { Grading, Level, TimeOfDay, Uniforms } from '../level';
+import type { Daylight, TimeOfDay, Uniforms } from '../level';
 import type { Celestial } from './celestial';
-import type { Pipeline } from './pipeline';
 
 export const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -14,58 +13,32 @@ const TAU = [0.07, 0.128, 0.255];
 /** Air mass crossed at height el (degrees), sine s. */
 const mass = (s: number, el: number) => 1 / (Math.max(s, 0.01) + 0.15 * Math.pow(Math.max(el, 0) + 3.885, -1.253));
 
-/** Default grading: blue shadows and low light in the evening, more neutral during the day. */
-export const grading = ({ hour, elevation }: TimeOfDay): Grading => {
-  const evening = smoothstep(16.6, 18.6, hour);
-  return {
-    tint: 0.2 + 0.13 * evening,
-    exposure: 0.78 - 0.12 * evening,
-    highlights: (1 - 0.9 * evening) * smoothstep(-2, 6, elevation),
-  };
-};
-
-/** Strength of the indirect light, before the hour has its say. */
-const AMBIENT = 1.6;
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-
-/**
- * Once the sun is down, the eye opens: the contrast softens, the windows keep their colour, the sky fills the shadows
- * and the cones begin to tire. Night then has its own tones, in the last pass. share: 0 keeps the daytime response.
- */
-export function openEye(G: Uniforms, image: Pipeline, look: Level['look'], { elevation, night }: TimeOfDay, share = 1) {
-  const down = (1 - smoothstep(-2.5, 2, elevation)) * share,
-    [slope, offset] = look?.eyeAdaptation ?? [0.9, 1],
-    [dark, light, amount, spread] = look?.fusion ?? [5.2, 0.8, 0.6, 25],
-    end = image.m.end.uniforms;
-  image.ad.value.set(mix(slope, 0.8, down), mix(offset, 0.05, down));
-  image.fu.value.set(mix(dark, 3.2, down), light, amount && mix(amount, 0.66, down), spread);
-  end.uGr.value.y = mix(0.4, 0.16, down);
-  end.uG3.value.set(1.1 * down, mix(1, 0.35, down), 0.45 * down, down);
-  G.uGIK.value = AMBIENT * (1 + 1.1 * down * (1 - night));
-}
-
 /** Sets the sun, the moon, the sky and the mist for a given hour. */
 export function applyHour(
   G: Uniforms,
   celestial: Celestial,
   h: number,
   mist = 1,
+  /** What the level changes. */
+  choose: (t: TimeOfDay) => Daylight = () => ({}),
   /** Colour of the sun on the clouds, still lit when the ground no longer is. */
   clouds?: T.Vector3,
-): TimeOfDay {
+): { time: TimeOfDay; light: Daylight } {
   const hour = ((h % 24) + 24) % 24,
     sd = celestial.sun(hour),
     el = Math.asin(sd[1]) * 57.2958,
     am = mass(sd[1], el),
     up = smoothstep(-0.5, 4, el),
-    sc = TAU.map((t) => SUN * Math.exp(-t * Math.min(am, 14)) * up),
-    md = celestial.moon(hour),
     night = 1 - smoothstep(-9, -3, el),
+    time = { hour, elevation: el, night },
+    light = choose(time),
+    sc = TAU.map((t) => SUN * (light.sun ?? 1) * Math.exp(-t * Math.min(am, 14)) * up),
+    md = celestial.moon(hour),
     mk = night * smoothstep(-4, -9, el),
-    mc = [0.225 * mk, 0.275 * mk, 0.34 * mk],
+    mc = (light.moon ?? [0.225, 0.275, 0.34]).map((v) => v * mk),
     day = smoothstep(-8, 18, el),
     or = Math.exp(-(((el - 6) / 13) ** 2)),
-    dusk = (1 - smoothstep(-2.5, 2, el)) * (1 - night);
+    dusk = (1 - smoothstep(-2.5, 2, el)) * (1 - night) * (light.blueHour ?? 1);
   G.uSkyZen.value.set(
     0.024 + 0.463 * day + 0.05 * or,
     0.043 + 0.603 * day + 0.035 * or,
@@ -95,6 +68,7 @@ export function applyHour(
   }
   const so = smoothstep(16, 19.5, hour) * (1 - night),
     ma = smoothstep(9, 6, hour) * (1 - night);
-  G.uMist.value.set(0.0003 + (0.00026 * so + 0.0005 * ma) * mist, 1, (0.16 * so + 0.4 * ma) * mist, 0);
-  return { hour, elevation: el, night };
+  const [air, valley] = light.mist ?? [0.0003 + (0.00026 * so + 0.0005 * ma) * mist, (0.16 * so + 0.4 * ma) * mist];
+  G.uMist.value.set(air, 1, valley, 0);
+  return { time, light };
 }

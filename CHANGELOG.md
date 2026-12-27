@@ -20,6 +20,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `inspectDevice()`, from `photoreal-engine/device`: whether this browser can run the engine, and how strong its graphics card is, before downloading anything.
 - Lighter scenes: `textures: 'light'` loads scans of 1024 pixels, about a quarter of the download and of the video memory; `'progressive'` starts with them and brings in the full scans during play. Own packs: `props.light`, made by `tools/lighten.js`.
 - Light dances on the walls: the sun, the moon and the flashlight bounce off the water, and the steps of the player ripple through the pattern. It is on for every level with water; `water.shimmer` sets the slope of the waves, 0 turns it off, and the `bounce` hook hides what a deck covers.
+- A level grades its image like a photograph: `grading` is now called at every image with the place of the eye, the flashlight and the closed rooms, and can set the exposure, the white balance, the contrast, the tones of the shadows and of the lights, and a whole recipe for the night. `daylight` sets the strength of the sun, the colour of the moon, the mist and the light shafts of an hour.
+- The rooms seen from outside have their own exposure, `indoors` in the grading: an open door is no longer a black hole. `look.haze: 0` gives clear air, which only pales towards the sun.
 
 ### Changed
 
@@ -48,6 +50,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Flashlight shadows are sharp at the contact and soften with distance.
 - What lies under water no longer shines like a wet floor.
 - In test mode, the first image no longer raises an OpenGL error for scattered objects.
+- The mist stops at the surface of the water, the halo of a lantern at its range, and the sun no longer throws a star through a cloud.
 
 ## [0.1.0] - 2026-12-26
 
