@@ -16,6 +16,9 @@
     "paths": {
       "photoreal-engine": [
         "./src/index.ts"
+      ],
+      "photoreal-engine/device": [
+        "./src/device.ts"
       ]
     }
   },

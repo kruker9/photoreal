@@ -16,6 +16,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Binary files of a level may be gzipped, whatever the web server: the engine recognises them. `download` does the same for your own files.
 - A scene can live inside an ordinary page: the image takes the size CSS gives the canvas, the engine rests off screen or when `engine.paused` is set, `engine.dispose()` ends it and gives back the video memory, and `onLost` tells when the graphics card gives up.
 - Fingers: a stick under the left thumb, the view under the right. `onStick` tells where to draw the stick, `player.stick` also takes a gamepad.
+- Quality adapted to the machine: `quality: 'auto'` lowers the resolution, then the costliest passes, until play is smooth. `engine.measure()` tells how smooth it is.
+- `inspectDevice()`, from `photoreal-engine/device`: whether this browser can run the engine, and how strong its graphics card is, before downloading anything.
 
 ### Changed
 

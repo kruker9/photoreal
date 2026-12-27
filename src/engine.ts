@@ -8,6 +8,8 @@ import { Flashlight, type Carrier } from './player/flashlight';
 import type { Box, Grading, Level, Uniforms, V3 } from './level';
 import { MaterialCompiler, usedScans } from './materials/compiler';
 import { Benchmark } from './benchmark';
+import { cardName, isModest } from './device';
+import { Quality, type Smoothness } from './quality';
 import { Celestial } from './render/celestial';
 import { Stage, type Mover } from './render/stage';
 import { common } from './render/glsl/library';
@@ -48,6 +50,11 @@ export interface Options {
   /** After every frame. */
   onFrame?(dt: number, pending: number): void;
   settings?: Partial<Settings>;
+  /**
+   * 'fixed' by default: the settings stay as given. 'auto': the engine lowers the resolution, then the costliest
+   * passes, until the machine holds 60 images per second.
+   */
+  quality?: 'fixed' | 'auto';
   /** Reproducible images, with no loop and no sound: automated checks, even without a GPU. */
   test?: boolean;
   /** Indirect light: 'realtime', or 'flat' for a quick check. */
@@ -85,6 +92,8 @@ export class Engine<L extends Level = Level> {
   readonly settings: Settings;
   readonly camera = new T.PerspectiveCamera(62, 16 / 9, 0.05, 9000);
   readonly pacer: FramePacer;
+  /** Quality adapted to the machine: see the `quality` option. */
+  readonly quality: Quality;
   readonly controls: Controls;
   readonly sound: Sound;
   /** Name of the graphics card. */
@@ -122,6 +131,8 @@ export class Engine<L extends Level = Level> {
   /** Is any part of the canvas on screen? */
   private seen = true;
   private closed = false;
+  /** Measures under way: no limit on the number of images. */
+  private measuring = 0;
   private watch: IntersectionObserver | null = null;
 
   /** @internal Use createEngine(). */
@@ -173,10 +184,12 @@ export class Engine<L extends Level = Level> {
       this.sound.step(s, e.run, e.land);
       if (s === 'water' || s === 'puddle') this.addRipple(e.x, e.z, s === 'water' ? 1 : 0.55);
     };
-    const e = r.getContext().getExtension('WEBGL_debug_renderer_info');
-    this.gpuName = e
-      ? String(r.getContext().getParameter(e.UNMASKED_RENDERER_WEBGL)).replace(/^ANGLE \(|\)$/g, '')
-      : 'unknown GPU';
+    this.gpuName = cardName(r.getContext());
+    this.quality = new Quality(this.settings, this.pacer);
+    if (o.quality === 'auto') {
+      this.quality.auto = true;
+      if (isModest(this.gpuName)) this.quality.step = 3;
+    }
     this.updateSky();
   }
 
@@ -272,6 +285,7 @@ export class Engine<L extends Level = Level> {
     if (!s) return;
     const flashlight = this.flashlight.k > 0.01,
       flowing = this.timeScale !== 0,
+      slices = Math.max(1, Math.round(this.slices * this.quality.light)),
       { reaction: q } = this;
     if (this.retracePending && s.trace(0) >= 1) {
       this.retracePending = false;
@@ -287,10 +301,10 @@ export class Engine<L extends Level = Level> {
     if (this.live-- <= 0) {
       const { cost } = this.pacer;
       s.settle(cost < 5.4 ? 3 : cost < 6.6 ? 2 : 1);
-    } else if (this.fresh > 0) s.update(this.slices * q.factor, q.blend);
+    } else if (this.fresh > 0) s.update(slices * q.factor, q.blend);
     else if (flashlight && this.live < 40) s.update(6, 0.5, this.uniforms.uBouncePos.value.z);
     else if (flowing && !flashlight) s.update(4, 0.35);
-    else s.update(this.slices, 0.5);
+    else s.update(slices, 0.5);
   }
   /** Ambient reflection: refreshed whenever the light changes, one face per frame. */
   private ambience(dt: number) {
@@ -548,7 +562,7 @@ export class Engine<L extends Level = Level> {
         return;
       }
       const pending = t - this.last;
-      if (!controls.playing && !this.benchmark && pending < 32) return; // menu: 30 frames per second are enough
+      if (!controls.playing && !this.benchmark && !this.measuring && pending < 32) return; // menu: 30 frames per second are enough
       if (!pacer.ready(pending)) return;
       this.last = t;
       const dt = Math.min(0.1, Math.max(0.0005, pending / 1000)),
@@ -561,8 +575,24 @@ export class Engine<L extends Level = Level> {
       pacer.begin();
       this.render(dt, w, h);
       pacer.end();
+      if ((controls.playing || this.measuring) && !this.benchmark) this.quality.tick(pending);
       this.o.onFrame?.(dt, pending / 1000);
     });
+  }
+  /**
+   * How smooth play is on this machine, at full speed for a few seconds. With automatic quality, the settings find
+   * their level meanwhile. To call after start(), for instance behind a loading screen.
+   */
+  async measure(seconds = 3): Promise<Smoothness> {
+    const { quality } = this,
+      end = performance.now() + seconds * 1000;
+    this.measuring++;
+    quality.latest = null;
+    // off screen nothing is drawn: five more seconds, then the answer is no
+    while (!this.closed && performance.now() < end + (quality.latest ? 0 : 5000))
+      await new Promise((ok) => setTimeout(ok, 50));
+    this.measuring--;
+    return quality.latest ?? { fps: 0, gpu: null, scale: this.settings.scale, smooth: false };
   }
   /** Measures smoothness along the level's tour and returns a report. */
   runBenchmark(stops = this.level.tour ?? []): Promise<string> {

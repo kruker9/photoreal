@@ -1,0 +1,117 @@
+import type { FramePacer } from './pacer';
+import type { Settings } from './render/pipeline';
+
+/** How play goes on this machine. */
+export interface Smoothness {
+  /** Images per second. */
+  fps: number;
+  /** Cost of an image for the graphics card, in milliseconds; null when the browser does not tell. */
+  gpu: number | null;
+  /** Share of the full resolution being rendered. */
+  scale: number;
+  /** At least 45 images per second. */
+  smooth: boolean;
+}
+
+/** From the finest to the lightest: scale, share of the probes relit per image, reflections, air. */
+const STEPS: readonly (readonly [number, number, boolean, boolean])[] = [
+  [1, 1, true, true],
+  [0.86, 1, true, true],
+  [0.75, 0.8, true, true],
+  [0.66, 0.7, true, true],
+  [0.58, 0.6, true, true],
+  [0.5, 0.5, true, true],
+  [0.5, 0.4, false, true],
+  [0.42, 0.3, false, false],
+];
+/** Length of an observation, in milliseconds, and images left aside after a change. */
+const WINDOW = 700,
+  SETTLE = 12;
+const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1];
+
+/**
+ * Automatic quality: lowers the resolution, then the costliest passes, until the machine holds 60 images per second.
+ * It moves fast at first, then rarely, because every change shows.
+ */
+export class Quality {
+  /** true: the engine adjusts the settings. false: they stay as the game left them. */
+  auto = false;
+  /** Share of the probes to relight. */
+  light = 1;
+  /** Latest observation. */
+  latest: Smoothness | null = null;
+  private _step = 0;
+  private wanted: Pick<Settings, 'scale' | 'reflections' | 'air'>;
+  private intervals: number[] = [];
+  private elapsed = 0;
+  private skip = SETTLE;
+  private windows = 0;
+  private slow = 0;
+  private easy = 0;
+  /** Finest step that proved too heavy. */
+  private failed = -1;
+  constructor(
+    private settings: Settings,
+    private pacer: FramePacer,
+  ) {
+    const { scale, reflections, air } = settings;
+    this.wanted = { scale, reflections, air };
+  }
+  /** 0: everything the game asked for. 7: the lightest. */
+  get step() {
+    return this._step;
+  }
+  set step(k: number) {
+    this._step = Math.max(0, Math.min(STEPS.length - 1, k));
+    const [scale, light, reflections, air] = STEPS[this._step],
+      { settings: s, wanted: w } = this;
+    s.scale = w.scale * scale;
+    s.reflections = w.reflections && reflections;
+    s.air = w.air && air;
+    this.light = light;
+    this.skip = SETTLE;
+    this.slow = this.easy = 0;
+    this.clear();
+  }
+  private clear() {
+    this.intervals = [];
+    this.elapsed = 0;
+    this.pacer.measures.length = 0;
+  }
+  /** One more image, `interval` milliseconds after the previous one. */
+  tick(interval: number) {
+    if (this.skip > 0) {
+      if (--this.skip === 0) this.clear();
+      return;
+    }
+    this.intervals.push(interval);
+    this.elapsed += interval;
+    if (this.elapsed < WINDOW || this.intervals.length < 8) return;
+    const { measures } = this.pacer,
+      fps = (1000 * this.intervals.length) / this.elapsed,
+      wait = median(this.intervals),
+      gpu = measures.length > 3 ? median([...measures]) : null;
+    this.latest = { fps, gpu, scale: this.settings.scale, smooth: fps >= 45 };
+    this.clear();
+    if (this.auto) this.adjust(wait, gpu);
+  }
+  private adjust(wait: number, gpu: number | null) {
+    const starting = this.windows++ < 6,
+      // a card at rest slows its clock: its cost only counts when images are late or about to be
+      late = (wait > 19 && (gpu === null || gpu > 11)) || (gpu ?? 0) > 15.5,
+      load = Math.max(wait, gpu ?? 0) / 15;
+    if (late) {
+      this.easy = 0;
+      if (++this.slow < (starting ? 1 : 2)) return;
+      this.failed = this._step;
+      this.step += load > 2.6 ? 3 : load > 1.7 ? 2 : 1;
+      return;
+    }
+    this.slow = 0;
+    // without a timer, nothing tells how much is left: the step is kept
+    if (gpu === null || this._step === 0 || this._step - 1 <= this.failed) return;
+    const gain = (STEPS[this._step - 1][0] / STEPS[this._step][0]) ** 2;
+    this.easy = gpu * gain < 11 ? this.easy + 1 : 0;
+    if (this.easy > (starting ? 0 : 5)) this.step--;
+  }
+}
