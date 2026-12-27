@@ -261,8 +261,9 @@ void main() {
     // light skimming a floor: the grain hides behind itself, its relief must not look embossed
     float gz = dot(gN, l);
     vec3 Nl = normalize(mix(gN, N, mix(.38, 1., smoothstep(0., .45, abs(gz)))));
-    float t = sat(dot(Nl, l)), bs = 1.;
-    if (t > 0. || any_ > 0.) bs = lampVis(i, l, dl, gN, gl_FragCoord.xy);
+    float t = sat(dot(Nl, l));
+    if (t <= 0. && any_ <= 0.) continue; // its back to the lamp: a wall between them would let the light through
+    float bs = lampVis(i, l, dl, gN, gl_FragCoord.xy);
 #ifndef BODY
     if (bs > 0. && t > 0. && uCapN > .5 && uPtP[i].w > 0.) bs *= bodyShadowT(vW, l, dl - .05);
 #endif

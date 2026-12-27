@@ -82,6 +82,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Stained glass seen from a room is lit by that room: no more grey veil of sky on it. It no longer receives the light that dances on the walls.
 - A lamp no longer tints the metal that touches it.
 - No more ghost outline behind the arms of the player when they uncover the scenery.
+- A lamp no longer lights the back of the wall it stands behind.
 
 ## [0.1.0] - 2026-12-26
 
