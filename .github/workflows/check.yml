@@ -66,6 +66,10 @@ jobs:
       - run: npm run native
       - run: npm run test:rays
       - run: npm run native:windows
+      # a library that Windows does not come with would keep the program from starting
+      - run: >-
+          ! x86_64-w64-mingw32-objdump -p native/target/x86_64-pc-windows-gnu/release/photoreal-rtx.exe
+          | grep -iE 'DLL Name: (libstdc|libgcc|libwinpthread)'
       - uses: actions/upload-artifact@v7
         with:
           name: photoreal-rtx
