@@ -319,6 +319,7 @@ export class Stage {
       ...FADE,
       side: T.FrontSide,
       blendSrc: T.SrcAlphaFactor,
+      blendDstAlpha: T.OneFactor, // the nooks of the wall darken what is laid on it
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
