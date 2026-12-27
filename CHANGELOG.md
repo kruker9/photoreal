@@ -40,6 +40,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Recipe `flame`: tinted `[lamp, 0, 0]` it is a candle, blue at the foot, that sways; tinted `[lamp, 0, glow]` a bed of embers that breathe. Both follow the lamp of that number.
 - Sunset glow: `glow` in `daylight` leaves a warm band low in the sky, that stays after the sun has set and lights the walls that face it.
 - `water.skyline`: the far bank hides the low sun, which stops glittering on the lake.
+- `engine.photograph` takes `{ images, patience }`: seconds given to the light to settle, so that a player who takes a picture does not wait. A photograph is always at full quality, whatever the quality in play.
 
 ### Changed
 
@@ -59,6 +60,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Stone under water, silt and mossy cobbles have calmer, more neutral colours.
 - Penumbras are cleaner where a near and a far obstacle meet: a plank on the ground and the roof above it each keep their own softness.
 - Grass and shores under the woods receive the long shade of the crowns, pierced with light.
+- Every material reads three textures fewer: the indirect light comes from its compact copy alone. More recipes fit in one program, and rich levels stay under the limit of 16.
 
 ### Fixed
 

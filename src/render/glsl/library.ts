@@ -25,7 +25,7 @@ uniform float uNight;
 uniform sampler2D uShadow, uShadowS;
 uniform mat4 uShadowM;
 uniform vec3 uShadowInfo; // size m, depth m, texel
-uniform sampler3D uGI0, uGI1, uGI2;
+${constants.packed ? '' : 'uniform sampler3D uGI0, uGI1, uGI2;'}
 uniform vec3 uGIMin, uGISpan, uGIScale;
 uniform samplerCube uEnv;
 uniform vec3 uEnvPos;
@@ -68,17 +68,49 @@ float h12(vec2 p) {
   return fract((q.x + q.y) * q.z);
 }
 
-// ---- SH1 probes: returns E/pi ----
+// ---- SH1 probes ----
+uniform highp usampler3D uGIP; // compact: see the last pass of rtgi.ts
+struct Gi {
+  vec3 a;
+  mat3 b;
+};
+vec4 gi8(uint v) {
+  return (vec4(uvec4(v) >> uvec4(0u, 8u, 16u, 24u) & 255u) - 128.) / 127.;
+}
+void giAdd(inout Gi g, uvec4 t, float w) {
+  vec3 a = vec3(uvec3(t.x) >> uvec3(0u, 9u, 18u) & 511u) * (exp2(float(t.x >> 27u) - 24.) * w);
+  vec4 y = gi8(t.y), z = gi8(t.z);
+  g.a += a;
+  g.b += mat3(y.xyz * a.r, vec3(y.w, z.xy) * a.g, vec3(z.zw, (float(t.w & 255u) - 128.) / 127.) * a.b);
+}
+// the light around a point, walls or not
+Gi giNear(vec3 p) {
+  Gi r;
+  ${
+    constants.packed
+      ? `vec3 sz = vec3(textureSize(uGIP, 0)), g = clamp((p - uGIMin) * uGIScale * sz, vec3(0.), max(sz - 1.001, 0.)),
+    b = floor(g), f = g - b;
+  r.a = vec3(0.);
+  r.b = mat3(0.);
+  for (int c = 0; c < 8; c++) {
+    vec3 e = vec3(float(c & 1), float(c >> 1 & 1), float(c >> 2 & 1)), k = mix(1. - f, f, e);
+    float w = k.x * k.y * k.z;
+    if (w > .001) giAdd(r, texelFetch(uGIP, ivec3(b + e), 0), w);
+  }`
+      : `vec3 q = clamp((p - uGIMin) * uGIScale + uGISpan, uGISpan, 1. - uGISpan);
+  vec4 A = textureLod(uGI0, q, 0.), B = textureLod(uGI1, q, 0.), C = textureLod(uGI2, q, 0.);
+  r.a = vec3(A.x, B.x, C.x);
+  r.b = mat3(A.yzw, B.yzw, C.yzw);`
+  }
+  return r;
+}
+// what it sends towards n, over pi
 vec3 giRaw(vec3 p, vec3 n, float sharp) {
-  vec3 q = clamp((p - uGIMin) * uGIScale + uGISpan, uGISpan, 1. - uGISpan);
-  vec4 a[3];
-  a[0] = textureLod(uGI0, q, 0.);
-  a[1] = textureLod(uGI1, q, 0.);
-  a[2] = textureLod(uGI2, q, 0.);
+  Gi g = giNear(p);
   vec3 r;
   for (int i = 0; i < 3; i++) {
-    float c0 = max(a[i].x, 1e-6);
-    vec3 c1 = a[i].yzw;
+    float c0 = max(g.a[i], 1e-6);
+    vec3 c1 = g.b[i];
     float l = length(c1);
     float k = min(l / c0 * sharp, .98);
     vec3 d = c1 / max(l, 1e-6);
@@ -92,15 +124,7 @@ uniform float uOutdoorExposure; // exposure of the outdoors seen from inside, li
 uniform float uIndoorExposure; // the other way round, the rooms seen from outside: otherwise an open door is a black hole
 ${level}
 // careful read for surfaces: only clear probes count, and above all those in front of the surface
-uniform highp usampler3D uGIP;
 uniform float uGIK;
-struct Gi {
-  vec3 a;
-  mat3 b;
-};
-vec4 gi8(uint v) {
-  return (vec4(uvec4(v) >> uvec4(0u, 8u, 16u, 24u) & 255u) - 128.) / 127.;
-}
 Gi giGet(vec3 p, vec3 n) {
   {
     vec3 q = (p - uGIMin) * uGIScale, e = max(-q, q - 1.) / uGIScale;
@@ -117,7 +141,7 @@ Gi giGet(vec3 p, vec3 n) {
   ivec3 sz = textureSize(uGIP, 0);
   vec3 P = p + n * .3;
   float cell = 1. / (uGIScale.x * float(sz.x));
-  vec3 g = clamp((P - uGIMin) / cell, vec3(0.), vec3(sz) - 1.001), b = floor(g), f = g - b, o = p + n * .05;
+  vec3 g = clamp((P - uGIMin) / cell, vec3(0.), max(vec3(sz) - 1.001, 0.)), b = floor(g), f = g - b, o = p + n * .05;
   Gi r;
   r.a = vec3(0.);
   r.b = mat3(0.);
@@ -136,21 +160,13 @@ Gi giGet(vec3 p, vec3 n) {
     }
     float s = dot(d, n) * inversesqrt(dot(d, d) + 1e-6) * .5 + .5;
     w *= s * s + .02;
-    vec3 a = vec3(uvec3(t.x) >> uvec3(0u, 9u, 18u) & 511u) * exp2(float(t.x >> 27u) - 24.);
-    vec4 y = gi8(t.y), z = gi8(t.z);
-    r.a += a * w;
-    r.b += mat3(y.xyz * a.r, vec3(y.w, z.xy) * a.g, vec3(z.zw, (float(t.w & 255u) - 128.) / 127.) * a.b) * w;
+    giAdd(r, t, w);
     sw += w;
   }
   if (sw > 1e-6) {
     r.a /= sw;
     r.b *= 1. / sw;
-  } else {
-    vec3 q = clamp((P - uGIMin) * uGIScale + uGISpan, uGISpan, 1. - uGISpan);
-    vec4 A = textureLod(uGI0, q, 0.), B = textureLod(uGI1, q, 0.), C = textureLod(uGI2, q, 0.);
-    r.a = vec3(A.x, B.x, C.x);
-    r.b = mat3(A.yzw, B.yzw, C.yzw);
-  }
+  } else r = giNear(P);
   float ql = nook(p);
   if (ql > 0.) {
     ql = exp2(-1.1 * ql);

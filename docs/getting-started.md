@@ -24,12 +24,12 @@ export default {
 
 Plugin options, to ship only what you use:
 
-| Option | Default | Effect |
-|---|---|---|
-| `scans` | all | names of the scans to copy; `usedScans(level)` returns the ones a level needs |
-| `character` | `true` | copy the player's body (22 MB) |
-| `landscape` | `true` | copy the photographed sky and the trees (8 MB) |
-| `folder` | `'photoreal'` | where the files are served |
+| Option      | Default       | Effect                                                                        |
+| ----------- | ------------- | ----------------------------------------------------------------------------- |
+| `scans`     | all           | names of the scans to copy; `usedScans(level)` returns the ones a level needs |
+| `character` | `true`        | copy the player's body (22 MB)                                                |
+| `landscape` | `true`        | copy the photographed sky and the trees (8 MB)                                |
+| `folder`    | `'photoreal'` | where the files are served                                                    |
 
 ## 2. Describe a place
 
@@ -105,4 +105,4 @@ const png = await engine.photograph(3840, 2160);          // a clean 4K picture 
 
 `editWorld` changes what the light sees. The visible mesh and the collisions remain yours to update.
 
-`photograph` stops time, lets the light settle and averages 64 images. Without a graphics card, a 4K picture can take an hour: try a small size first.
+`photograph` stops time, lets the light settle and averages 64 images, at full quality whatever the quality in play. For a picture taken by the player, do not make them wait: `engine.photograph(3840, 2160, { images: 24, patience: 3.5 })`. Without a graphics card, a 4K picture can take an hour: try a small size first.

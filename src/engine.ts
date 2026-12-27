@@ -97,7 +97,29 @@ const sizedByPage = (c: HTMLCanvasElement) => {
 const GATHERED = 32;
 /** A light with nothing around it. */
 const BARE: LampBody = {};
+/** Resolves once the graphics card has done all it was asked. */
+const drawn = (gl: WebGL2RenderingContext) =>
+  new Promise<void>((ok) => {
+    const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!,
+      look = () => {
+        if (gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED) return void setTimeout(look, 1);
+        gl.deleteSync(f);
+        ok();
+      };
+    gl.flush();
+    setTimeout(look, 0);
+  });
 const nextTask = () => new Promise<void>((ok) => setTimeout(ok, 0));
+
+export interface PhotoOptions {
+  /** Renderings averaged: 64 by default. */
+  images?: number;
+  /**
+   * Seconds given to the indirect light to settle when the hour has just changed. Without limit by default, up to a
+   * minute; 3 or 4 suit a photograph taken by the player.
+   */
+  patience?: number;
+}
 
 /** A running level. Created by createEngine(). */
 export class Engine<L extends Level = Level> {
@@ -560,8 +582,8 @@ export class Engine<L extends Level = Level> {
     flashlight.force(false);
     this.cutCamera();
   }
-  /** Time stopped: the indirect light gathers until its noise can no longer be seen. */
-  private async gather() {
+  /** Time stopped: the indirect light gathers until its noise can no longer be seen, or patience runs out. */
+  private async gather(patience: number) {
     const s = this.probes;
     if (!s) return;
     if (this.retracePending) this.editWorld(s.cut as any);
@@ -571,24 +593,30 @@ export class Engine<L extends Level = Level> {
       this.relight();
     }
     this.live = this.fresh = 0;
-    while (s.calm < GATHERED) {
+    for (const end = performance.now() + patience * 1000; s.calm < GATHERED && performance.now() < end;) {
       s.settle(64);
-      await nextTask();
+      if (patience < Infinity) await drawn(this.r.getContext() as WebGL2RenderingContext);
+      else await nextTask();
     }
   }
   /**
-   * A photograph of the current view, w × h pixels, free of noise: `images` renderings are averaged with time stopped.
-   * The loop waits meanwhile.
+   * A photograph of the current view, w × h pixels, free of noise: several renderings are averaged with time stopped,
+   * at full quality whatever the quality in play. The loop waits meanwhile.
    */
-  async photograph(w: number, h: number, images = 64): Promise<Blob> {
-    const { r, image, timeScale } = this,
-      canvas = r.domElement;
+  async photograph(w: number, h: number, options: PhotoOptions | number = {}): Promise<Blob> {
+    const { images = 64, patience = Infinity } = typeof options === 'number' ? { images: options } : options,
+      { r, image, timeScale, settings, quality } = this,
+      canvas = r.domElement,
+      before = { ...settings },
+      { auto } = quality;
     this.busy = true;
     this.timeScale = 0;
+    quality.auto = false;
+    Object.assign(settings, { scale: 1, occlusion: true, air: true, reflections: true });
     try {
       r.setPixelRatio(1);
       r.setSize(w, h, false);
-      await this.gather();
+      await this.gather(patience);
       this.cutCamera();
       // the first images settle the exposure and the reflections
       for (let i = -8; i < images - 1; i++) {
@@ -602,6 +630,8 @@ export class Engine<L extends Level = Level> {
       );
     } finally {
       image.still = 0;
+      Object.assign(settings, before);
+      quality.auto = auto;
       this.size();
       this.busy = false;
       this.timeScale = timeScale;
@@ -698,20 +728,26 @@ export class Engine<L extends Level = Level> {
 }
 
 /** Probe grid holding a single value: uniform indirect light, for checks without a GPU. */
+const FLAT = [
+  [0.09, 0.012, 0.02, 0.004],
+  [0.1, 0.012, 0.022, 0.004],
+  [0.125, 0.013, 0.028, 0.005],
+];
 const plates = () =>
-  [
-    [0.09, 0.012, 0.02, 0.004],
-    [0.1, 0.012, 0.022, 0.004],
-    [0.125, 0.013, 0.028, 0.005],
-  ].map((v) => {
+  FLAT.map((v) => {
     const t = new T.Data3DTexture(new Float32Array(v), 1, 1, 1);
     t.type = T.FloatType;
     t.format = T.RGBAFormat;
     t.needsUpdate = true;
     return t;
   });
-const empty = () => {
-  const t = new T.Data3DTexture(new Uint32Array(4), 1, 1, 1);
+/** The same light in the compact form the materials read: see the last pass of rtgi.ts. */
+const flatProbe = () => {
+  const e = Math.floor(Math.log2(Math.max(...FLAT.map(([c]) => c)))) + 1,
+    v = FLAT.flatMap(([c, ...d]) => d.map((x) => Math.round((x / c) * 127) + 128)),
+    word = (i: number) => (v[i] | (v[i + 1] << 8) | (v[i + 2] << 16) | (v[i + 3] << 24)) >>> 0,
+    c = FLAT.reduce((s, [c], i) => s | (Math.round(c * 2 ** (9 - e)) << (9 * i)), (e + 15) << 27) >>> 0,
+    t = new T.Data3DTexture(new Uint32Array([c, word(0), word(4), v[8]]), 1, 1, 1);
   t.format = T.RGBAIntegerFormat;
   t.type = T.UnsignedIntType;
   t.internalFormat = 'RGBA32UI';
@@ -851,7 +887,7 @@ export async function createEngine<L extends Level>(
     uGI0: { value: g0 },
     uGI1: { value: g1 },
     uGI2: { value: g2 },
-    uGIP: { value: empty() },
+    uGIP: { value: flatProbe() },
     uGIK: f(1.6),
     uGIMin: v3(...s.min),
     uGIScale: v3(1 / (s.cell * nx), 1 / (s.cell * ny), 1 / (s.cell * nz)),
@@ -882,16 +918,17 @@ export async function createEngine<L extends Level>(
     reflections = new Reflections(r, G, level, test),
     shimmer = level.water && level.water.shimmer !== 0 ? new Shimmer(r, G, level.water.shimmer) : null;
   Object.assign(G, level.uniforms);
-  const library = common(glsl, {
-    rooms: level.rooms,
-    water: level.water,
-    mirrors: [reflections.mirrors[0]?.y ?? 0, reflections.mirrors[1]?.y ?? -999],
-    horizon: look.horizon,
-  });
+  const place = {
+      rooms: level.rooms,
+      water: level.water,
+      mirrors: [reflections.mirrors[0]?.y ?? 0, reflections.mirrors[1]?.y ?? -999],
+      horizon: look.horizon,
+    },
+    library = common(glsl, place);
   const U: Uniforms = { ...G, uSetA: { value: layers.A }, uSetB: { value: layers.B }, ...reflections.uniforms },
     compiler = new MaterialCompiler(
       level,
-      library,
+      common(glsl, { ...place, packed: true }),
       U,
       props ?? null,
       names,

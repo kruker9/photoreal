@@ -61,6 +61,8 @@ export interface Constants {
   water?: Water;
   mirrors?: number[];
   horizon?: number;
+  /** Reads the probes from the compact texture alone: three textures fewer, for the materials. */
+  packed?: boolean;
 }
 
 /** Functions of the level read by every pass. */
