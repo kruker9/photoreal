@@ -744,7 +744,7 @@ export class Engine<L extends Level = Level> {
       pacer.begin();
       this.render(dt, w, h);
       pacer.end();
-      if ((controls.playing || this.measuring) && !this.benchmark) this.quality.tick(pending);
+      if ((controls.playing || this.measuring) && !this.benchmark) this.quality.tick(pending, this.fresh > 0);
       this.o.onFrame?.(dt, pending / 1000);
     });
   }

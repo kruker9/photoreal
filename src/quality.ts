@@ -26,7 +26,9 @@ const STEPS: readonly (readonly [number, number, boolean, boolean])[] = [
 ];
 /** Length of an observation, in milliseconds, and images left aside after a change. */
 const WINDOW = 700,
-  SETTLE = 12;
+  SETTLE = 12,
+  /** Longest burst of work that is not held against the machine, in milliseconds. */
+  BURST = 4000;
 const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1];
 
 /**
@@ -48,8 +50,11 @@ export class Quality {
   private windows = 0;
   private slow = 0;
   private easy = 0;
-  /** Finest step that proved too heavy. */
+  /** Finest step that proved too heavy, the window from which it may be tried again, and how many to wait next time. */
   private failed = -1;
+  private retry = 0;
+  private patience = 30;
+  private burst = 0;
   constructor(
     private settings: Settings,
     private pacer: FramePacer,
@@ -78,8 +83,13 @@ export class Quality {
     this.elapsed = 0;
     this.pacer.measures.length = 0;
   }
-  /** One more image, `interval` milliseconds after the previous one. */
-  tick(interval: number) {
+  /**
+   * One more image, `interval` milliseconds after the previous one. passing: the light is being redone after a door
+   * opened or the hour jumped. That lasts a second: the image must not turn soft for it.
+   */
+  tick(interval: number, passing = false) {
+    this.burst = passing ? this.burst + interval : 0;
+    if (passing && this.burst < BURST) return this.clear();
     if (this.skip > 0) {
       if (--this.skip === 0) this.clear();
       return;
@@ -104,14 +114,19 @@ export class Quality {
       this.easy = 0;
       if (++this.slow < (starting ? 1 : 2)) return;
       this.failed = this._step;
+      this.retry = this.windows + this.patience;
+      this.patience = Math.min(480, this.patience * 2);
       this.step += load > 2.6 ? 3 : load > 1.7 ? 2 : 1;
       return;
     }
     this.slow = 0;
     // without a timer, nothing tells how much is left: the step is kept
-    if (gpu === null || this._step === 0 || this._step - 1 <= this.failed) return;
+    const again = this._step - 1 <= this.failed;
+    if (gpu === null || this._step === 0 || (again && this.windows < this.retry)) return;
     const gain = (STEPS[this._step - 1][0] / STEPS[this._step][0]) ** 2;
-    this.easy = gpu * gain < 11 ? this.easy + 1 : 0;
-    if (this.easy > (starting ? 0 : 5)) this.step--;
+    this.easy = gpu * gain < 13 ? this.easy + 1 : 0;
+    if (this.easy <= (starting ? 0 : 5)) return;
+    if (again) this.failed = this._step - 2;
+    this.step--;
   }
 }
