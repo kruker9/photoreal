@@ -22,6 +22,7 @@ import { jitter } from './render/jitter';
 import { Motion } from './render/motion';
 import { Reflections } from './render/reflections';
 import { RTGI } from './render/rtgi';
+import { Shimmer } from './render/shimmer';
 import { type Detail, type Noise, loadLayers, loadScans, createNoise } from './render/textures';
 import { Sound } from './sound/sound';
 
@@ -151,6 +152,8 @@ export class Engine<L extends Level = Level> {
     private clouds: T.Vector3,
     readonly shadows: Shadows,
     readonly reflections: Reflections,
+    /** Light sent back by the water, if the level has some. */
+    readonly shimmer: Shimmer | null,
     /** Probes of the indirect light; null with flat lighting. */
     readonly probes: RTGI | null,
     readonly stage: Stage,
@@ -357,6 +360,7 @@ export class Engine<L extends Level = Level> {
     }
     this.shadows.sun(stage);
     this.shadows.lamps.update(stage, image.reset > 0);
+    this.shimmer?.update();
     this.indirect();
     this.ambience(dt);
 
@@ -777,7 +781,8 @@ export async function createEngine<L extends Level>(
     uHoleB: v3(0, -99, 0),
   };
   const shadows = new Shadows(r, G, level.shadow, test),
-    reflections = new Reflections(r, G, level, test);
+    reflections = new Reflections(r, G, level, test),
+    shimmer = level.water && level.water.shimmer !== 0 ? new Shimmer(r, G, level.water.shimmer) : null;
   Object.assign(G, level.uniforms);
   const library = common(glsl, {
     rooms: level.rooms,
@@ -799,8 +804,9 @@ export async function createEngine<L extends Level>(
     clouds = new T.Vector3(),
     { sky } = level,
     image = new Pipeline(r, G, { ...DEFAULT_SETTINGS, ...o.settings }, library, glsl.air, look),
-    warmer = test ? null : new Warmer(r);
-  warmer?.passes([...compiler.programsAhead(), ...Object.values(image.m), ...shadows.passes]);
+    warmer = new Warmer(r);
+  // a check compiles only what it draws
+  if (!test) warmer.passes([...compiler.programsAhead(), ...Object.values(image.m), ...shadows.passes]);
   await progress('building the scene', 0.25);
   let engine: Engine<L> | null = null;
   const stage = new Stage(
@@ -817,7 +823,7 @@ export async function createEngine<L extends Level>(
     (m) => engine?.moverChanged(m),
     r,
   );
-  warmer?.stage(stage);
+  warmer.stage(stage);
   await progress('indirect light', 0.35);
   let probes: RTGI | null = null;
   if ((o.lighting ?? (test ? 'flat' : 'realtime')) === 'realtime') {
@@ -833,7 +839,7 @@ export async function createEngine<L extends Level>(
     );
     probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
   }
-  if (probes) warmer?.passes(probes.passes);
+  if (probes && !test) warmer.passes(probes.passes);
   const body = await model;
   const { position, yaw, pitch = 0 } = level.spawn,
     player = new Player(world.collisions, level);
@@ -847,6 +853,7 @@ export async function createEngine<L extends Level>(
     clouds,
     shadows,
     reflections,
+    shimmer,
     probes,
     stage,
     image,
@@ -855,14 +862,12 @@ export async function createEngine<L extends Level>(
     body && skin ? new Character(body, stage, compiler, skin) : null,
   );
   engine.refine = [layers.refine, props?.refine, skin?.refine];
-  if (warmer) {
-    if (engine.character) {
-      warmer.stage(stage); // it has just come in
-      warmer.start(engine.character.scene);
-    }
-    warmer.start(engine.motion.scene);
+  if (engine.character) {
+    warmer.stage(stage); // it has just come in
+    warmer.start(engine.character.scene);
   }
-  await Promise.all([images, warmer?.done((k) => o.onProgress?.('compiling materials', 0.4 + k * 0.35))]);
+  warmer.start(engine.motion.scene);
+  await Promise.all([images, warmer.done((k) => o.onProgress?.('compiling materials', 0.4 + k * 0.35))]);
   await engine.prepare(progress);
   await progress('ready', 1);
   return engine;

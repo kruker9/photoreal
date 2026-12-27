@@ -21,10 +21,9 @@ const MARGIN = [0.03, 0.11];
 
 /** Ambient reflection (cube captured in the middle of the level) and two planar mirrors: 0 wet floors, 1 water. */
 export class Reflections {
-  readonly plans: { t: { value: T.Texture | null }; m: { value: T.Matrix4 } }[] = [0, 1].map(() => ({
-    t: { value: null },
-    m: { value: new T.Matrix4() },
-  }));
+  /** The two mirrors share a texture, one layer each. */
+  private plan: { value: T.Texture | null } = { value: null };
+  private toPlan = [0, 1].map(() => ({ value: new T.Matrix4() }));
   readonly mirrors: (Mirror | null)[];
   private cube: T.WebGLCubeRenderTarget;
   private camCube: T.CubeCamera;
@@ -59,8 +58,7 @@ export class Reflections {
   }
   /** Uniforms read by the materials. */
   get uniforms(): Uniforms {
-    const [a, b] = this.plans;
-    return { uPlan0: a.t, uPlan1: b.t, uPlanM0: a.m, uPlanM1: b.m };
+    return { uPlan: this.plan, uPlanM0: this.toPlan[0], uPlanM1: this.toPlan[1] };
   }
 
   /** Refreshes the ambient reflection, whole or one face at a time to avoid any hitch. */
@@ -112,7 +110,7 @@ export class Reflections {
   private bounds(i: number, eye: T.Vector3) {
     const { cd } = this,
       { y, cells, open } = this.mirrors[i]!,
-      e = this.plans[i].m.value.elements,
+      e = this.toPlan[i].value.elements,
       threshold = 0.55 - this.G.uWet.value * 0.12,
       m = MARGIN[i],
       W = 0.05,
@@ -161,8 +159,8 @@ export class Reflections {
   }
 
   /** Renders a mirror. False if it is not visible. */
-  private mirror(i: number, stage: Stage, eye: T.Camera, t: T.WebGLRenderTarget, body: (d: Draw) => boolean) {
-    const { cam, G, r, plans, cd } = this,
+  private mirror(i: number, stage: Stage, eye: T.Camera, t: T.WebGLArrayRenderTarget, body: (d: Draw) => boolean) {
+    const { cam, G, r, plan, cd } = this,
       { y, cells } = this.mirrors[i]!,
       p = eye.position.clone(),
       fw = new T.Vector3(0, 0, -1).applyQuaternion(eye.quaternion),
@@ -177,7 +175,7 @@ export class Reflections {
     jitter(cam.projectionMatrix.copy(eye.projectionMatrix), this.count[i]++, t.width, t.height);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
-    plans[i].m.value.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    this.toPlan[i].value.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     if (cells.length && !this.bounds(i, eye.position)) return false;
     t.scissorTest = !!cells.length;
     if (t.scissorTest) {
@@ -186,28 +184,26 @@ export class Reflections {
       t.scissor.set(x, v, Math.ceil(cd[2] * t.width) - x, Math.ceil(cd[3] * t.height) - v);
     }
     this.oblique(y - 0.01);
-    const before = plans.map((q) => q.t.value);
-    for (const q of plans) q.t.value = null;
+    plan.value = null; // no reading from the texture being drawn
     G.uRefl.value = 1;
     G.uClipY.value = y - 0.01;
     stage.show((d) => (d.body ? body(d) : d.role === 'reflection' || !d.nearest), 'panes', true);
-    r.setRenderTarget(t);
+    r.setRenderTarget(t, i);
     r.clear();
     r.render(stage.scene, cam);
     G.uRefl.value = 0;
     G.uClipY.value = -99;
-    plans.forEach((q, k) => (q.t.value = before[k]));
-    plans[i].t.value = t.texture;
+    plan.value = t.texture;
     return true;
   }
 
   /** The mirrors worth rendering from here: both at first, then one out of two every frame. */
-  render(stage: Stage, eye: T.Camera, targets: T.WebGLRenderTarget[], all: boolean, body: (d: Draw) => boolean) {
+  render(stage: Stage, eye: T.Camera, target: T.WebGLArrayRenderTarget, all: boolean, body: (d: Draw) => boolean) {
     const useful = [0, 1].filter((i) => {
         const m = this.mirrors[i];
         return m && (m.active ? m.active(eye.position) : eye.position.y > m.y);
       }),
-      draw = (i: number) => this.mirror(i, stage, eye, targets[i], body);
+      draw = (i: number) => this.mirror(i, stage, eye, target, body);
     if (all) useful.forEach(draw);
     else if (useful.length === 2) {
       this.phase ^= 1;

@@ -62,6 +62,10 @@ vec3 sunFilter(vec3 p, float blur) {
 vec3 sunFilterFine(vec3 p, vec2 px) {
   ${c.sunFilterFine ?? 'return sunFilter(p, .004);'}
 }
+// what a floor or a deck lets through between W, on the water, and p, which its light reaches
+float bounce(vec3 p, vec3 W) {
+  ${c.bounce ?? 'return 1.;'}
+}
 // an edge (pool, low wall) stops the light of fires placed on the other side
 float barrier(vec3 p, vec3 l) {
   ${c.barrier ?? 'return 1.;'}

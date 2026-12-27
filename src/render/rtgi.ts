@@ -538,6 +538,14 @@ void main() {
         b *= inversesqrt(bd + 1e-4);
         E += uBounceCol * sat(dot(n, b)) * sat(dot(uBounceN, -b)) / (bd + .35);
       }
+#ifdef SHIMMER
+      float back = dot(n, vec3(uSunDir.x, -uSunDir.y, uSunDir.z));
+      if (back > 0. && uSunDir.y > .03 && P.y > uWaterY) {
+        vec3 W;
+        float way;
+        E += waterBounce(P + n * .05, vec2(0.), W, way) * (back / PI);
+      }
+#endif
       L = al * E;
     }
     L *= transmit(O, d, tq);

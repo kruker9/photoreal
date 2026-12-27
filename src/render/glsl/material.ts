@@ -10,7 +10,7 @@ in float vH;
 uniform sampler2DArray uSetA, uSetB;
 uniform float uRough, uMetal, uLayer, uTone; // settings of the material
 uniform sampler2D uTex;
-uniform sampler2D uPlan0, uPlan1;
+uniform sampler2DArray uPlan; // 0: wet floors, 1: water
 uniform mat4 uPlanM0, uPlanM1;
 uniform vec3 uKind; // 1 or 0: seen from both sides, bulb lit by uBulb, only lets light through
 #ifdef MOVER
@@ -137,6 +137,36 @@ void main() {
       * max(nl, 0.) * s.spec * sat(gl * 8. + .5));
     if (any_ > 0.) direct += sc * s.tr / PI * (max(-nl, 0.) * .75 + .25 * pow(sat(dot(V, -uSunDir)), 3.));
   }
+#ifdef SHIMMER
+  // light that dances, sent back by the water
+  if (zv > 0 && vW.y > uWaterY && uSunDir.y > .03) {
+    vec3 l = vec3(uSunDir.x, -uSunDir.y, uSunDir.z);
+    float nr = dot(N, l), gr = dot(gN, l);
+    if ((nr > 0. && gr > -.05) || any_ > 0.) {
+      vec3 W;
+      float t, a = ign(gl_FragCoord.xy + 43.) * 6.2831853;
+      vec3 c = waterBounce(vW + gN * .02, vec2(cos(a), sin(a)) * sqrt(ign2(gl_FragCoord.xy + 11.)), W, t);
+      if (c.g > 1e-4) {
+        c *= shimmer(W, t, vW.y - uWaterY) * mix(s.ao, 1., .3);
+        direct += c * ((dif / PI + brdfSpec(N, V, l, F0, max(s.ro, .12)) * s.spec) * max(nr, 0.) * sat(gr * 8. + .5)
+          + (any_ > 0. ? s.tr : vec3(0.)) / PI * max(-nr, 0.) * .6);
+      }
+    }
+  }
+  // the flashlight aimed at the water: its spot climbs the walls and trembles with the waves
+  if (zv > 0 && uTorchCol.r > 0. && vW.y > uWaterY + .1 && uTorchPos.y > uWaterY) {
+    vec3 l = vec3(uTorchPos.x, 2. * uWaterY - uTorchPos.y, uTorchPos.z) - vW;
+    float d2 = dot(l, l);
+    l *= inversesqrt(d2);
+    float nr = dot(N, l), t = (vW.y - uWaterY) / max(-l.y, .02);
+    vec3 W = vW + l * t, h = vec3(l.x, -l.y, l.z);
+    if (nr > 0. && dot(gN, l) > -.05 && onWater(W)) {
+      float cn = torchCone(dot(-h, uTorchDir), h);
+      if (cn > .002) direct += uTorchCol * cn * torchVis1(W + vec3(0., .015, 0.)) * bounce(vW, W)
+        * (.02 + .98 * pow(1. - h.y, 5.)) * shimmer(W, t, vW.y - uWaterY) / (d2 + .5) * dif / PI * nr;
+    }
+  }
+#endif
   // flashlight
   if (uTorchCol.r > 0.) {
     vec3 l = uTorchPos - vW;
@@ -212,7 +242,7 @@ void main() {
     bool m1 = abs(vW.y - MIRROR1) < abs(vW.y - MIRROR0);
     vec4 q = m1 ? uPlanM1 * vec4(vW, 1.) : uPlanM0 * vec4(vW, 1.);
     vec2 uv = q.xy / q.w + N.xz * vec2(.55, .35);
-    vec3 pl = m1 ? textureLod(uPlan1, uv, 0.).rgb : textureLod(uPlan0, uv, 0.).rgb;
+    vec3 pl = textureLod(uPlan, vec3(uv, m1 ? 1. : 0.), 0.).rgb;
     sp = mix(sp, pl, smoothstep(.02, .6, s.wet));
   }
   vec3 Fs = envBRDF(mix(F0, vec3(.085), s.wet), s.ro, nv);

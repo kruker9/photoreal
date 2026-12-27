@@ -19,6 +19,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Quality adapted to the machine: `quality: 'auto'` lowers the resolution, then the costliest passes, until play is smooth. `engine.measure()` tells how smooth it is.
 - `inspectDevice()`, from `photoreal-engine/device`: whether this browser can run the engine, and how strong its graphics card is, before downloading anything.
 - Lighter scenes: `textures: 'light'` loads scans of 1024 pixels, about a quarter of the download and of the video memory; `'progressive'` starts with them and brings in the full scans during play. Own packs: `props.light`, made by `tools/lighten.js`.
+- Light dances on the walls: the sun, the moon and the flashlight bounce off the water, and the steps of the player ripple through the pattern. It is on for every level with water; `water.shimmer` sets the slope of the waves, 0 turns it off, and the `bounce` hook hides what a deck covers.
 
 ### Changed
 
@@ -46,6 +47,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Sun shadows follow the plane of what receives them: pebbles keep their shadow under a low sun, and penumbras no longer show a regular weave.
 - Flashlight shadows are sharp at the contact and soften with distance.
 - What lies under water no longer shines like a wet floor.
+- In test mode, the first image no longer raises an OpenGL error for scattered objects.
 
 ## [0.1.0] - 2026-12-26
 

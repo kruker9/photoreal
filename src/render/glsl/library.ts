@@ -1,13 +1,18 @@
 import type { Hooks } from '../../level';
 import { LAMPS } from '../lamps';
-import { hooks, type Constants } from './hooks';
+import { hooks, n, type Constants } from './hooks';
+import { joined, SHIMMER } from '../shimmer';
 
 /**
  * GLSL library shared by every pass: noise, probes, sky, shadows, flashlight, water. The hooks of the level are
  * inserted here.
  */
 export function common(c: Hooks = {}, constants: Constants = {}): string {
-  const level = hooks(c, constants);
+  const level = hooks(c, constants),
+    { water } = constants,
+    onWater = joined(water?.sheets ?? [])
+      .map(([x0, z0, x1, z1]) => `p.x > ${n(x0)} && p.x < ${n(x1)} && p.z > ${n(z0)} && p.z < ${n(z1)}`)
+      .join(' || ');
   return /* glsl */ `
 precision highp float;
 precision highp sampler3D;
@@ -47,6 +52,10 @@ float lum(vec3 c) {
 // golden-ratio steps from one image to the next: their average over time leaves no pattern
 float ign(vec2 p) {
   return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715))) + .61803399 * mod(uFrame, 512.));
+}
+// second dimension, independent of the first
+float ign2(vec2 p) {
+  return fract(52.9829189 * fract(dot(p, vec2(.00583715, .06711056))) + .41421356 * mod(uFrame, 512.));
 }
 vec4 h42(vec2 p) {
   vec4 q = fract(p.xyxy * vec4(.1031, .1030, .0973, .1099));
@@ -208,17 +217,23 @@ vec3 mist(vec3 c, vec3 p) {
 }
 
 // ---- sun shadow, variable penumbra ----
+// the passes that read it dozens of times per pixel take the light copy; the others spare a texture
+#ifdef LIGHT_SHADOW
+#define SUN_MAP uShadowS
+#else
+#define SUN_MAP uShadow
+#endif
 float sunVis1(vec3 p) {
   vec3 q = (uShadowM * vec4(p, 1.)).xyz * .5 + .5;
   if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
-  return step(q.z - .0008, textureLod(uShadowS, q.xy, 0.).r);
+  return step(q.z - .0008, textureLod(SUN_MAP, q.xy, 0.).r);
 }
 // in the air: the disc of the sun softens the shadow of the bars (radius in metres)
 float sunVisJ(vec3 p, vec2 o) {
   vec3 q = (uShadowM * vec4(p, 1.)).xyz * .5 + .5;
   q.xy += o / uShadowInfo.x;
   if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.;
-  return step(q.z - .0008, textureLod(uShadowS, q.xy, 0.).r);
+  return step(q.z - .0008, textureLod(SUN_MAP, q.xy, 0.).r);
 }
 // A flat receiver is a plane in the shadow map as well: g is its slope there, and each reading is compared with the
 // depth this plane has at the centre of the texel read. A few millimetres of margin are then enough, instead of ten
@@ -385,6 +400,13 @@ float torchShadow(vec3 p, vec3 n, vec2 px) {
   }
   return v / 10.;
 }
+// the same in one reading, for the air and the reflections
+float torchVis1(vec3 p) {
+  vec4 q = uTorchM * vec4(p, 1.);
+  vec3 s = q.xyz / q.w * .5 + .5;
+  return step(s.z - .0001, torchDepth(s.xy));
+}
+${water && water.shimmer !== 0 ? '#define SHIMMER\n' + SHIMMER(onWater) : ''}
 // profile of a real reflector lamp: oval off-centre hot spot, soft corona, filament rings, crisp cut at the edge
 const float TORCH = .64; // tangent of the half-angle of the beam
 float torchCone(float c, vec3 l) {

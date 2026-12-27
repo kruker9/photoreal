@@ -47,7 +47,14 @@ export function dust(uniforms: Uniforms, common: string, n = 2600) {
   g.setAttribute('position', new T.BufferAttribute(Float32Array.from({ length: n * 3 }, rng(7)), 3));
   const o = new T.Points(
     g,
-    new T.ShaderMaterial({ ...FADE, name: 'dust', uniforms, vertexShader: common + VERTEX, fragmentShader: POINT }),
+    new T.ShaderMaterial({
+      ...FADE,
+      name: 'dust',
+      defines: { LIGHT_SHADOW: 1 },
+      uniforms,
+      vertexShader: common + VERTEX,
+      fragmentShader: POINT,
+    }),
   );
   o.frustumCulled = false;
   o.renderOrder = 12;

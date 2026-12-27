@@ -33,6 +33,11 @@ export interface Hooks {
   sunFilterFine?: string;
   /** float barrier(vec3 p, vec3 l): 0 if an edge stops the point light l before p. */
   barrier?: string;
+  /**
+   * float bounce(vec3 p, vec3 W): share of the light sent back by the water at W that reaches p, 0 if a floor or a deck
+   * hides p from it. 1 by default.
+   */
+  bounce?: string;
   /** void box(int z, out vec3 a, out vec3 b): box of room z, for reflections. Default: `rooms`. */
   box?: string;
   /** int water(vec3 p): 0 no water here, 1 calm pool, 2 open water. Inside the sheet itself, WATER_SHEET is defined. */
@@ -82,6 +87,11 @@ export interface Water {
   /** Own colour of a pool, then of open water. */
   pool?: V3;
   uncapped?: V3;
+  /**
+   * The sun, the moon and the flashlight bounce off the water and dance on the walls: slope of the waves that carry
+   * them, 0.0125 by default; 0 turns it off.
+   */
+  shimmer?: number;
 }
 
 /** A planar mirror (puddles, water): the engine only renders its reflection inside the visible cells. */

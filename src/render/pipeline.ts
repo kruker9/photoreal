@@ -167,10 +167,7 @@ void main() {
       l *= inversesqrt(d2);
       float c = torchCone(dot(-l, uTorchDir), l);
       if (c > .002) {
-        vec4 q = uTorchM * vec4(p, 1.);
-        vec3 s = q.xyz / q.w * .5 + .5;
-        float v = step(s.z - .0001, torchDepth(s.xy));
-        li += uTorchCol * c * v / (d2 + .6) * .055;
+        li += uTorchCol * c * torchVis1(p) / (d2 + .6) * .055;
       }
     }
     float a = den * dt;
@@ -681,7 +678,8 @@ export class Pipeline {
   /** Local blending of the exposures. */
   fu = { value: new T.Vector4(5.2, 0.8, 0.6, 25) };
   expo = [0, 1].map(() => rt(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.FloatType }));
-  refl!: T.WebGLRenderTarget[];
+  /** Planar mirrors, one per layer. */
+  refl!: T.WebGLArrayRenderTarget;
   g2 = { value: new T.Vector4(1.2, 1, 1, 0) };
   w = 0;
   h = 0;
@@ -750,6 +748,7 @@ export class Pipeline {
         uG3: { value: new T.Vector4(0, 1, 0, 0) },
       }),
     };
+    this.m.vol.defines = { LIGHT_SHADOW: 1 };
     this.m.outp = new T.ShaderMaterial({
       vertexShader: FSV,
       fragmentShader: OUTP,
@@ -811,7 +810,7 @@ export class Pipeline {
       ...(this.hist ?? []),
       ...(this.bloom ?? []),
       ...(this.up ?? []),
-      ...(this.refl ?? []),
+      this.refl,
       this.fuE,
       this.fuW,
       ...(this.fuA ?? []),
@@ -839,7 +838,7 @@ export class Pipeline {
       this.bloom.push(rt(x, y));
       this.up.push(rt(x, y));
     }
-    this.refl = [0, 1].map(() => rt(a, b, { depthBuffer: true }));
+    this.refl = new T.WebGLArrayRenderTarget(a, b, 2, { type: T.HalfFloatType });
     const fa = a >> 1,
       fb = b >> 1,
       mp = { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter };
