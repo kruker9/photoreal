@@ -164,7 +164,8 @@ function bouton() { // le bouton et sa note, selon l'état de la scène
 }
 function passer(e) { etat = e; salle.dataset.scene = e === 'echec' ? 'photo' : e; bouton(); }
 async function lancer() {
-  passer('charge'); retenues = true; touche = true; entrer.style.setProperty('--eau', 0); mot.textContent = L().etapes.starting; note.textContent = L().compile;
+  passer('charge'); if (!touche) regler(OUVRE); retenues = true; touche = true; // un clic pendant l'arrivée du soleil : on joue quand même à l'heure d'ouverture
+  entrer.style.setProperty('--eau', 0); mot.textContent = L().etapes.starting; note.textContent = L().compile;
   const c = el('canvas'); c.setAttribute('aria-hidden', 'true'); $('#scene').replaceChildren(c);
   try {
     const { ouvrir } = await import(`./scene/scene.js${version}`);
