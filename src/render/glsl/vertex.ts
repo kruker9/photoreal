@@ -1,4 +1,36 @@
 /**
+ * three.js puts forty lines of its own before a shader, different for each kind of mesh: as many programs to compile.
+ * The materials go without, and bring only what they use.
+ */
+const PRECISION = ['float', 'int']
+  .concat(['', 'i', 'u'].flatMap((t) => ['2D', '3D', 'Cube', '2DArray'].map((d) => `${t}sampler${d}`)))
+  .map((t) => `precision highp ${t};\n`)
+  .join('');
+export const VERTEX_HEAD = /* glsl */ `
+${PRECISION}
+#define attribute in
+#define varying out
+uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix;
+uniform vec3 cameraPosition;
+attribute vec3 position, normal;
+attribute vec2 uv;
+#ifdef USE_INSTANCING
+attribute mat4 instanceMatrix;
+#endif
+#ifdef USE_INSTANCING_COLOR
+attribute vec3 instanceColor;
+#endif
+`;
+export const FRAGMENT_HEAD = /* glsl */ `
+${PRECISION}
+#define varying in
+#define texture2D texture
+#define textureCube texture
+uniform mat4 viewMatrix;
+uniform vec3 cameraPosition;
+`;
+
+/**
  * Vertex program, shared by every material. wind: function float wind(vec3 p), strength of the wind where the plant
  * grows (1 when sheltered).
  */
@@ -20,6 +52,8 @@ varying float vH;
 varying vec3 vL; // place within the moving part, which does not change when it moves
 #endif
 uniform float uTime, uSway;
+uniform float uTint; // 1: the vertices carry a colour
+uniform vec2 uBend; // 1 or 0: scanned plant, whose top moves and foot holds; card or blade, uv.y is 1 at the tip
 invariant gl_Position;
 float wind(vec3 p) {
   ${wind}
@@ -27,11 +61,8 @@ float wind(vec3 p) {
 void main() {
   vec4 p = vec4(position, 1.);
   vec3 n = normal;
-  vC = vec3(1.);
+  vC = mix(vec3(1.), color, uTint);
   vH = 0.;
-#ifdef VCOLOR
-  vC = color;
-#endif
 #ifdef MOVER
   vL = position;
 #endif
@@ -45,18 +76,15 @@ void main() {
 #ifndef MOVER
   vH = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.98, 78.23, 37.7))) * 43758.5);
 #endif
-#ifdef SWAY_STEM // scanned plant: the top moves, the foot holds
-  {
-    vec3 o = instanceMatrix[3].xyz;
+  vec3 o = instanceMatrix[3].xyz;
+  if (uBend.x > .5) {
     float w = sin(uTime * 1.3 + o.x * .9 + o.z * .7) + .5 * sin(uTime * 3.1 + o.z * 2. + vH * 6.);
     p.xyz += vec3(.6, 0., 1.) * w * max(p.y - o.y, 0.) * uSway * .8;
   }
-#endif
-#ifdef SWAY // card or blade: uv.y is 1 at the tip
-  vec3 o = instanceMatrix[3].xyz;
+  if (uBend.y > .5) {
     float w = sin(uTime * 1.1 + o.x * .7 + o.z * .5) + .5 * sin(uTime * 2.7 + o.z * 2. + vH * 6.);
-  p.xyz += vec3(.6, .2, 1.) * w * uv.y * uSway * wind(o);
-#endif
+    p.xyz += vec3(.6, .2, 1.) * w * uv.y * uSway * wind(o);
+  }
 #endif
 #ifdef SKIN
   mat4 bm = bone();
@@ -94,7 +122,7 @@ float leafCut(vec2 u) {
 
 /** Depth pass: draws nothing, only discards the holes of the foliage. */
 export const DEPTH = /* glsl */ `
-precision highp float;
+out highp vec4 oCol;
 varying vec2 vUv;
 varying vec3 vW;
 uniform float uClipY, uRefl;
@@ -114,7 +142,7 @@ void main() {
   vec3 lu = leafUv(vUv, vC);
   if (texture(uSetA, lu, -.6).a < leafCut(lu.xy)) discard;
 #endif
-  gl_FragColor = vec4(1.);
+  oCol = vec4(1.);
 }
 `;
 

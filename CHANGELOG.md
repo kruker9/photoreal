@@ -30,6 +30,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Night has quieter tones: navy shadows that stay readable, warm lamps that keep their colour, thinner mist.
 - Outside play, the keyboard belongs to the page: the engine no longer blocks Space, Tab or the arrows.
 - Large levels are built faster: merged batches take a sixth of the time.
+- A first load is much shorter on Windows: up to six recipes share a program, and depth passes share one, so far fewer programs are compiled. Nothing changes for your recipes.
 
 ### Fixed
 

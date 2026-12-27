@@ -81,5 +81,8 @@ Advice that makes the difference:
 - Vary at three scales: grain, stains of 20 to 50 cm, and drifts over several metres.
 - Fade any line thinner than a pixel instead of widening it. `fwidth` gives the size of a pixel. See the joints in `examples/sundial/level.ts`.
 - Keep albedos below about 0.6. Real white paint is 0.8 at most, and the light bounces.
+- Inside a loop, read textures with `textureLod` or `textureGrad`, never `texture`. Six recipes share a program, and the Windows compiler would then compute all six for every pixel.
 - Avoid `discard` outside foliage. It costs about 2 ms per frame in 4K.
 - Do not put backticks in GLSL comments: the shader lives in a template string.
+
+Recipes that light the same way are compiled together, six at a time, which makes the first load much shorter. Names never clash: what a recipe declares in `functions` stays its own. A uniform is the exception, as the same name is the same uniform for all of them.

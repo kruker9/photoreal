@@ -190,10 +190,10 @@ export class Stage {
     }
     const crowd = new Crowd(
       insts.filter((i) => i.lod),
-      (k) => compiler.get(k).m,
-      (k) => !!compiler.get(k).m.defines.CELLS,
+      (k) => compiler.get(k, { instanced: true }).m,
+      (k) => compiler.get(k, { instanced: true }).cells,
       (o, k) => {
-        const { m, d } = compiler.get(k);
+        const { m, d } = compiler.get(k, { instanced: true });
         add(o, { m, d, nearest: 1e9 });
       },
     );
@@ -206,7 +206,7 @@ export class Stage {
         if (!a) cells.set(k, (a = []));
         a.push(i);
       }
-      const { m, d } = compiler.get(it.mat);
+      const { m, d } = compiler.get(it.mat, { instanced: true });
       for (const ids of cells.values()) {
         const o = new T.InstancedMesh(it.geo, m, ids.length);
         o.instanceColor = new T.InstancedBufferAttribute(new Float32Array(ids.length * 3), 3);
@@ -288,7 +288,7 @@ export class Stage {
       panes.flatMap((p) => p.uv),
       2,
     );
-    return this.transparent(g, 'pane', common + GLASS, U, { VCOLOR: 1 }, 10);
+    return this.transparent(g, 'pane', common + GLASS, { ...U, uTint: { value: 1 } }, {}, 10);
   }
 
   /** A single water sheet, made of rectangles. */

@@ -31,7 +31,7 @@ Run `check` and `format` before every commit.
 | `src/render/stage.ts` | everything that gets drawn: zones, batches, movers, water, panes |
 | `src/render/{shadows,lamps,reflections,hour,celestial,landscape,dust,crowd}.ts` | one subject each |
 | `src/render/glsl/` | shared GLSL: `library` (light, sky, shadows, water), `hooks` (what the level supplies), `material`, `vertex`, `water` |
-| `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader) |
+| `src/materials/` | `recipes` (library), `toolbox` (GLSL helpers for recipes), `compiler` (recipe + settings → shader, several recipes per program), `cases` (keeps the recipes of one program apart) |
 | `src/{device,quality,pacer}.ts` | what the machine can do: check before loading, automatic quality, frame pacing |
 | `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |
 | `src/player/`, `src/sound/` | movement, body, flashlight, controls; synthesised sound |

@@ -1,8 +1,8 @@
 import { CUTOUT } from './vertex';
 import { TOOLBOX } from '../../materials/toolbox';
 
-/** Colour program of a material: the recipe fills S (colour, relief, roughness…), the rest lights it. */
-export const material = (wear: string, surface: string, functions = '') => /* glsl */ `
+/** What every recipe can read and fill: S (colour, relief, roughness…), the frame of the surface, the settings. */
+export const HEAD = /* glsl */ `
 layout(location = 0) out highp vec4 oCol;
 in vec3 vW, vN, vC;
 in vec2 vUv;
@@ -12,6 +12,7 @@ uniform float uRough, uMetal, uLayer, uTone; // settings of the material
 uniform sampler2D uTex;
 uniform sampler2D uPlan0, uPlan1;
 uniform mat4 uPlanM0, uPlanM1;
+uniform vec3 uKind; // 1 or 0: seen from both sides, bulb lit by uBulb, only lets light through
 #ifdef MOVER
 in vec3 vL;
 #define PW vL
@@ -44,6 +45,10 @@ void frame(vec2 uv) {
 vec3 tn(vec2 xy) {
   return normalize(gN + gT * xy.x + gB * xy.y);
 }
+`;
+
+/** What belongs to one recipe: the wear of the level, the toolbox, its functions, and its body in surface(). */
+export const recipeCode = (wear: string, surface: string, functions = '') => /* glsl */ `
 ${CUTOUT}
 ${wear}
 ${TOOLBOX}
@@ -64,6 +69,10 @@ ${surface}
   s.alb = clamp(s.alb, 0., .9);
   return s;
 }
+`;
+
+/** Lights what surface() has filled. */
+export const LIGHTING = /* glsl */ `
 #ifdef HOLE
 uniform vec3 uHoleA, uHoleB;
 #endif
@@ -80,9 +89,7 @@ void main() {
   return;
 #endif
   gN = normalize(vN);
-#ifdef TWO_SIDED
-  if (!gl_FrontFacing) gN = -gN;
-#endif
+  if (uKind.x > .5 && !gl_FrontFacing) gN = -gN;
   S s = surface();
   vec3 V = normalize(cameraPosition - vW), N = s.n;
   if (dot(N, V) < 0.) N = normalize(N - V * dot(N, V) * 1.02);
@@ -115,9 +122,7 @@ void main() {
   // sun or moon
   float nl = dot(N, uSunDir), gl = dot(gN, uSunDir);
   float any_ = max(max(s.tr.r, s.tr.g), s.tr.b);
-#ifdef TRANSMISSION_ONLY
-  any_ = 0.;
-#endif
+  if (uKind.z > .5) any_ = 0.;
   if ((nl > 0. && gl > -.05) || any_ > 0.) {
     float sh = sunShadow(vW, gN * sign(gl + 1e-4), gl_FragCoord.xy);
     if (sh > 0. && uRefl < .5) sh *= bodySun(vW, gN, gl_FragCoord.xy) * gMic;
@@ -213,15 +218,11 @@ void main() {
   float so = sat(pow(nv + s.ao, exp2(-16. * s.ro - 1.)) - 1. + s.ao);
   vec3 is = sp * Fs * so;
   vec3 col = direct + ind + is;
-#ifdef TRANSMISSION_ONLY
-  col += s.tr;
-#endif
-#ifdef BULB
-  {
+  if (uKind.z > .5) col += s.tr;
+  if (uKind.y > .5) {
     float f = sat(dot(gN, V));
     col += vC * uBulb * (.3 + .7 * f * f);
   }
-#endif
   if (under && uRefl < .5) {
     float path = dep / max(V.y, .12);
     vec3 T = exp(-vec3(.72, .36, .42) * min(path, 6.) * .75);
