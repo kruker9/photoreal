@@ -25,9 +25,11 @@ npm run format   # prettier
 npm test         # behaviour, and what each folder may import
 npm run build    # examples into dist/
 npm run test:image   # draws the examples in the desktop application and compares them; a minute, no graphics card needed
+npm run native   # the program that casts rays; needs Rust
+npm run test:rays    # its light against that of the probes; half a minute, needs mesa-vulkan-drivers without a graphics card
 ```
 
-Run `check`, `format` and `test` before every commit, and `test:image` when the image may have changed. Working on the engine takes Node 22.
+Run `check`, `format` and `test` before every commit, `test:image` when the image may have changed, and `test:rays` when the light or `native/` may have. Working on the engine takes Node 22.
 
 ## Map
 
@@ -36,6 +38,8 @@ Run `check`, `format` and `test` before every commit, and `test:image` when the 
 | `src/level.ts` | the contract between a game and the engine; start here |
 | `src/engine.ts` | `createEngine` and the `Engine` class: loading, frame loop, public controls |
 | `src/render/rtgi.ts` | real-time indirect light: probe grid, ray tracing in fragment shaders |
+| `src/render/rtx/` | the same light found by rays for each pixel, on RTX cards: `rays` (the whole, and what the materials read), `programs` (its passes), `block` and `copies` (uniforms and textures handed over), `link` (the connection). See [docs/ray-tracing.md](docs/ray-tracing.md) |
+| `native/` | the Rust program that runs these passes on the ray tracing cores. It knows nothing of light: that stays in GLSL, in `src` |
 | `src/render/pipeline.ts` | screen passes, from raw scene to final image; `Settings` |
 | `src/render/stage.ts` | everything that gets drawn: zones, movers, water, panes |
 | `src/render/batching.ts` | one draw call per material: fixed zones, and copies read from a texture by the vertices |
@@ -57,7 +61,7 @@ Run `check`, `format` and `test` before every commit, and `test:image` when the 
 1. **The engine knows no game.** No place, story or rule in `src`. If a level needs something special, add a hook, a setting or a recipe with a neutral default. A place-specific constant in `src` is a bug.
 2. **What a server runs knows no image.** The folders `core`, `world`, `physics` and `net`, still to come, are shared by the player and the server: no three.js, no browser, nothing from the other folders. The image may use them, never the reverse. `tests/boundaries.test.ts` checks this rule and the previous one.
 3. **There are no three.js lights.** A `PointLight` or a `MeshStandardMaterial` will not be lit. Light comes from shared uniforms, and every surface goes through `src/render/glsl/material.ts`.
-4. **Every light source must reach the indirect light** (`rtgi.ts`) as well as surfaces, water and air.
+4. **Every light source must reach the indirect light**, that of the probes (`rtgi.ts`) and that of the rays (`rtx/programs.ts`), as well as surfaces, water and air.
 5. **Defaults keep existing levels unchanged.** Adding an option must not alter an image that does not use it.
 6. **English** names and comments. Comments say why, with units. No dead code, no unused option.
 7. **Measure before claiming.** Compare images before and after with `test: true`, and speed with `runBenchmark()` on a real GPU, both in the desktop application rather than a browser.

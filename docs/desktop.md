@@ -36,6 +36,7 @@ npm run desktop
 |---|---|
 | `--page=index.html?level=2` | the page to open, with its options |
 | `--window=1600x900` | a window of that size; without it, the full screen |
+| `--rtx=off` | no [ray tracing](ray-tracing.md), to compare |
 
 `F11` leaves or takes the full screen, `F12` opens the developer tools. Any other option goes to Electron.
 
@@ -46,6 +47,8 @@ npm run desktop:build
 ```
 
 The Windows application is written to `desktop/My Game-win32-x64`, from any system. The folder is complete: copy it, or compress it, and start `My Game.exe`. `--out <folder>` writes it elsewhere. It is not signed, so Windows warns the first time a downloaded copy is opened.
+
+On a graphics card that can trace rays, the application uses it: see [Ray tracing](ray-tracing.md). The program that does it, `photoreal-rtx.exe`, comes with the package of each [release](https://github.com/kruker9/photoreal/releases) and is copied next to the game. A package installed from the repository does not hold it, and the application says so when it is made.
 
 Programs compiled ahead (see [Performance](performance.md)) work there as on the web, when they are in the built game.
 
