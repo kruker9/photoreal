@@ -4,8 +4,8 @@ import type { Ambience, V3 } from '../level';
 export type Footstep = 'tile' | 'gravel' | 'water' | 'puddle' | 'metal' | 'wood' | 'grass';
 /** A short sound: a heavy part that hits its stop, or small wood against small wood. */
 export type Impact = 'thud' | 'knock';
-/** Overall level: background around -38 dB, footsteps -28 dB, a heavy door -22 dB. */
-const LOUDNESS = 1.8;
+/** Overall level: background around -34 dB, footsteps -24 dB, a heavy door -18 dB; a whole tour at -25 LUFS. */
+const LOUDNESS = 3;
 const { random } = Math;
 /** Fully synthesised sounds: footsteps, water, drips, wind, fire, birds, doors, with hall reverberation. */
 export class Sound {
