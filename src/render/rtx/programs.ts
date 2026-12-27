@@ -577,7 +577,8 @@ void main() {
     int j = at(e) * ${KEPT};
     most = max(most, vec2(lum(half4(uSum[j]).rgb), lum(half4(uSum[j + 2]).rgb)));
   }
-  most = min(vec2(1.), (most + 1e-5) / max(mine, 1e-6));
+  // a hole of one pixel in a roof really is brighter than what surrounds it
+  most = zone(placeOf(px, uintBitsToFloat(g.x)) + n * .05) == 0 ? vec2(1.) : min(vec2(1.), (most + 1e-5) / max(mine, 1e-6));
   v.rgb *= most.x;
   way *= most.x;
   r.rgb *= most.y;
@@ -675,8 +676,26 @@ void main() {
   int k = at(px);
   uvec2 g = uGeo[k];
   uvec4 v = uFrom[k];
-  uSent[k] = g.x == 0u ? uvec4(0u)
-    : uvec4(v.x, packHalf2x16(vec2(uintBitsToFloat(g.x), 0.)) & 0xffffu | small(placeNormal(g)) << 16, v.yz);
+  if (g.x == 0u) {
+    uSent[k] = uvec4(0u);
+    return;
+  }
+  // a beam one pixel wide has no neighbour to share its light with: what is left of a dot stops here
+  vec3 n = placeNormal(g);
+  if (zone(placeOf(px, uintBitsToFloat(g.x)) + n * .05) != 0) {
+    vec2 most = vec2(0.);
+    for (int i = 0; i < 9; i++) {
+      ivec2 e = px + ivec2(i % 3, i / 3) - 1;
+      if (i == 4 || any(lessThan(e, ivec2(0))) || any(greaterThanEqual(e, uSize))) continue;
+      uvec2 u = uFrom[at(e)].xy;
+      most = max(most, vec2(lum(unpackLight(u.x)), lum(unpackLight(u.y))));
+    }
+    vec3 a = unpackLight(v.x), b = unpackLight(v.y);
+    most = (most + 1e-5) / max(vec2(lum(a), lum(b)), 1e-6);
+    if (most.x < 1.) v.x = packLight(max(a * most.x, 1e-6));
+    if (most.y < 1.) v.y = packLight(max(b * most.y, 1e-6));
+  }
+  uSent[k] = uvec4(v.x, packHalf2x16(vec2(uintBitsToFloat(g.x), 0.)) & 0xffffu | small(n) << 16, v.yz);
 }
 `;
 
