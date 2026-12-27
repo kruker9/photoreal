@@ -36,6 +36,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Repeated objects: `from` and `near` hand over from one version to another by distance, `active` leaves out what cannot be seen from here.
 - `level.lamps`: declare candles, lanterns and stoves; the engine lights them at their hour, makes them flicker and casts their shadows. `power` puts one out.
 - Materials: `tinted` keeps the vertex colours of repeated objects, for reeds or flowers modelled in several colours.
+- `engine.clock`: the hour, the height of the sun and how dark it is.
 
 ### Changed
 
@@ -69,6 +70,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - In test mode, the first image no longer raises an OpenGL error for scattered objects.
 - The mist stops at the surface of the water, the halo of a lantern at its range, and the sun no longer throws a star through a cloud.
 - A texture declared by one recipe no longer turns other materials black when they share a program with it.
+- Copies hidden by `active` still cast their shadow.
 
 ## [0.1.0] - 2026-12-26
 

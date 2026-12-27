@@ -79,7 +79,7 @@ export class Reflections {
     G.uRefl.value = 1;
     G.uClipY.value = -99;
     G.uEnv.value = this.black;
-    stage.show((d) => d.role === 'reflection' || (!d.nearest && !d.body), 'panes', true);
+    stage.show((d) => d.role === 'reflection' || (!d.nearest && !d.body && !d.idle?.()), 'panes', true);
     if (face < 0) camCube.update(r, stage.scene);
     else {
       r.setRenderTarget(cube, face);
@@ -193,7 +193,7 @@ export class Reflections {
     plan.value = null; // no reading from the texture being drawn
     G.uRefl.value = 1;
     G.uClipY.value = y - 0.01;
-    stage.show((d) => (d.body ? body(d) : d.role === 'reflection' || !d.nearest), 'panes', true);
+    stage.show((d) => (d.body ? body(d) : d.role === 'reflection' || (!d.nearest && !d.idle?.())), 'panes', true);
     r.setRenderTarget(t, i);
     r.clear();
     r.render(stage.scene, cam);

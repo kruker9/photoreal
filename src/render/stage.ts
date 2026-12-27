@@ -29,6 +29,8 @@ export interface Draw {
   os?: number[][];
   /** Nothing to show for now. */
   empty?: () => boolean;
+  /** Not worth drawing from here, though its shadow still counts. */
+  idle?: () => boolean;
 }
 
 /** Distances beyond which the lighter versions of a moving part take over, in radii. */
@@ -243,7 +245,7 @@ export class Stage {
         d,
         nearest: near,
         shadow,
-        empty: active && (() => !active(this.eye)),
+        idle: active && (() => !active(this.eye)),
       });
     }
     return crowd;

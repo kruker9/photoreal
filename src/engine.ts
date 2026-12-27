@@ -122,7 +122,8 @@ export class Engine<L extends Level = Level> {
   slices = 10;
   private _hour: number;
   private time = 0;
-  private clock!: TimeOfDay;
+  /** The hour, the height of the sun, and how dark it is. */
+  clock!: TimeOfDay;
   /** Is the eye in a closed room? Followed slowly, like a pupil. */
   private dark = 0;
   private live = 120;
@@ -474,7 +475,8 @@ export class Engine<L extends Level = Level> {
     const halfAngle = Math.atan(Math.hypot(1 / jittered.elements[0], 1 / jittered.elements[5]));
     stage.crowd.update(cam, halfAngle, image.frame < 3);
     character?.aimAt(cam);
-    const visible = (d: (typeof stage.draws)[number]) => (d.body ? character!.visible(d, !!this.freeView) : !d.role);
+    const visible = (d: (typeof stage.draws)[number]) =>
+      d.body ? character!.visible(d, !!this.freeView) : !d.role && !d.idle?.();
     r.setRenderTarget(image.main);
     r.clear();
     stage.batching.close = true;

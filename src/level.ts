@@ -143,7 +143,7 @@ export interface Instances {
   /** Beyond this distance the object is no longer drawn; nearer than `from` neither: another version takes over. */
   near?: number;
   from?: number;
-  /** Is it worth drawing from here? For the plants of a garden that a closed door hides. */
+  /** Is it worth drawing from here? For the plants of a garden that a closed door hides. Its shadow stays. */
   active?(eye: T.Vector3): boolean;
   /** Takes part in the indirect light. */
   bake?: boolean;
