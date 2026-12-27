@@ -6,13 +6,16 @@ import type { Tris } from '../geometry/triangles';
  * Real-time indirect light. A grid of probes casts rays into the world (on the GPU) and remembers what each ray hits.
  * Every frame, some of the probes relight their hit points with the current lights (sun, moon, sky, fires,
  * flashlight) and with the indirect light of the previous frame, which gives the following bounces. Nothing is
- * precomputed: only the rays are cast again, and only when the world changes.
+ * precomputed: only the rays are cast again, and only when the world changes. A few more follow the sun: see aim().
  */
 export type Grid = { min: readonly number[]; cell: number; n: readonly [number, number, number] };
 export type Box = { min: number[]; max: number[]; col?: number[] };
 const MAXB = 12,
   PART = 16,
-  SETTLED = 96; // at rest: a sixteenth of a slice at a time, then nothing once the light has settled
+  SETTLED = 96, // at rest: a sixteenth of a slice at a time, then nothing once the light has settled
+  AIMED = 16, // rays each probe sends to the patches of sun, retraced at every relight
+  AIMED_REST = 48, // the same at rest
+  CELLS = 256; // side of the map of these patches
 const GRID = /* glsl */ `
 uniform ivec3 uN;
 uniform int uRays;
@@ -52,6 +55,40 @@ vec3 octD(vec2 e) {
   return normalize(n);
 }
 #define FAR 120.
+`;
+/**
+ * Patches of sun: a beam through a window lights a whole room from one square metre, which a ray sent at random almost
+ * never meets. The sun map tells where they are: part of the rays go straight to them. map: name of the sun map.
+ */
+const aim = (map: string) => /* glsl */ `
+uniform sampler2D uPatches; // how much sun enters by each cell of the sun map, and its averages
+uniform mat4 uFromSun; // from the sun map to the world
+uniform int uAims, uAimSeed;
+// one point per cell, elsewhere at each pass
+vec3 patchPoint(ivec2 c) {
+  uint h = pcg(uint(c.x) + pcg(uint(c.y) + uint(uAimSeed) * 7919u));
+  vec2 S = vec2(textureSize(${map}, 0));
+  ivec2 t = ivec2((vec2(c) + vec2(h & 0xffffu, h >> 16) / 65536.) / ${CELLS}. * S);
+  vec4 q = uFromSun * vec4(vec3((vec2(t) + .5) / S, texelFetch(${map}, t, 0).r) * 2. - 1., 1.);
+  return q.xyz / q.w;
+}
+// target of ray k of a probe: the more sun a cell lets in, the more often it is chosen
+vec3 aimAt(ivec3 p, int k) {
+  uint h = pcg(uint(p.x) + pcg(uint(p.y) + pcg(uint(p.z) + 977u)));
+  float u = (float(k) + float((h + uint(uSeeds[p.z]) * 2654435769u) >> 8u) / 16777216.) / float(uAims);
+  ivec2 c = ivec2(0);
+  for (int l = ${Math.log2(CELLS) - 1}; l >= 0; l--) {
+    c *= 2;
+    vec4 w = vec4(texelFetch(uPatches, c, l).r, texelFetch(uPatches, c + ivec2(1, 0), l).r,
+      texelFetch(uPatches, c + ivec2(0, 1), l).r, texelFetch(uPatches, c + ivec2(1, 1), l).r);
+    u *= w.x + w.y + w.z + w.w;
+    int i = 0;
+    while (i < 3 && (u >= w[i] || w[i] <= 0.)) u -= w[i++];
+    u = clamp(u / max(w[i], 1e-9), 0., .9999999);
+    c += ivec2(i & 1, i >> 1);
+  }
+  return patchPoint(c);
+}
 `;
 const PRE = `precision highp float;precision highp int;precision highp sampler2D;precision highp usampler2D;precision highp sampler3D;\n`;
 /**
@@ -148,6 +185,15 @@ export class RTGI {
   readonly tune = { value: new T.Vector4(0.28, 1, 1, 1) };
   readonly outside = { value: 0.55 };
   private sunBit = { value: 0 };
+  private aims: T.WebGLRenderTarget;
+  private aimsRest: T.WebGLRenderTarget;
+  private patches: T.WebGLRenderTarget;
+  private entering: T.WebGLRenderTarget;
+  private mPatches: T.ShaderMaterial;
+  private mEdges: T.ShaderMaterial;
+  private aim: Record<string, T.IUniform>;
+  private aimed = { value: 0 };
+  private aimY = { value: 0 };
   private settled: boolean;
   mixMin = 0.012;
   readonly ker = { value: new T.Vector3(2, 1, 0.5) };
@@ -180,12 +226,29 @@ export class RTGI {
       type: T.UnsignedIntType,
       internalFormat: 'RG32UI',
     } as any);
-    this.small = new T.WebGLRenderTarget(this.W, this.rows, {
-      ...near,
-      format: T.RGIntegerFormat,
-      type: T.UnsignedIntType,
-      internalFormat: 'RG32UI',
-    } as any); // at rest, a single slice is enough: writing into the large one cost 1 ms per frame
+    const list = (h: number) =>
+      new T.WebGLRenderTarget(this.W, h, {
+        ...near,
+        format: T.RGIntegerFormat,
+        type: T.UnsignedIntType,
+        internalFormat: 'RG32UI',
+      } as any);
+    this.aims = list(nz * AIMED);
+    this.aimsRest = list(AIMED_REST);
+    const map = { ...near, format: T.RedFormat, type: T.HalfFloatType };
+    this.entering = new T.WebGLRenderTarget(CELLS, CELLS, map);
+    this.patches = new T.WebGLRenderTarget(CELLS, CELLS, {
+      ...map,
+      minFilter: T.NearestMipmapNearestFilter,
+      generateMipmaps: true,
+    });
+    this.aim = {
+      uPatches: { value: this.patches.texture },
+      uFromSun: { value: new T.Matrix4() },
+      uAims: { value: AIMED },
+      uAimSeed: { value: 0 },
+    };
+    this.small = list(this.rows); // at rest, a single slice is enough: writing into the large one cost 1 ms per frame
     this.atlas = new T.WebGLRenderTarget(this.W, nz, {
       ...near,
       count: 3,
@@ -290,10 +353,11 @@ void main() {
       common +
         'precision highp int;precision highp usampler2D;\n' +
         GRID +
+        aim('uShadow') +
         /* glsl */ `
-uniform usampler2D uHits;
+uniform usampler2D uHits, uAimHits;
 uniform vec4 uT;
-uniform int uSunBit, uY0;
+uniform int uSunBit, uY0, uAimY0;
 uniform float uT2;
 layout(location = 0) out highp vec4 o0;
 layout(location = 1) out highp vec4 o1;
@@ -307,12 +371,20 @@ void main() {
   vec2 j = rnd2(p);
   float foot = 1.9 * uT.y / sqrt(float(uRays));
   vec4 A = vec4(0.), B = vec4(0.), C = vec4(0.);
-  for (int q = 0; q < uRays; q++) {
-    uvec2 h = texelFetch(uHits, ivec2(f.x, f.y * R + q - uY0), 0).xy;
-    vec3 d = rayDir(q, j), L;
+  // rays aimed at the patches of sun, and the area of these patches seen from the sun
+  float area = texelFetch(uPatches, ivec2(0), ${Math.log2(CELLS)}).r * uShadowInfo.x * uShadowInfo.x;
+  int aims = area > 0. ? uAims : 0;
+  for (int q = 0; q < uRays + aims; q++) {
+    int k = q - uRays;
+    uvec2 h = k < 0 ? texelFetch(uHits, ivec2(f.x, f.y * R + q - uY0), 0).xy
+      : texelFetch(uAimHits, ivec2(f.x, f.y * uAims + k - uAimY0), 0).xy;
     uint hd = h.x & 0xffffu;
+    if (k >= 0 && hd == 65535u) continue;
+    vec3 d = k < 0 ? rayDir(q, j) : normalize(aimAt(p, k) - O), L;
+    float chance = 0.; // that an aimed ray goes this way, against a ray sent at random
     float tq = hd == 65535u ? 1e4 : float(hd) / 65535. * FAR;
     if (rayStop(O, d, tq, L)) {
+      if (k >= 0) continue;
     } else if (hd == 65535u) L = skyRay(d);
     else {
       vec3 n = octD(vec2(h.x >> 16 & 255u, h.x >> 24) / 255. * 2. - 1.),
@@ -320,6 +392,13 @@ void main() {
       bool leaf = (h.y >> 24 & 1u) == 1u;
       vec3 P = O + d * (float(hd) / 65535. * FAR), Q = P + n * .03;
       float cs = dot(n, uSunDir);
+      if (aims > 0 && (leaf || cs > 0.)) {
+        vec2 u = (uShadowM * vec4(P, 1.)).xy * .5 + .5;
+        float w = texelFetch(uPatches, ivec2(clamp(u, 0., .9999) * ${CELLS}.), 0).r;
+        if (k < 0) w *= sunVis1(Q + uSunDir * .03);
+        chance = w * 4. * PI * abs(cs) * tq * tq / (area * max(abs(dot(n, d)), .02));
+      }
+      if (k >= 0 && chance <= 0.) continue;
       cs = leaf ? abs(cs) * .6 + .1 : cs;
       vec3 E;
       // outside, off the grid: the ground and the trees see the sky, not the probes at the edge
@@ -334,6 +413,8 @@ void main() {
         float rr = min(foot * float(hd) / 65535. * FAR, 1.6), v = 0., w = 0.,
           a0 = fract(float(q) * .754877) * 6.2831853;
         Q += uSunDir * .03;
+        // indoors the aimed rays take care of small patches: no need to blur them
+        if (aims > 0 && (in_ != 0 || chance > 0.)) rr = 0.;
         for (int i = 0; i < SUNT; i++) {
           float a = a0 + float(i) * 2.3999632, g = rr * sqrt((float(i) + .5) / float(SUNT));
           vec3 S = Q + T * (cos(a) * g) + U * (sin(a) * g);
@@ -368,12 +449,13 @@ void main() {
 #endif
       L = al * E;
     }
-    L *= transmit(O, d, tq);
+    // each path counts once, whichever way it was found
+    L *= transmit(O, d, tq) / (float(uRays) + float(aims) * chance);
     A += L.r * vec4(1., d);
     B += L.g * vec4(1., d);
     C += L.b * vec4(1., d);
   }
-  float k = 1. / float(uRays), t = dot(A + B + C, vec4(1.));
+  float k = 1., t = dot(A + B + C, vec4(1.));
   if (isnan(t) || isinf(t)) k = 0.;
   o0 = k > 0. ? A * k : vec4(0.);
   o1 = k > 0. ? B * k : vec4(0.);
@@ -382,6 +464,9 @@ void main() {
 `,
       {
         ...G,
+        ...this.aim,
+        uAimHits: { value: this.aims.texture },
+        uAimY0: this.aimY,
         uHits: { value: this.hits.texture },
         uT: this.tune,
         uT2: this.outside,
@@ -397,6 +482,38 @@ void main() {
         blendSrcAlpha: T.ConstantAlphaFactor,
         blendDstAlpha: T.OneMinusConstantAlphaFactor,
       },
+    );
+    this.mPatches = mk(
+      common +
+        'precision highp int;precision highp usampler2D;\n' +
+        GRID +
+        aim('uShadow') +
+        /* glsl */ `
+layout(location = 0) out highp vec4 o;
+void main() {
+  // the sun that enters a room there: none outdoors, less behind coloured glass
+  vec3 P = patchPoint(ivec2(gl_FragCoord.xy)) + uSunDir * .05;
+  bool lost = uSunCol.g <= 0. || zone(P) == 0 || (P.y < uWaterY && water(P) > 0);
+  o = vec4(lost ? 0. : clamp(lum(sunFilter(P, .06)), .02, 1.), 0., 0., 1.);
+}
+`,
+      { ...G, ...this.aim },
+    );
+    // around a patch, the edges of the opening also catch the sun and send it inside
+    this.mEdges = mk(
+      PRE +
+        /* glsl */ `
+uniform sampler2D uEntering;
+layout(location = 0) out highp vec4 o;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  float w = texelFetch(uEntering, c, 0).r, m = 0.;
+  if (w <= 0.) for (int i = 0; i < 25; i++) m = max(m,
+    texelFetch(uEntering, clamp(c + ivec2(i % 5, i / 5) - 2, ivec2(0), ivec2(${CELLS - 1})), 0).r);
+  o = vec4(max(w, m * .25), 0., 0., 1.);
+}
+`,
+      { uEntering: { value: this.entering.texture } },
     );
     this.mOut = mk(
       PRE +
@@ -509,11 +626,13 @@ void main() {
       PRE +
         `#define PILE ${tree.depth + 2}\n` +
         GRID +
+        'uniform sampler2D uSunMap;' +
+        aim('uSunMap') +
         /* glsl */ `
 uniform usampler2D uNo;
 uniform sampler2D uTri, uCol;
 uniform vec4 uCutA[${MAXB}], uCutB[${MAXB}], uAddA[${MAXB}], uAddB[${MAXB}], uAddC[${MAXB}];
-uniform int uNCut, uNAdd, uSunBit, uY0;
+uniform int uNCut, uNAdd, uSunBit, uY0, uAimed;
 uniform vec3 uSunDir;
 layout(location = 0) out uvec2 o;
 // Descent into the triangle tree, both children tested at once. Foliage lets rays through at random according to its
@@ -626,19 +745,29 @@ bool castRay(vec3 O, vec3 d, uint seed, bool shade, out float best, out vec3 bn,
 }
 void main() {
   ivec2 f = ivec2(gl_FragCoord.xy) + ivec2(0, uY0);
-  int R = uRays + 6;
+  bool aimed = uAimed == 1;
+  int R = aimed ? uAims : uRays + 6;
   ivec3 p = ivec3(f.x % uN.x, f.x / uN.x, f.y / R);
   int q = f.y % R;
-  vec3 O = uMin + vec3(p) * uCell, d = rayDir(q, rnd2(p));
+  vec3 O = uMin + vec3(p) * uCell, d;
+  float way = FAR;
   o = uvec2(65535u, 0u);
+  if (aimed) {
+    if (texelFetch(uPatches, ivec2(0), ${Math.log2(CELLS)}).r <= 0.) return;
+    d = aimAt(p, q) - O;
+    way = max(length(d), 1e-3);
+    d /= way;
+  } else d = rayDir(q, rnd2(p));
   uint seed = pcg(uint(f.x) + pcg(uint(f.y) + uint(uSeeds[p.z]) * 7919u));
   float best;
   vec3 bn, ba;
   bool leaf, back;
   if (!castRay(O, d, seed, false, best, bn, ba, leaf, back)) return;
+  // something stands in front of the patch
+  if (aimed && abs(best - way) > .03 + .004 * way) return;
   // light at rest: does this point see the sun? a true ray, more accurate than the shadow map
   bool sun = false;
-  if (uSunBit == 1 && q < uRays && (leaf || dot(bn, uSunDir) > 0.)) {
+  if (uSunBit == 1 && (aimed || q < uRays) && (leaf || dot(bn, uSunDir) > 0.)) {
     seed = pcg(seed);
     uint s2 = pcg(seed);
     seed = pcg(s2);
@@ -667,6 +796,9 @@ void main() {
         uNAdd: { value: 0 },
         uSunBit: this.sunBit,
         uY0: this.y0,
+        ...this.aim,
+        uAimed: this.aimed,
+        uSunMap: this.G.uShadow,
         uSunDir: this.G.uSunDir,
       },
     );
@@ -732,14 +864,22 @@ void main() {
         x = this.part * w,
         l = Math.min(w, this.W - x);
       if (!this.part) this.seeds.value[z] = 1 + this.quiet;
+      if (!this.part && !z) this.findPatches(1 + this.quiet);
       this.sunBit.value = 1;
       this.y0.value = z * this.rows;
       this.band(this.small, this.mTrace, 0, this.rows, x, l);
+      this.aim.uAims.value = AIMED_REST;
+      this.traceAims(this.aimsRest, z * AIMED_REST, 0, AIMED_REST, x, l);
+      m.uniforms.uAimHits.value = this.aimsRest.texture;
+      this.y0.value = z * this.rows;
+      this.aimY.value = z * AIMED_REST;
       m.blendAlpha = Math.max(mix, 1 / (this.quiet + 2));
       m.uniforms.uHits.value = this.small.texture;
       this.band(this.atlas, m, z, 1, x, l);
       m.uniforms.uHits.value = this.hits.texture;
-      this.sunBit.value = this.y0.value = 0;
+      m.uniforms.uAimHits.value = this.aims.texture;
+      this.aim.uAims.value = AIMED;
+      this.sunBit.value = this.y0.value = this.aimY.value = 0;
       if (++this.part < PART) continue;
       this.part = 0;
       for (const y of [z - 1, z, z + 1])
@@ -757,6 +897,19 @@ void main() {
       this.calm = this.quiet;
     }
   }
+  /** Where the sun enters, as the sun map now stands. seed: other points of the same patches. */
+  private findPatches(seed: number) {
+    this.aim.uAimSeed.value = seed;
+    this.aim.uFromSun.value.copy(this.G.uShadowM.value).invert();
+    blit(this.r, this.mPatches, this.entering);
+    blit(this.r, this.mEdges, this.patches);
+  }
+  private traceAims(to: T.WebGLRenderTarget, y0: number, y: number, h: number, x = 0, w = this.W) {
+    this.y0.value = y0;
+    this.aimed.value = 1;
+    this.band(to, this.mTrace, y, h, x, w);
+    this.y0.value = this.aimed.value = 0;
+  }
   /** Light or world changed: back to full smoothing and the fast pace. */
   live() {
     if (this.zq || this.quiet || this.part) this.seeds.value.fill(this.seed.value);
@@ -771,16 +924,19 @@ void main() {
    * Relights k slices of probes. around: depth (in metres) of a moving light, whose slices then come up far more
    * often than the others.
    */
-  update(k: number, mix = 0.6, around?: number) {
+  update(k: number, mix = 0.6, around?: number, aim = true) {
     const nz = this.g.n[2],
-      m = this.mLight;
+      m = this.mLight,
+      trace = (z: number, h: number) => aim && this.traceAims(this.aims, 0, z * AIMED, h * AIMED);
     m.blendAlpha = mix;
+    if (aim) this.findPatches(0);
     if (around !== undefined) {
       const c = Math.round((around - this.g.min[2]) / this.g.cell),
         a = Math.min(nz - 1, Math.max(0, c - 9)),
         b = Math.max(a + 1, Math.min(nz, c + 10));
       if (this.nearby < a || this.nearby >= b) this.nearby = a;
       const h = Math.min(k - 1, b - this.nearby);
+      trace(this.nearby, h);
       this.band(this.atlas, m, this.nearby, h);
       for (let z = this.nearby; z < this.nearby + h; z++) {
         this.mOut.uniforms.uZ.value = z;
@@ -792,6 +948,7 @@ void main() {
     while (k > 0) {
       const a = this.row,
         h = Math.min(k, nz - a);
+      trace(a, h);
       this.band(this.atlas, m, a, h);
       for (let z = a; z < a + h; z++) {
         this.mOut.uniforms.uZ.value = z;
@@ -803,12 +960,12 @@ void main() {
   }
   /** Materials that fill the image, to compile ahead. load() gives the last one. */
   get passes() {
-    return [this.mState, this.mDonor, this.mLight, this.mOut];
+    return [this.mState, this.mDonor, this.mPatches, this.mEdges, this.mLight, this.mOut];
   }
   /** Whole grid, several bounces: on loading and when the hour jumps. */
   full(bounces = 5) {
     this.live();
     this.row = 0;
-    for (let i = 0; i < bounces; i++) this.update(this.g.n[2], 1);
+    for (let i = 0; i < bounces; i++) this.update(this.g.n[2], 1, undefined, !i);
   }
 }
