@@ -20,3 +20,4 @@ export * from './geometry/builder';
 export { rng, vnoise } from './geometry/random';
 export { loadPieces, Stock, type Piece, type Pieces, type PutOpts } from './geometry/pieces';
 export type { Player } from './player/player';
+export type { TourStep } from './player/tour';

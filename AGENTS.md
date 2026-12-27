@@ -36,7 +36,7 @@ Run `check` and `format` before every commit.
 | `src/{device,quality,pacer}.ts` | what the machine can do: check before loading, automatic quality, frame pacing |
 | `src/geometry/` | `builder` (the public modelling helper), batching, scanned pieces |
 | `src/floats.ts` | what drifts on the water |
-| `src/player/`, `src/sound/` | movement, body, flashlight, controls; synthesised sound |
+| `src/player/`, `src/sound/` | movement, body, flashlight, controls, guided tour; synthesised sound |
 | `tools/` | `vite.js`: plugin that serves and copies `assets`; `lighten.js`: light scans, compressed models |
 | `assets/light/` | made from `assets/scans` and `assets/character` by `lighten.js`: never edit, make again |
 

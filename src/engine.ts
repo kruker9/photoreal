@@ -4,6 +4,7 @@ import { FramePacer } from './pacer';
 import { triangles } from './geometry/triangles';
 import { Controls, type Listeners } from './player/controls';
 import { Body } from './player/body';
+import { Tour, type TourStep } from './player/tour';
 import { Player } from './player/player';
 import { Flashlight, type Carrier } from './player/flashlight';
 import type { Box, Level, Moment, TimeOfDay, Uniforms, V3 } from './level';
@@ -177,6 +178,7 @@ export class Engine<L extends Level = Level> {
   /** Measures under way: no limit on the number of images. */
   private measuring = 0;
   private watch: IntersectionObserver | null = null;
+  private tour: Tour | null = null;
   /** @internal Loads the full scans during play, with progressive textures. */
   refine: (((alive: () => boolean) => Promise<void>) | undefined)[] = [];
 
@@ -224,6 +226,7 @@ export class Engine<L extends Level = Level> {
     this.controls = new Controls(o.canvas, player, {
       onPlayingChange: (b) => {
         if (b) this.sound.start();
+        else this.tour?.stop();
         o.onPlayingChange?.(b);
       },
       onKey: (c) => {
@@ -689,6 +692,7 @@ export class Engine<L extends Level = Level> {
         [w, h] = this.size();
       if (!controls.playing || this.benchmark) player.keys.clear();
       if (this.benchmark && !this.benchmark.image(dt)) this.benchmark = null;
+      this.tour?.tick(dt);
       player.update(dt, this.camera);
       sound.ear.copy(this.camera.matrixWorld);
       if (typeof ambience === 'function') sound.ambience = ambience(this.camera.position);
@@ -719,6 +723,41 @@ export class Engine<L extends Level = Level> {
   private async sharpen() {
     const alive = () => !this.closed;
     for (const refine of this.refine.splice(0)) await refine?.(alive).catch((e) => alive() && console.warn(e));
+  }
+  /**
+   * Guided tour: the player walks from step to step as if someone held the keys. Resolves to true at the end, to false
+   * if play stops before. Call `controls.play(true)` first.
+   */
+  guide(steps: readonly TourStep[]): Promise<boolean> {
+    this.tour?.stop();
+    return new Promise((ok) => {
+      const { flashlight, sound } = this,
+        engine = this;
+      this.tour = new Tour(
+        this.player,
+        steps,
+        {
+          get hour() {
+            return engine.hour;
+          },
+          get timeScale() {
+            return engine.timeScale;
+          },
+          set timeScale(v) {
+            if (engine.timeScale && !v) engine.refresh(false);
+            engine.timeScale = v;
+          },
+          light(on) {
+            if (on !== flashlight.lit) sound.click();
+            flashlight.lit = on;
+          },
+        },
+        (done) => {
+          this.tour = null;
+          ok(done);
+        },
+      );
+    });
   }
   /** Measures smoothness along the level's tour and returns a report. */
   runBenchmark(stops = this.level.tour ?? []): Promise<string> {

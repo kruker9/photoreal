@@ -73,6 +73,10 @@ export class Player {
     this.yaw = this.ty = y;
     this.pitch = this.tp = p;
   }
+  /** Yaw and pitch the head is turning to. */
+  get heading(): [number, number] {
+    return [this.ty, this.tp];
+  }
   /** Turns the head towards an angle, with the same smoothing as the mouse. */
   aim(yaw: number, pitch: number) {
     this.ty = yaw;

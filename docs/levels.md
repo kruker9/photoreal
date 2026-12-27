@@ -85,4 +85,16 @@ Values that change during play go through `level.uniforms`, declared in `header`
 
 `onFrame(dt, engine)` runs once the camera is in place, before drawing. Animate movers and lights there. After moving a light yourself, call `engine.refresh()` so that the indirect light catches up quickly. `engine.clock` gives the hour, the height of the sun and how dark it is.
 
-`engine.player.aim(yaw, pitch)` turns the head smoothly and `engine.player.autoMove` walks at a given velocity: a guided tour or a film.
+`engine.guide(steps)` leads the player on a tour, as if someone held the keys:
+
+```ts
+engine.controls.play(true);
+const finished = await engine.guide([
+  { look: [0, 0], wait: 3 },
+  { to: [1.5, -4], look: [0.6, -0.1], hour: 19.5 },
+  { begin: () => door.open(), wait: 4 },
+  { to: [0, -9], pace: 0.9, hour: 21, flashlight: true, wait: 5 },
+]);
+```
+
+For anything else, `engine.player.aim(yaw, pitch)` turns the head smoothly and `engine.player.autoMove` walks at a given velocity.

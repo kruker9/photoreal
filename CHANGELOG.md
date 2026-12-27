@@ -41,6 +41,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Sunset glow: `glow` in `daylight` leaves a warm band low in the sky, that stays after the sun has set and lights the walls that face it.
 - `water.skyline`: the far bank hides the low sun, which stops glittering on the lake.
 - `engine.photograph` takes `{ images, patience }`: seconds given to the light to settle, so that a player who takes a picture does not wait. A photograph is always at full quality, whatever the quality in play.
+- `engine.guide(steps)`: a guided tour. The player walks from step to step as in play, footsteps and water included; each step can turn the head, wait, bring an hour, light the flashlight or call your code.
 
 ### Changed
 
