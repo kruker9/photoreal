@@ -724,7 +724,11 @@ export const RECIPES: Record<string, Recipe> = {
   addDust(s, .5);
 `,
   },
-  /** Flame or filament: burns with the point light it surrounds, takes its colour and goes out with it. */
+  /**
+   * Flame or filament: burns with the point light it surrounds, takes its colour and goes out with it. Tinted, it
+   * follows the lamp whose number the tint gives: `[lamp, 0, 0]` is a candle, its `uv.y` going from 0 at the foot to 1
+   * at the tip; `[lamp, 0, glow]` is a bed of embers, from 0.5 (quiet) to 1 (bright).
+   */
   flame: {
     flags: { FLAME: 1 },
     surface: /* glsl */ `

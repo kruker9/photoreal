@@ -103,11 +103,32 @@ void main() {
   if (all(greaterThan(vW, uHoleA)) && all(lessThan(vW, uHoleB))) discard;
 #endif
 #ifdef FLAME
-  // white-hot heart, deeper edge: hue and flicker come from the light it surrounds
   float fk = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
   vec3 hot = vec3(0.);
-  for (int i = 0; i < 8; i++) if (distance(vW, uPtP[i].xyz) < .12) hot = max(hot, uPtC[i]);
-  oCol = vec4(hot * mix(vec3(8., 5.6, 4.), vec3(44.), fk * fk) + vec3(.012, .01, .008), 0.);
+  if (vC.g > .5) {
+    // white-hot heart, deeper edge: hue and flicker come from the light it surrounds
+    for (int i = 0; i < 8; i++) if (distance(vW, uPtP[i].xyz) < .12) hot = max(hot, uPtC[i]);
+    hot = hot * mix(vec3(8., 5.6, 4.), vec3(44.), fk * fk) + vec3(.012, .01, .008);
+  } else {
+    // one light named by its number: its colour drifts to deep red as it dies
+    vec3 pc = uPtC[int(vC.r + .5)];
+    if (vC.b > .001) {
+      // embers that breathe
+      float f = textureLod(uNoise, vUv * 2.3 + vec2(uTime * .013, -uTime * .05), 2.).g * .6
+        +textureLod(uNoise, vUv * 6.1 - vec2(uTime * .021, uTime * .11), 2.).g * .4;
+      f = smoothstep(.34, .70, f + (vC.b - .5) * .4);
+      hot = mix(vec3(.10, .008, .001), mix(vec3(.80, .115, .008), vec3(2.0, .60, .075), f * f),
+        smoothstep(.0, .55, f)) * .05;
+    } else {
+      // candle: blue at the foot, bright heart, golden edge
+      float h = vUv.y;
+      hot = mix(vec3(1., .40, .07), vec3(1., .80, .42), smoothstep(.15, .85, fk))
+        * mix(.25, 1., smoothstep(.05, .34, h));
+      hot = mix(vec3(.05, .12, .55) * .7, hot, smoothstep(.0, .16, h + .10 * fk)) * 6.;
+    }
+    hot = hot * clamp(pc.r / max(pc.g, 1e-4) * .4, 0., 1.) * smoothstep(0., .02, pc.r) + vec3(.004, .003, .002);
+  }
+  oCol = vec4(hot, 0.);
   return;
 #endif
   gN = normalize(vN);
@@ -116,6 +137,18 @@ void main() {
   vec3 V = normalize(cameraPosition - vW), N = s.n;
   if (dot(N, V) < 0.) N = normalize(N - V * dot(N, V) * 1.02);
   int zv = zone(vW + gN * .05);
+  // stained glass seen from a room is lit by that room, and exposed like the day it lets through
+  vec3 lit = vW;
+  bool pane = false;
+  if (uKind.z > .5) {
+    vec3 q = vW + gN * (dot(gN, V) < 0. ? -.6 : .6);
+    int z = zone(q);
+    if (z > 0) {
+      zv = z;
+      lit = q;
+      pane = true;
+    }
+  }
   bool out_ = zv == 0;
   float nv = max(dot(N, V), 1e-3);
   float dep = uWaterY - vW.y;
@@ -166,7 +199,7 @@ void main() {
   }
 #ifdef SHIMMER
   // light that dances, sent back by the water
-  if (zv > 0 && vW.y > uWaterY && uSunDir.y > .03) {
+  if (zv > 0 && uKind.z < .5 && vW.y > uWaterY && uSunDir.y > .03) {
     vec3 l = vec3(uSunDir.x, -uSunDir.y, uSunDir.z);
     float nr = dot(N, l), gr = dot(gN, l);
     if ((nr > 0. && gr > -.05) || any_ > 0.) {
@@ -181,7 +214,7 @@ void main() {
     }
   }
   // the flashlight aimed at the water: its spot climbs the walls and trembles with the waves
-  if (zv > 0 && uTorchCol.r > 0. && vW.y > uWaterY + .1 && uTorchPos.y > uWaterY) {
+  if (zv > 0 && uKind.z < .5 && uTorchCol.r > 0. && vW.y > uWaterY + .1 && uTorchPos.y > uWaterY) {
     vec3 l = vec3(uTorchPos.x, 2. * uWaterY - uTorchPos.y, uTorchPos.z) - vW;
     float d2 = dot(l, l);
     l *= inversesqrt(d2);
@@ -236,10 +269,10 @@ void main() {
 
     direct += pc * at * bs * (dif / PI * t + brdfSpec(Nl, V, l, F0, max(s.ro, mix(.12, .05, s.wet))) * t
       +(any_ > 0. ? s.tr : vec3(0.)) / PI * max(-dot(N, l), 0.) * .6);
-    ind += dif * pc * at * .05;
+    ind += dif * pc * min(at, 1.) * .05;
   }
   // diffuse indirect
-  Gi gi_ = giGet(vW, gN);
+  Gi gi_ = giGet(lit, gN);
   vec3 E = giEval(gi_, N) * uGIK;
   if (under) E *= exp(-vec3(.75, .38, .44) * dep * 1.1);
   ind += dif * E * s.ao;
@@ -282,7 +315,7 @@ void main() {
   float so = sat(pow(nv + s.ao, exp2(-16. * s.ro - 1.)) - 1. + s.ao);
   vec3 is = sp * Fs * so;
   vec3 col = direct + ind + is;
-  if (uKind.z > .5) col += s.tr;
+  if (uKind.z > .5) col += s.tr - (pane ? is * .92 : vec3(0.));
   if (uKind.y > .5) {
     float f = sat(dot(gN, V));
     col += vC * uBulb * (.3 + .7 * f * f);
@@ -301,7 +334,7 @@ void main() {
   if (zv == 0) {
     col = mist(col, vW);
     col *= uOutdoorExposure;
-  } else col *= uIndoorExposure;
+  } else col *= pane ? uOutdoorExposure : uIndoorExposure;
   oCol = vec4(max(col, 0.), sat(il / (lum(col) + 1e-5)));
 #ifdef DECAL
   oCol.a = gAl;

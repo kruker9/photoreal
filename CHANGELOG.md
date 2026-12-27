@@ -37,6 +37,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `level.lamps`: declare candles, lanterns and stoves; the engine lights them at their hour, makes them flicker and casts their shadows. `power` puts one out.
 - Materials: `tinted` keeps the vertex colours of repeated objects, for reeds or flowers modelled in several colours.
 - `engine.clock`: the hour, the height of the sun and how dark it is.
+- Recipe `flame`: tinted `[lamp, 0, 0]` it is a candle, blue at the foot, that sways; tinted `[lamp, 0, glow]` a bed of embers that breathe. Both follow the lamp of that number.
 
 ### Changed
 
@@ -71,6 +72,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - The mist stops at the surface of the water, the halo of a lantern at its range, and the sun no longer throws a star through a cloud.
 - A texture declared by one recipe no longer turns other materials black when they share a program with it.
 - Copies hidden by `active` still cast their shadow.
+- Stained glass seen from a room is lit by that room: no more grey veil of sky on it. It no longer receives the light that dances on the walls.
+- A lamp no longer tints the metal that touches it.
 
 ## [0.1.0] - 2026-12-26
 

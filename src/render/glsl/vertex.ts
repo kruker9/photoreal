@@ -81,6 +81,15 @@ void main() {
 #ifdef MOVER
   vL = position;
 #endif
+#ifdef FLAME
+  if (uTint > .5 && color.g < .5 && color.b < .001) {
+    // a candle sways from its foot to its tip
+    float h = uv.y * uv.y, i = color.r * 2.3 + position.x * 40.;
+    p.x += h * (.0022 * sin(uTime * 7.1 + i) + .0014 * sin(uTime * 13.7 + i * 3.));
+    p.z += h * (.0020 * sin(uTime * 6.3 + i * 1.7) + .0013 * sin(uTime * 17.1 + i));
+    p.y += h * .0030 * sin(uTime * 9. + i * 5.);
+  }
+#endif
 #ifdef COPIES
   int copy = pick(pick(uDraw) + gl_InstanceID);
   ivec2 at = ivec2((copy & 255) << 2, copy >> 8);
