@@ -2,3 +2,7 @@
 [target.x86_64-pc-windows-gnu]
 linker = "x86_64-w64-mingw32-gcc"
 rustflags = ["-C", "link-args=-static"]
+
+# Windows has no C++ library of its own: it goes inside the program
+[env]
+CXXSTDLIB_x86_64_pc_windows_gnu = "static:-bundle=stdc++"
