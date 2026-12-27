@@ -201,6 +201,8 @@ export interface MovingPart {
    * one with place(matrix, copy). For small, slow things: the velocity of each copy is not drawn.
    */
   copies?: readonly V3[];
+  /** Is it worth drawing from here? The hall behind a closed door. Its shadow stays. */
+  active?(eye: T.Vector3): boolean;
 }
 
 /** A candle, a lantern, a stove: the engine lights it at its hour, makes it flicker and casts its shadows. */

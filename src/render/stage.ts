@@ -182,7 +182,11 @@ export class Stage {
           o.boundingSphere = new T.Sphere();
           if (!g.boundingBox) g.computeBoundingBox();
           c.union(g.boundingBox!);
-          return { o, versions, e: add(o, { m, d, shadow: p.shadow !== false }) };
+          return {
+            o,
+            versions,
+            e: add(o, { m, d, shadow: p.shadow !== false, idle: p.active && (() => !p.active!(this.eye)) }),
+          };
         });
       this.movers.set(p.name, new Mover(p, meshes, c.getBoundingSphere(new T.Sphere()), onMove));
     }
