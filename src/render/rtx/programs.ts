@@ -11,6 +11,13 @@ export const LEARNING = 4;
 export const BINS = 64;
 const RINGS = 8,
   SLICES = BINS / RINGS;
+/** Rays towards a direction of this memory: the middle of each. */
+const AIMS = Array.from({ length: BINS }, (_, b) => {
+  const y = (((b / SLICES) | 0) + 0.5) / (RINGS / 2) - 1,
+    f = (((b % SLICES) + 0.5) * 2 * Math.PI) / SLICES,
+    r = Math.sqrt(1 - y * y);
+  return `vec3(${[r * Math.cos(f), y, r * Math.sin(f)].map((v) => v.toFixed(5)).join(', ')})`;
+});
 /** What casts a shadow, in the masks of the scene: some materials do not, the level answers for them. */
 export const SHADOWS = 2;
 /** Roughness of the highlight the reflections are found for, between that of a waxed floor and that of worn metal. */
@@ -28,6 +35,7 @@ uniform vec3 uEye, uEyeBefore, uAhead;
 uniform ivec2 uSize;
 uniform ivec3 uGIN;
 uniform uint uDraw; // number of the image, for the random draws
+uniform int uBand; // first line of the part of the image being computed
 uniform float uKeep; // images the memory holds
 uniform float uLampGap[8]; // nothing blocks a lamp nearer than this
 uniform vec4 uT;
@@ -231,6 +239,7 @@ void main() {
  * found in each of its directions. Rings of equal height, cut into equal slices: every direction covers as much sky.
  */
 const GUIDE = /* glsl */ `
+const vec3 AIMS[${BINS}] = vec3[](${AIMS.join(', ')});
 int cellOf(vec3 g) {
   ivec3 c = clamp(ivec3(floor(g)), ivec3(0), uGIN - 1);
   return (c.x + uGIN.x * (c.y + uGIN.y * c.z)) * ${BINS};
@@ -341,26 +350,28 @@ vec3 meet(vec3 O, vec3 d, bool met, Hit h, out float chance, out bool gone) {
       if (nook(P) <= 0. && (any(lessThan(P, uGIMin - .3)) || any(greaterThan(P, uGIMin + 1. / uGIScale + .3)))) E =
         mix(uSkyZen, uSkyHor, .1 + .25 * (1. - abs(n.y))) * (.5 + .5 * n.y) * uT2;
       else E = giEval(giGet(P, n), n) * uT.w;
-      if (cs > 0. && uSunCol.g > 0.) {
-        vec3 X, Y;
-        around(uSunDir, X, Y);
-        float a = draw() * 6.2831853, r = sqrt(draw()) * .0047;
-        vec3 l = uSunDir + X * (cos(a) * r) + Y * (sin(a) * r);
-        float reach = ((uShadowM * vec4(Q, 1.)).z * .5 + .5) * uShadowInfo.y;
-        if (reach <= 0. || !blocked(Q, normalize(l), reach)) E += uSunCol * sunFilter(P + n * .02, .01) * (cs / PI);
-      }
-      float all_;
-      vec3 best;
-      int one = drawLamp(P, n, all_, best);
-      if (one >= 0) {
-        vec3 l = uPtP[one].xyz - Q;
-        float dl = length(l);
-        E += best * all_ * lampVis1(one, l / dl, dl);
-      }
+      // the sun, the lamps and the flashlight: one ray for the three, sent to one of them according to what it brings
+      vec3 sun = cs > 0. ? uSunCol * sunFilter(P + n * .02, .01) * (cs / PI) : vec3(0.), torch = vec3(0.), lamp;
+      vec3 l = uTorchPos - Q;
       if (uTorchCol.r > 0.) {
-        vec3 l = uTorchPos - Q;
-        float d2 = dot(l, l), dl = sqrt(d2), nl = dot(n, l) / dl, c = nl > 0. ? torchCone(dot(-l / dl, uTorchDir), l / dl) : 0.;
-        if (c > .001) E += uTorchCol * (c * torchVis1(Q) * nl / ((d2 + .5) * PI));
+        float d2 = dot(l, l), dl = sqrt(d2), nl = dot(n, l) / dl;
+        if (nl > 0.) torch = uTorchCol * (torchCone(dot(-l / dl, uTorchDir), l / dl) * nl / ((d2 + .5) * PI));
+      }
+      float wl;
+      int one = drawLamp(P, n, wl, lamp);
+      float ws = lum(sun), wt = lum(torch), all_ = ws + wl + wt, k = draw() * all_;
+      if (all_ > 0.) {
+        if (k < ws) {
+          vec3 X, Y;
+          around(uSunDir, X, Y);
+          float a = draw() * 6.2831853, r = sqrt(draw()) * .0047, reach = ((uShadowM * vec4(Q, 1.)).z * .5 + .5) * uShadowInfo.y;
+          l = normalize(uSunDir + X * (cos(a) * r) + Y * (sin(a) * r));
+          if (reach <= 0. || !blocked(Q, l, reach)) E += sun * (all_ / ws);
+        } else if (k < ws + wl) {
+          l = uPtP[one].xyz - Q;
+          float dl = length(l);
+          E += lamp * (all_ * lampVis1(one, l / dl, dl));
+        } else E += torch * (all_ / wt * torchVis1(Q));
       }
 #ifdef SHIMMER
       float back = dot(n, vec3(uSunDir.x, -uSunDir.y, uSunDir.z));
@@ -377,7 +388,7 @@ vec3 meet(vec3 O, vec3 d, bool met, Hit h, out float chance, out bool gone) {
   return any(isnan(L)) || any(isinf(L)) ? vec3(0.) : L;
 }
 void main() {
-  ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, uBand);
   if (any(greaterThanEqual(px, uSize))) return;
   int k = at(px);
   for (int i = 0; i < ${KEPT}; i++) uNew[k * ${KEPT} + i] = uvec2(0u);
@@ -399,7 +410,7 @@ void main() {
   // one ray in two goes where this place knows the light comes from
   float cell = 1. / (uGIScale.x * float(uGIN.x)), known[${BINS}], all_ = 0.;
   int here = cellOf((Q - uGIMin) / cell + vec3(draw(), draw(), draw()));
-  for (int b = 0; b < ${BINS}; b++) all_ += known[b] = uGuide[here + b] * max(dot(inBin(b, vec2(.5)), n) + .15, 0.);
+  for (int b = 0; b < ${BINS}; b++) all_ += known[b] = uGuide[here + b] * max(dot(AIMS[b], n) + .15, 0.);
   bool guided = all_ > 0. && (own + uDraw & 1u) == 0u;
   if (guided) {
     float w = draw() * all_;
@@ -558,6 +569,19 @@ void main() {
   vec3 way = half4(uSum[kk + 1]).xyz, n = placeNormal(g);
   vec2 open_ = half4(uSum[kk + 3]).xy, held = max(vec2(v.a, r.a), 1.), doubt = max(m.zw - m.xy * m.xy, 0.) / held,
     old = smoothstep(8., 40., held);
+  // one ray in thousands meets something very bright: a dot that none of its neighbours has seen is chance, not light
+  vec2 most = vec2(0.), mine = vec2(lum(v.rgb), lum(r.rgb));
+  for (int i = 0; i < 9; i++) {
+    ivec2 e = px + ivec2(i % 3, i / 3) - 1;
+    if (i == 4 || any(lessThan(e, ivec2(0))) || any(greaterThanEqual(e, uSize))) continue;
+    int j = at(e) * ${KEPT};
+    most = max(most, vec2(lum(half4(uSum[j]).rgb), lum(half4(uSum[j + 2]).rgb)));
+  }
+  most = min(vec2(1.), (most + 1e-5) / max(mine, 1e-6));
+  v.rgb *= most.x;
+  way *= most.x;
+  r.rgb *= most.y;
+  doubt *= most * most;
   // a short past has not met the rare bright rays yet and believes itself sure: the neighbours know better
   if (min(old.x, old.y) < 1.) {
     float z = uintBitsToFloat(g.x), w = 1.;

@@ -159,17 +159,27 @@ export const rayUniforms = (): Uniforms => ({
 export class Rays {
   /** Milliseconds of the last pass on the graphics card, and from one result to the next. */
   cost = 0;
+  /** The same for each of its programs. */
+  passes: Record<string, number> = {};
   /** Images received. */
   received = 0;
   /** Images the memory of the rays holds when nothing changes. */
   memory = 48;
   /** Resolution, compared with the image. */
   scale = 0.5;
+  /** Share of the time of the graphics card they may take, and their most in a second. */
+  share = 0.35;
+  rate = 60;
+  /** The rays are sent in so many parts, for the image to take its turn between two of them. */
+  bands = 4;
   /** The native program answered with an error or stopped: the probes are back alone. */
   failed: string | null = null;
   /** The light asked for last, once it is there. */
   latest: Promise<void> = Promise.resolve();
-  private busy = false;
+  /** Requests on their way: while one answer travels, the card already works on the next. */
+  private asked = 0;
+  private next = 0;
+  private shown = 0;
   private size = [0, 0];
   private turn = 0;
   private image = 0;
@@ -207,6 +217,7 @@ export class Rays {
       uSize: { value: new T.Vector2() },
       uGIN: { value: new T.Vector3(...grid.n) },
       uDraw: { value: 0 },
+      uBand: { value: 0 },
       uKeep: { value: 0 },
       uT: probes.tune,
       uT2: probes.outside,
@@ -381,15 +392,31 @@ export class Rays {
     ];
   }
 
+  /** The same as `update`, only as often as the graphics card can afford beside the image. */
+  ask(cam: T.PerspectiveCamera, w: number, h: number, keep: number) {
+    const now = performance.now();
+    if (now < this.next) return;
+    this.next = now + 0.9 * Math.max(1000 / this.rate, this.cost / this.share);
+    this.update(cam, w, h, keep);
+  }
+  /** The same program over the parts of the image, one after the other. */
+  private inBands(h: number, run: (lines: number) => Op): Op[] {
+    const lines = Math.ceil(h / this.bands / 8) * 8,
+      to = this.block.fields.find(({ name }) => name === 'uBand')!.at * 4;
+    return Array.from({ length: Math.ceil(h / lines) }, (_, i): Op[] => [
+      { op: 'write', name: 'globals', to, data: new Int32Array([i * lines]) },
+      run(lines),
+    ]).flat();
+  }
   /**
-   * Asks for the light of this view, unless the previous answer is still on its way. w × h: the image. keep: share of
+   * Asks for the light of this view, unless two answers are still on their way. w × h: the image. keep: share of
    * the memory to use, less when the light changes. The answer comes when the image can read the light.
    */
   update(cam: T.PerspectiveCamera, w: number, h: number, keep: number): Promise<void> {
     if (this.failed) return this.latest;
     this.readProbes();
-    if (this.busy) return this.latest;
-    this.busy = true;
+    if (this.asked > 1) return this.latest;
+    this.asked++;
     const { own, G } = this,
       ops = [
         ...this.resize(Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))),
@@ -410,7 +437,7 @@ export class Rays {
     own.cameraPosition.value.copy(cam.position);
     cam.getWorldDirection(own.uAhead.value);
     own.uSize.value.set(sw, sh);
-    own.uDraw.value = this.image++;
+    const image = (own.uDraw.value = ++this.image);
     own.uKeep.value = this.forget ? 0 : Math.round(this.memory * keep);
     this.forget = false;
     ops.push({ op: 'write', name: 'globals', data: this.block.fill({ ...G, ...own }) });
@@ -448,7 +475,7 @@ export class Rays {
       run('patches', {}, square(CELLS)),
       ...SUM_LEVELS.map(([program, side]) => run(program, {}, square(side))),
       run('learn', {}, [groups(nx), groups(ny), Math.ceil(this.grid.n[2] / LEARNING)]),
-      run('gather'),
+      ...this.inBands(sh, (lines) => run('gather', {}, [groups(sw), groups(lines), 1])),
       run('remember'),
       run('doubt', { uTo: 'smooth0' }),
       ...Array.from({ length: SMOOTHINGS }, (_, i) =>
@@ -458,13 +485,20 @@ export class Rays {
       { op: 'read', name: 'sent', size: sw * sh * 16 },
     );
     return (this.latest = this.link.send(ops).then(
-      ({ data, at, times }) => {
-        this.busy = false;
+      ({ data, times }) => {
+        this.asked--;
         this.cost = times.reduce((s, t) => s + t, 0);
-        this.show(new Uint32Array(data, at, sw * sh * 4), sw, sh, view, cam);
+        this.passes = {};
+        ops
+          .filter((o) => o.op === 'run')
+          .forEach(({ program }, i) => (this.passes[program] = (this.passes[program] ?? 0) + times[i]));
+        this.received++;
+        if (this.failed || image < this.shown) return;
+        this.shown = image;
+        this.show(new Uint32Array(data), sw, sh, view, cam);
       },
       (e: Error) => {
-        this.busy = false;
+        this.asked--;
         this.stop(e.message);
       },
     ));
@@ -480,7 +514,6 @@ export class Rays {
     this.texture.needsUpdate = true;
     uRaysView.value.copy(view);
     uRaysInfo.value.set(w, h, (2 * MARGIN) / (cam.projectionMatrix.elements[5] * h), 1);
-    this.received++;
   }
   dispose() {
     this.stop('closed');

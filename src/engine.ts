@@ -543,7 +543,9 @@ export class Engine<L extends Level = Level> {
     this.indirect();
     // the faster the light changes, the less the past is worth
     const fast = Math.abs(this.timeScale) > 240;
-    this.rtx?.update(cam, image.w, image.h, this.fresh ? 0.15 : flashlight.k > 0.01 ? 0.3 : fast ? 0.4 : 1);
+    const keep = this.fresh ? 0.15 : flashlight.k > 0.01 ? 0.3 : fast ? 0.4 : 1;
+    if (this.busy) this.rtx?.update(cam, image.w, image.h, keep);
+    else this.rtx?.ask(cam, image.w, image.h, keep);
     this.ambience(dt);
     if (character) {
       G.uCapN.value = player.caps(G.uCaps.value);
