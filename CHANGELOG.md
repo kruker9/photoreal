@@ -4,11 +4,11 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
-On an RTX card, the light of every pixel is now found by rays.
+On an RTX card, the light and the reflections of every pixel are now found by rays.
 
 ### Added
 
-- Ray tracing in the desktop application, on graphics cards that have the cores for it: the indirect light is computed for each pixel, objects included, instead of being read from the probes. It turns on by itself, and the engine goes back to the probes when the card cannot trace rays or cannot keep up. Nothing to change in a game: [Ray tracing](docs/ray-tracing.md) says what a level should know.
+- Ray tracing in the desktop application, on graphics cards that have the cores for it: the indirect light and the soft reflections are computed for each pixel, objects included, instead of being read from the probes and from one picture of the level. It turns on by itself, and the engine goes back to the probes when the card cannot trace rays or cannot keep up. Nothing to change in a game: [Ray tracing](docs/ray-tracing.md) says what a level should know.
 - `rtx: 'off'` in the options of `createEngine`, and `--rtx=off` for the application, to do without. `engine.rtx` tells what the rays do.
 
 ### Changed

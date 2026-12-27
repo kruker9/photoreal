@@ -102,6 +102,15 @@ vec4 mirrored(vec3 p, vec3 V, vec3 N, float ro, vec2 px) {
   return c / 5.;
 }
 #endif
+// ambient reflection, fitted to the box of the room. mean: its average brightness on that side
+vec3 ambient(int z, vec3 R, float ro, float mean) {
+  vec3 bm, bM;
+  box(z, bm, bM);
+  vec3 f = max((bM - vW) / R, (bm - vW) / R),
+    e = textureLod(uEnv, vW + R * max(min(min(f.x, f.y), f.z), 0.) - uEnvPos, sqrt(ro) * 6.).rgb;
+  // a sun patch or an opening far brighter than its surroundings: a rough surface spreads it, no sharp glint
+  return e * min(1., mix(200., 2.5, smoothstep(.25, .65, ro)) * (mean + 1e-4) / (lum(e) + 1e-4));
+}
 void main() {
 #ifdef HOLE
   if (all(greaterThan(vW, uHoleA)) && all(lessThan(vW, uHoleB))) discard;
@@ -185,7 +194,9 @@ void main() {
 #endif
   vec3 direct = vec3(0.), ind = vec3(0.);
   // what the rays found here, in place of the probes and of the approximations that go with them (rtx/rays.ts)
-  vec4 found = uRefl < .5 && !pane ? rayLight(vW, gN, max(dot(gN, V), 0.)) : vec4(0.);
+  vec3 way = gN, mirrored_ = vec3(0.);
+  float open_ = 1.;
+  vec4 found = uRefl < .5 && !pane ? rayLight(vW, gN, max(dot(gN, V), 0.), way, mirrored_, open_) : vec4(0.);
   float probed = 1. - found.a;
   // sun or moon
   float nl = dot(N, uSunDir), gl = dot(gN, uSunDir);
@@ -284,41 +295,40 @@ void main() {
   // diffuse indirect
   Gi gi_ = giGet(lit, gN);
   vec3 E = giEval(gi_, N);
-  // the relief turns this light as it turns that of the probes
-  vec3 flat_ = giEval(gi_, gN);
-  float reach = lum(found.rgb) / max(lum(flat_), 1e-6);
-  E = mix(E, found.rgb * clamp(E / max(flat_, 1e-6), 0., 2.), found.a);
+  // the relief faces the light of the rays, or turns away from it
+  float reach = lum(found.rgb) / max(lum(giEval(gi_, gN)), 1e-6);
+  E = mix(E, found.rgb * clamp(dot(way, N) / max(dot(way, gN), .15 * length(way) + 1e-6), 0., 2.), found.a);
   E *= uGIK;
   if (under) E *= exp(-vec3(.75, .38, .44) * dep * 1.1);
   ind += dif * E * s.ao;
   if (any_ > 0.) ind += s.tr * .45 * uGIK * giEval(gi_, -N);
   // specular indirect: probe fitted to the box of the room, weighted by the local light
   vec3 R = reflect(-V, N);
-  vec3 sp;
+  vec3 sp, around = giEval(gi_, R);
   float k = s.ro;
   if (out_) {
     sp = mix(sky(R) * .6, uSkyHor * .4 * mix(1., .3, uNight), k);
   }
   else {
-    vec3 bm, bM;
-    box(zv, bm, bM);
-    vec3 f = max((bM - vW) / R, (bm - vW) / R);
-    float t = max(min(min(f.x, f.y), f.z), 0.);
-    vec3 dr = vW + R * t - uEnvPos;
-    float lod = sqrt(k) * 6.;
-    vec3 e = textureLod(uEnv, dr, lod).rgb, el = textureLod(uEnv, R, 6.).rgb;
-    vec3 g = giEval(gi_, R);
+    vec3 el = textureLod(uEnv, R, 6.).rgb, e = ambient(zv, R, k, lum(el)), g = around;
     float rt = min((lum(g) + 1e-4) / (lum(el) + 1e-4), 2.);
-    // a sun patch or an opening far brighter than its surroundings: a rough surface spreads it, no sharp glint
-    e *= min(1., mix(200., 2.5, smoothstep(.25, .65, k)) * (lum(el) + 1e-4) / (lum(e) + 1e-4));
     sp = mix(e * mix(min(rt, 1.3), rt, k), g, smoothstep(.55, .95, k));
     // a corner that receives little has little to mirror
     sp *= mix(1., clamp(reach, .15, 1.2), found.a * smoothstep(.1, .5, k));
+    if (found.a > 0.) {
+      // the rays know what is around for one polish and a flat surface: the ambient reflection tells the rest
+      vec3 Rg = reflect(-V, gN);
+      float turn = (lum(e) + 1e-4) / (lum(ambient(zv, Rg, POLISH, lum(textureLod(uEnv, Rg, 6.).rgb))) + 1e-4);
+      mirrored_ *= clamp(turn, .4, 2.5);
+      sp = mix(sp, mirrored_, found.a * smoothstep(.95, .55, k));
+      around = mix(around, min(mirrored_, around * 1.5), found.a);
+    }
   }
 #ifdef WINDOWS
   if (s.film > .02 && zv > 0 && uRefl < .5) {
     vec4 w = mirrored(vW, V, N, s.ro, gl_FragCoord.xy);
-    sp = mix(sp, giEval(gi_, R) * (1. - w.a) + w.rgb * mix(uOutdoorExposure, 1., .25), sat(s.film * 1.6));
+    w.rgb *= mix(1., open_, found.a);
+    sp = mix(sp, around * (1. - w.a) + w.rgb * mix(uOutdoorExposure, 1., .25), sat(s.film * 1.6));
   }
 #endif
   if (s.wet > .02 && uRefl < .5) {

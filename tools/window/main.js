@@ -98,7 +98,7 @@ function open() {
   window.loadURL(home + (option('page') || 'index.html'));
 }
 
-/** @type {Promise<{ port: number, key: string } | null> | undefined} */
+/** @type {Promise<{ port: number, key: string } | { missing: string } | null> | undefined} */
 let rays;
 /** Starts the program that casts rays (native/), once. It ends with the application, whose input it reads. */
 function startRays() {
@@ -113,13 +113,18 @@ function startRays() {
   return new Promise((ok) => {
     const child = spawn(program, {
       env: { ...process.env, PHOTOREAL_RTX_KEY: key },
-      stdio: ['pipe', 'pipe', 'inherit'],
+      stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
-    child.on('error', () => ok(null));
-    child.on('exit', () => {
+    let said = '';
+    child.stderr.on('data', (text) => {
+      process.stderr.write(text);
+      said = (said + text).slice(-500);
+    });
+    child.on('error', (e) => ok({ missing: e.message }));
+    child.on('exit', (code) => {
       rays = undefined;
-      ok(null);
+      ok({ missing: said.trim() || `the program stopped at once, code ${code}` });
     });
     child.stdout.once('data', (said) => ok({ port: Number(String(said).match(/^PORT (\d+)/)?.[1]), key }));
   });

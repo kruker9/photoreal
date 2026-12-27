@@ -1,13 +1,25 @@
 import * as T from 'three';
 import type { Instances, Uniforms, World } from '../../level';
-import { triangles, type Tris } from '../../geometry/triangles';
+import { packNormal, triangles, type Tris } from '../../geometry/triangles';
 import type { Material } from '../../materials/types';
 import type { Grid, RTGI } from '../rtgi';
 import type { Mover } from '../stage';
 import { Block } from './block';
 import { Copies } from './copies';
 import type { Link, Op, Placed } from './link';
-import { BINS, CELLS, LEARNING, OWN, programs, SHADOWS, SMOOTHINGS, SUM_LEVELS, SUMS_LENGTH } from './programs';
+import {
+  BINS,
+  CELLS,
+  KEPT,
+  LEARNING,
+  OWN,
+  POLISH,
+  programs,
+  SHADOWS,
+  SMOOTHINGS,
+  SUM_LEVELS,
+  SUMS_LENGTH,
+} from './programs';
 
 /** The rays see a little more than the image, for its edges to have their light when the camera turns. */
 const MARGIN = 1.08;
@@ -21,18 +33,20 @@ const rows = (e: ArrayLike<number>, o = 0) =>
   [0, 1, 2].flatMap((i) => [e[o + i], e[o + i + 4], e[o + i + 8], e[o + i + 12]]);
 
 /** Triangles sorted for the native program, the opaque ones first. */
-function sorted({ n, pos, col }: Tris) {
+function sorted({ n, pos, col, nor }: Tris) {
   const order = new Uint32Array(n);
   let opaque = 0,
     last = n;
   for (let i = 0; i < n; i++) order[col[i * 4 + 3] ? --last : opaque++] = i;
   const corners = new Float32Array(n * 9),
-    tints = new Uint8Array(n * 4);
+    tints = new Uint8Array(n * 4),
+    normals = new Uint16Array(n * 6);
   order.forEach((from, to) => {
+    normals.set(nor!.subarray(from * 6, from * 6 + 6), to * 6);
     corners.set(pos.subarray(from * 9, from * 9 + 9), to * 9);
     tints.set(col.subarray(from * 4, from * 4 + 4), to * 4);
   });
-  return { n, opaque, corners, tints };
+  return { n, opaque, corners, tints, normals };
 }
 /** Triangles of a moving part, around its own origin. */
 function partTriangles(m: Mover, materials: Record<string, Material>): Tris | null {
@@ -41,12 +55,14 @@ function partTriangles(m: Mover, materials: Record<string, Material>): Tris | nu
   const all = solid.map(([k, geo]) => ({ albedo: materials[k].albedo!, g: geo.index ? geo.toNonIndexed() : geo })),
     n = all.reduce((s, { g }) => s + g.attributes.position.count / 3, 0),
     pos = new Float32Array(n * 9),
-    col = new Uint8Array(n * 4);
+    col = new Uint8Array(n * 4),
+    nor = new Uint16Array(n * 6);
   let t = 0;
   for (const { albedo, g } of all) {
-    const { position, color } = g.attributes;
+    const { position, color, normal } = g.attributes;
     for (let i = 0; i < position.count; i++) {
       pos.set([position.getX(i), position.getY(i), position.getZ(i)], ((t + i / 3) | 0) * 9 + (i % 3) * 3);
+      packNormal(nor, (t * 3 + i) * 2, normal.getX(i), normal.getY(i), normal.getZ(i));
       if (i % 3 === 0)
         albedo.forEach((a, k) => {
           col[(t + i / 3) * 4 + k] = Math.min(0.85, a * (color ? color.getComponent(i, k) : 1)) * 255 + 0.5;
@@ -54,7 +70,7 @@ function partTriangles(m: Mover, materials: Record<string, Material>): Tris | nu
     }
     t += position.count / 3;
   }
-  return { n, pos, col };
+  return { n, pos, col, nor };
 }
 
 /** Triangles of a repeated object, around its own origin: those that count in the light and are not in the level's. */
@@ -62,23 +78,25 @@ function objectTriangles({ geo, lod, mean, c, bake, shadow }: Instances): Tris |
   if (bake || !shadow || !mean || !c.length) return null;
   const heavy = (geo.index ?? geo.attributes.position).count > HEAVY * 3,
     g = heavy && lod?.[0] ? lod[0] : geo,
-    { position } = g.attributes,
+    { position, normal } = g.attributes,
     n = (g.index ?? position).count / 3,
     pos = new Float32Array(n * 9),
-    col = new Uint8Array(n * 4);
+    col = new Uint8Array(n * 4),
+    nor = new Uint16Array(n * 6);
   let tint = 0;
   for (let i = 2; i < c.length; i += 3) tint += (Math.abs(c[i]) * 3) / c.length;
   for (let i = 0; i < n * 3; i++) {
     const v = g.index ? g.index.getX(i) : i;
     pos.set([position.getX(v), position.getY(v), position.getZ(v)], i * 3);
+    packNormal(nor, i * 2, normal.getX(v), normal.getY(v), normal.getZ(v));
   }
   for (let i = 0; i < n; i++) mean.forEach((a, k) => k < 3 && (col[i * 4 + k] = Math.min(0.85, a * tint) * 255 + 0.5));
-  return { n, pos, col };
+  return { n, pos, col, nor };
 }
 
 const picture = (data: Uint32Array, w: number, h: number) => {
-  const t = new T.DataTexture(data, w, h, T.RGIntegerFormat, T.UnsignedIntType);
-  t.internalFormat = 'RG32UI';
+  const t = new T.DataTexture(data, w, h, T.RGBAIntegerFormat, T.UnsignedIntType);
+  t.internalFormat = 'RGBA32UI';
   t.needsUpdate = true;
   return t;
 };
@@ -88,29 +106,47 @@ export const RAY_LIGHT = /* glsl */ `
 uniform highp usampler2D uRays;
 uniform mat4 uRaysView; // world to the screen of the rays
 uniform vec4 uRaysInfo; // its size in pixels, the width of a pixel one metre away, share of the rays in the light
-// light the rays have found around p, and how sure it is: nothing where they saw something else, or were not cast
-vec4 rayLight(vec3 p, vec3 n, float nv) {
+const float POLISH = ${POLISH};
+vec3 raysWay(uint v) {
+  vec2 o = vec2(v & 255u, v >> 8 & 255u) / 255. * 2. - 1.;
+  vec3 m = vec3(o, 1. - abs(o.x) - abs(o.y));
+  float r = max(-m.z, 0.);
+  m.xy += vec2(m.x >= 0. ? -r : r, m.y >= 0. ? -r : r);
+  return normalize(m);
+}
+vec3 raysColour(uint v) {
+  return vec3(v & 511u, v >> 9 & 511u, v >> 18 & 511u) * exp2(float(int(v >> 27) - 29));
+}
+// light the rays have found around p, and how sure it is: nothing where they saw something else, or were not cast. way:
+// where it comes from; mirrored: what a surface of roughness POLISH sends back towards the eye; open: share of the
+// windows it would mirror that nothing hides
+vec4 rayLight(vec3 p, vec3 n, float nv, out vec3 way, out vec3 mirrored, out float open_) {
   vec4 q = uRaysView * vec4(p, 1.), c = vec4(0.);
+  way = mirrored = vec3(0.);
+  open_ = 0.;
   if (uRaysInfo.w <= 0. || q.w <= .02) return c;
   vec2 s = (q.xy / q.w * .5 + .5) * uRaysInfo.xy - .5, b = floor(s), f = s - b;
   if (any(lessThan(s, vec2(-.5))) || any(greaterThan(s, uRaysInfo.xy - .5))) return c;
   float slack = q.w * (.004 + 1.5 * uRaysInfo.z / max(nv, .04));
   for (int i = 0; i < 4; i++) {
     vec2 e = vec2(float(i & 1), float(i >> 1)), k = mix(1. - f, f, e);
-    uvec2 t = texelFetch(uRays, ivec2(clamp(b + e, vec2(0.), uRaysInfo.xy - 1.)), 0).xy;
+    uvec4 t = texelFetch(uRays, ivec2(clamp(b + e, vec2(0.), uRaysInfo.xy - 1.)), 0);
     if (t.y == 0u) continue;
-    vec2 o = vec2(t.y >> 16 & 255u, t.y >> 24) / 255. * 2. - 1.;
-    vec3 m = vec3(o, 1. - abs(o.x) - abs(o.y));
-    float z = unpackHalf2x16(t.y & 0xffffu).x, r = max(-m.z, 0.);
-    m.xy += vec2(m.x >= 0. ? -r : r, m.y >= 0. ? -r : r);
-    float w = (k.x * k.y + .002) * sat(2. - abs(z - q.w) / slack) * smoothstep(.6, .9, dot(normalize(m), n));
-    c += vec4(vec3(t.x & 511u, t.x >> 9 & 511u, t.x >> 18 & 511u) * exp2(float(int(t.x >> 27) - 29)), 1.) * w;
+    float z = unpackHalf2x16(t.y & 0xffffu).x,
+      w = (k.x * k.y + .002) * sat(2. - abs(z - q.w) / slack) * smoothstep(.6, .9, dot(raysWay(t.y >> 16), n));
+    c += vec4(raysColour(t.x), 1.) * w;
+    mirrored += raysColour(t.z) * w;
+    way += raysWay(t.w) * w;
+    open_ += float(t.w >> 16 & 255u) / 255. * w;
   }
-  return c.a > 1e-4 ? vec4(c.rgb / c.a, smoothstep(.0, .12, c.a) * uRaysInfo.w) : vec4(0.);
+  if (c.a <= 1e-4) return vec4(0.);
+  mirrored /= c.a;
+  open_ /= c.a;
+  return vec4(c.rgb / c.a, smoothstep(.0, .12, c.a) * uRaysInfo.w);
 }
 `;
 export const rayUniforms = (): Uniforms => ({
-  uRays: { value: picture(new Uint32Array(2), 1, 1) },
+  uRays: { value: picture(new Uint32Array(4), 1, 1) },
   uRaysView: { value: new T.Matrix4() },
   uRaysInfo: { value: new T.Vector4() },
 });
@@ -165,6 +201,7 @@ export class Rays {
       uViewBefore: matrix(),
       uFromSun: matrix(),
       uEye: vector(),
+      uEyeBefore: vector(),
       cameraPosition: vector(),
       uAhead: vector(),
       uSize: { value: new T.Vector2() },
@@ -210,7 +247,7 @@ export class Rays {
       }[] = [],
       casts = (material: string) => materials[material]?.shadow !== false;
     for (const mask of [255, 255 - SHADOWS]) {
-      const list = sorted(triangles(world, materials, (k) => casts(k) === (mask === 255)));
+      const list = sorted(triangles(world, materials, (k) => casts(k) === (mask === 255), true));
       if (list.n) parts.push({ mesh: `level ${mask}`, mask, list, places: new T.Matrix4().elements });
     }
     world.instances?.forEach((o, i) => {
@@ -229,6 +266,7 @@ export class Rays {
       ops: Op[] = [
         { op: 'buffer', name: 'uCorners', length: n * 36 },
         { op: 'buffer', name: 'uTints', length: n * 4 },
+        { op: 'buffer', name: 'uNormals', length: n * 12 },
         { op: 'buffer', name: 'uParts', length: starts.byteLength },
         { op: 'buffer', name: 'globals', length: block.floats.byteLength },
         { op: 'buffer', name: 'uGIP', length: grid.n[0] * grid.n[1] * grid.n[2] * 16 },
@@ -243,6 +281,7 @@ export class Rays {
       ops.push(
         { op: 'write', name: 'uCorners', to: at * 36, data: list.corners },
         { op: 'write', name: 'uTints', to: at * 4, data: list.tints },
+        { op: 'write', name: 'uNormals', to: at * 12, data: list.normals },
         { op: 'mesh', name: mesh, opaque: list.opaque, crossed: list.n - list.opaque, data: list.corners },
       );
       at += list.n;
@@ -315,9 +354,11 @@ export class Rays {
     if (this.size[0] === w && this.size[1] === h) return [];
     this.size = [w, h];
     this.forget = true;
-    return ['new', 'geo0', 'geo1', 'sum0', 'sum1', 'moments0', 'moments1', 'smooth0', 'smooth1', 'sent'].map(
-      (name) => ({ op: 'buffer', name, length: w * h * 8 }),
-    );
+    const pair = w * h * 8;
+    return Object.entries({
+      ...{ geo0: pair, geo1: pair, moments0: pair, moments1: pair, sent: pair * 2 },
+      ...{ new: pair * KEPT, sum0: pair * KEPT, sum1: pair * KEPT, smooth0: pair * KEPT, smooth1: pair * KEPT },
+    }).map(([name, length]) => ({ op: 'buffer', name, length }));
   }
   /** Moving parts at their current place, when one has moved. */
   private place(): Op[] {
@@ -363,6 +404,7 @@ export class Rays {
     own.uViewBefore.value.copy(this.before);
     this.before.copy(view);
     own.uFromSun.value.copy(G.uShadowM.value).invert();
+    own.uEyeBefore.value.copy(own.uEye.value);
     own.uEye.value.copy(cam.position);
     own.cameraPosition.value.copy(cam.position);
     cam.getWorldDirection(own.uAhead.value);
@@ -412,13 +454,13 @@ export class Rays {
         run(`smooth${i}`, { uFrom: `smooth${i & 1}`, uTo: `smooth${1 - (i & 1)}` }),
       ),
       run('send', { uFrom: `smooth${SMOOTHINGS & 1}` }),
-      { op: 'read', name: 'sent', size: sw * sh * 8 },
+      { op: 'read', name: 'sent', size: sw * sh * 16 },
     );
     return (this.latest = this.link.send(ops).then(
       ({ data, at, times }) => {
         this.busy = false;
         this.cost = times.reduce((s, t) => s + t, 0);
-        this.show(new Uint32Array(data, at, sw * sh * 2), sw, sh, view, cam);
+        this.show(new Uint32Array(data, at, sw * sh * 4), sw, sh, view, cam);
       },
       (e: Error) => {
         this.busy = false;

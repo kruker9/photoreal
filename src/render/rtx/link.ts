@@ -56,6 +56,10 @@ export class Link {
   static async open(app: Desktop | undefined): Promise<Link | null> {
     const at = await app?.rays?.();
     if (!at) return null;
+    if ('missing' in at) {
+      console.info('without ray tracing:', at.missing);
+      return null;
+    }
     const socket = new WebSocket(`ws://127.0.0.1:${at.port}/${at.key}`);
     socket.binaryType = 'arraybuffer';
     return new Promise((ok) => {
