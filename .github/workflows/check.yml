@@ -12,12 +12,49 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm run format:check
+      - run: npm test
       - run: npm run build
+
+  # the examples drawn in Chrome, compared with tests/image.json
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: mkdir pictures
+      - run: npm run test:image
+        env:
+          KEEP: pictures
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: pictures
+          path: pictures
+
+  # a version written in the changelog gets its tag, its notes and its package
+  release:
+    needs: [check, image]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: node .github/release.js
+        env:
+          GH_TOKEN: ${{ github.token }}
