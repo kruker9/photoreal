@@ -232,7 +232,7 @@ export class MaterialCompiler {
       uCase: { value: program.cases.get(one.key) },
       uKind: { value: new T.Vector3(set('TWO_SIDED'), set('BULB'), set('TRANSMISSION_ONLY')) },
       uBend: { value: new T.Vector2(set('SWAY_STEM'), set('SWAY')) },
-      uTint: { value: colors || mover || (recipe.props && !cells) ? 1 : 0 },
+      uTint: { value: colors || mover || def.tinted || (recipe.props && !cells) ? 1 : 0 },
     };
     if (recipe.props && this.props) {
       uniforms.uSetA = { value: this.props.A };

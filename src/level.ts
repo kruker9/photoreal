@@ -2,6 +2,7 @@ import type * as T from 'three';
 import type { Material, Recipe } from './materials/types';
 import type { Engine } from './engine';
 import type { SunPath } from './render/celestial';
+import type { LampBody } from './render/lamps';
 import type { Footstep } from './sound/sound';
 
 export type V3 = [number, number, number];
@@ -173,6 +174,22 @@ export interface MovingPart {
   light?: boolean;
   /** Two lighter versions, with the same materials: for the part seen beyond 7, then 24 times its radius. */
   lighter?: Map<string, T.BufferGeometry>[];
+}
+
+/** A candle, a lantern, a stove: the engine lights it at its hour, makes it flicker and casts its shadows. */
+export interface Lamp {
+  position: V3;
+  /** Strength included: [2.4, 1.1, 0.4] for a storm lantern. */
+  color: V3;
+  /** Metres; negative: a fill light, with no halo, no shadow and no glint on the water. */
+  range: number;
+  /** 1 for a candle, 0.5 by default, 0 for a bulb. */
+  flicker?: number;
+  /** All day by default, from sunset, or once it is dark. */
+  lit?: 'always' | 'dusk' | 'night';
+  /** 0 out, 1 burning. Change it at any time: the player blows out a candle. */
+  power?: number;
+  body?: LampBody;
 }
 
 /** Something that floats. Its shape is a moving part, modelled around its own origin, z along its length. */
@@ -430,6 +447,8 @@ export interface Level {
   rooms?: Box[];
   /** Viewpoint of the ambient reflections. */
   reflectionProbe: V3;
+  /** Eight at most, counting those of `engine.setLight`: a lamp takes the number of its place in the list. */
+  lamps?: Lamp[];
   water?: Water;
   /** What drifts on the water, and moves aside when the player wades through. */
   floats?: Floats;

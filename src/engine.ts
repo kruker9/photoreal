@@ -17,6 +17,7 @@ import { common } from './render/glsl/library';
 import { rayHooks } from './render/glsl/hooks';
 import { smoothstep, applyHour } from './render/hour';
 import { develop, grading } from './render/tones';
+import { burn } from './render/flames';
 import type { LampBody } from './render/lamps';
 import { Shadows } from './render/shadows';
 import { Character } from './render/character';
@@ -223,6 +224,10 @@ export class Engine<L extends Level = Level> {
       if (isModest(this.gpuName)) this.quality.step = 3;
     }
     this.updateSky();
+    if (level.lamps) {
+      level.lamps.forEach(({ body }, i) => body && shadows.lamps.shape(i, body));
+      burn(level.lamps, uniforms, 0, this.clock);
+    }
   }
 
   // ---------------- current light ----------------
@@ -443,6 +448,7 @@ export class Engine<L extends Level = Level> {
     cam.updateMatrixWorld(true);
     const jittered = jitter(cam.projectionMatrix.clone(), image.frame, image.w, image.h);
 
+    if (this.level.lamps) burn(this.level.lamps, G, this.time, this.clock);
     this.level.onFrame?.(dt, this);
     this.float(dt);
     stage.eye.copy(cam.position);

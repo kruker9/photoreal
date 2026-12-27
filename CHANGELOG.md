@@ -34,6 +34,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Things float: `floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through, with rings on the water and a knock of wood.
 - Moving parts can have lighter versions for the distance (`lighter`), and small ones that never rest can leave the indirect light alone (`light: false`). Those out of view are no longer drawn.
 - Repeated objects: `from` and `near` hand over from one version to another by distance, `active` leaves out what cannot be seen from here.
+- `level.lamps`: declare candles, lanterns and stoves; the engine lights them at their hour, makes them flicker and casts their shadows. `power` puts one out.
+- Materials: `tinted` keeps the vertex colours of repeated objects, for reeds or flowers modelled in several colours.
 
 ### Changed
 

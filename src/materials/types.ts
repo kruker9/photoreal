@@ -31,6 +31,8 @@ export interface Material {
   /** Flags added to those of the recipe. */
   flags?: Record<string, string | number>;
   doubleSided?: boolean;
+  /** Repeated objects keep the colours of their vertices, on top of their own tint. Fixed geometry always does. */
+  tinted?: boolean;
   /** Uniforms specific to the material. */
   uniforms?: Record<string, { value: unknown }>;
   /**
