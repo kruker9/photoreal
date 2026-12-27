@@ -429,7 +429,7 @@ export class Engine<L extends Level = Level> {
     if (this.live === 120 || (flashlight && s.calm > 0)) s.live();
     if (this.live-- <= 0) {
       const { cost } = this.pacer;
-      s.settle(cost < 5.4 ? 3 : cost < 6.6 ? 2 : 1);
+      s.settle(cost < 5.4 ? 2 : 1);
     } else if (this.fresh > 0) s.update(slices * q.factor, q.blend);
     else if (flashlight && this.live < 40) s.update(6, 0.5, this.uniforms.uBouncePos.value.z);
     else if (flowing && !flashlight) s.update(4, 0.35);
@@ -605,7 +605,7 @@ export class Engine<L extends Level = Level> {
     this.relight();
     if (this.o.test) return void (await rest);
     while (probes && waiting && probes.calm < GATHERED) {
-      probes.settle(64);
+      probes.settle(16);
       await drawn(this.r.getContext() as WebGL2RenderingContext);
     }
     await rest;
@@ -635,7 +635,7 @@ export class Engine<L extends Level = Level> {
     }
     this.live = this.fresh = 0;
     for (const end = performance.now() + patience * 1000; s.calm < GATHERED && performance.now() < end;) {
-      s.settle(64);
+      s.settle(16);
       if (patience < Infinity) await drawn(this.r.getContext() as WebGL2RenderingContext);
       else await nextTask();
     }

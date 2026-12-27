@@ -11,8 +11,8 @@ import type { Tris } from '../geometry/triangles';
 export type Grid = { min: readonly number[]; cell: number; n: readonly [number, number, number] };
 export type Box = { min: number[]; max: number[]; col?: number[] };
 const MAXB = 12,
-  PART = 16,
-  SETTLED = 96, // at rest: a sixteenth of a slice at a time, then nothing once the light has settled
+  PART = 4,
+  SETTLED = 32, // at rest: a quarter of a slice at a time, then nothing once the light has settled
   AIMED = 16, // rays each probe sends to the patches of sun, retraced at every relight
   AIMED_REST = 48, // the same at rest
   CELLS = 256, // side of the map of these patches
@@ -197,6 +197,10 @@ export class RTGI {
   readonly rows: number;
   readonly seed = { value: 0 };
   readonly seeds = { value: new Int32Array(96) };
+  /** Version of the map of the patches, the one each slice aimed at, and the sun it was drawn for. */
+  private sight = 0;
+  private sighted: Int32Array;
+  private sighting = new T.Vector3();
   private quiet = 0;
   private zq = 0;
   private part = 0;
@@ -227,6 +231,7 @@ export class RTGI {
   ) {
     const [nx, ny, nz] = g.n;
     this.order = Array.from({ length: nz }, (_, z) => z);
+    this.sighted = new Int32Array(nz);
     this.W = nx * ny;
     this.rows = rays + 6;
     this.settled =
@@ -853,6 +858,7 @@ void main() {
   /** The world has changed: casts the rays again, slice by slice. */
   retrace() {
     this.traced = 0;
+    this.sighting.set(0, 0, 0);
     const zs = [...this.cut, ...this.add].map((b) => ((b.min[2] + b.max[2]) / 2 - this.g.min[2]) / this.g.cell),
       far = (z: number) => zs.reduce((m, c) => Math.min(m, Math.abs(z - c)), 1e9);
     this.order.sort((a, b) => far(a) - far(b) || a - b);
@@ -893,12 +899,13 @@ void main() {
     const nz = this.g.n[2],
       w = Math.ceil(this.W / PART);
     if (this.traced < nz) return;
-    // each part traces then relights a whole strip of probes: every frame costs the same. In a hurry, a slice at a time
+    // each part traces then relights a strip of probes: every frame costs the same. The graphics card waits for the
+    // longest ray whatever the width of the strip, so all the parts of a frame go in one
     while (parts > 0 && this.quiet < SETTLED) {
       const z = this.zq,
-        whole = !this.part && parts >= PART,
+        n = Math.min(parts, PART - this.part),
         x = this.part * w,
-        l = whole ? this.W : Math.min(w, this.W - x);
+        l = Math.min(n * w, this.W - x);
       if (!this.part) this.seeds.value[z] = 1 + this.quiet;
       if (!this.part && !z) this.findPatches(1 + this.quiet);
       this.aim.uAims.value = AIMED_REST;
@@ -911,8 +918,8 @@ void main() {
       this.mShade.uniforms.uHits.value = this.hits.texture;
       this.aim.uAims.value = AIMED;
       this.kind.value = this.sunBit.value = 0;
-      this.part += whole ? PART : 1;
-      parts -= whole ? PART : 1;
+      this.part += n;
+      parts -= n;
       if (this.part < PART) continue;
       this.part = 0;
       for (const y of [z - 1, z, z + 1])
@@ -932,6 +939,7 @@ void main() {
   }
   /** Where the sun enters, as the sun map now stands. seed: other points of the same patches. */
   private findPatches(seed: number) {
+    this.sighting.set(0, 0, 0);
     this.aim.uAimSeed.value = seed;
     this.aim.uFromSun.value.copy(this.G.uShadowM.value).invert();
     blit(this.r, this.mPatches, this.entering);
@@ -952,6 +960,7 @@ void main() {
     this.quiet = 0;
     this.zq = 0;
     this.calm = 0;
+    this.sighting.set(0, 0, 0);
     this.ker.value.set(2, 1, 0.5);
   }
   private nearby = 0;
@@ -959,10 +968,13 @@ void main() {
    * Relights k slices of probes. around: depth (in metres) of a moving light, whose slices then come up far more
    * often than the others.
    */
-  update(k: number, mix = 0.6, around?: number, aim = true) {
+  update(k: number, mix = 0.6, around?: number) {
     const nz = this.g.n[2],
       relight = (a: number, h: number) => {
-        if (aim) {
+        // the patches hardly move from one image to the next: each slice aims at them once, until they have
+        const slices = this.sighted.subarray(a, a + h);
+        if (slices.some((v) => v !== this.sight)) {
+          slices.fill(this.sight);
           this.kind.value = 1;
           this.band(this.aims, this.mTrace, a * AIMED, h * AIMED);
           this.kind.value = 0;
@@ -973,7 +985,12 @@ void main() {
           blit(this.r, this.mOut, this.rt3, z);
         }
       };
-    if (aim) this.findPatches(0);
+    const sun = this.G.uSunDir.value as T.Vector3;
+    if (sun.distanceTo(this.sighting) > 0.005) {
+      this.findPatches(0);
+      this.sighting.copy(sun);
+      this.sight++;
+    }
     if (around !== undefined) {
       const c = Math.round((around - this.g.min[2]) / this.g.cell),
         a = Math.min(nz - 1, Math.max(0, c - 9)),
@@ -999,6 +1016,6 @@ void main() {
   full(bounces = 5) {
     this.live();
     this.row = 0;
-    for (let i = 0; i < bounces; i++) this.update(this.g.n[2], 1, undefined, !i);
+    for (let i = 0; i < bounces; i++) this.update(this.g.n[2], 1);
   }
 }
