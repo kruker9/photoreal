@@ -540,7 +540,20 @@ void main() {
   float turned = length(normalize(P - uEye) - normalize(P - uEyeBefore));
   vec2 held = vec2(0.), l = vec2(lum(now[0].rgb), lum(now[2].rgb));
   if (sw > .01) {
+    // the flashlight turns away, a door shuts: when the neighbours all find four times less light than remembered, or
+    // four times more, the memory halves at each image. A few rays only are not enough to tell
+    float seen = 0., n2 = 0., was = lum(past[0].rgb) / sw;
+    for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+      ivec2 e = px + ivec2(x, y) * 2;
+      if (any(lessThan(e, ivec2(0))) || any(greaterThanEqual(e, uSize)) || uGeo[at(e)].x == 0u) continue;
+      if (dot(placeNormal(uGeo[at(e)]), n) < .8) continue;
+      seen += min(lum(half4(uNew[at(e) * ${KEPT}]).rgb), was * 16. + 1e-4);
+      n2++;
+    }
+    seen /= max(n2, 1.);
+    float changed = n2 > 20. ? smoothstep(.35, .2, min(seen, was) / max(max(seen, was), 1e-6)) : 0.;
     held = min(vec2(past[0].a, past[2].a) / sw, vec2(uKeep, min(uKeep, max(.08 / max(turned, 1e-5), 4.))));
+    held *= 1. - .5 * changed;
     m /= sw;
     for (int i = 0; i < ${KEPT}; i++) past[i] /= sw;
   }
