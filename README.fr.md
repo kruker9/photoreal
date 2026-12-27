@@ -6,12 +6,23 @@ Un moteur de rendu photoréaliste à la première personne pour le navigateur, a
 
 ![Une piscine abandonnée au couchant : le soleil entre par de hautes fenêtres cintrées, traverse la poussière et éclaire une enseigne peinte, PhotoReal Engine](docs/images/pool-sign-sunset-4k.webp)
 
+De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec le moteur. Tout est capturé dans le navigateur, et la lumière est calculée en direct.
+
+**La cale aux vitraux.** Le soleil traverse un mur de vitraux, puis des lanternes de papier partent à la dérive sur le lac.
+
+![Une cale à bateaux le soir : le soleil à travers de hauts vitraux pose des taches arc-en-ciel sur le sol poussiéreux, une barque bleue attend au fond](docs/images/boathouse-stained-glass-4k.webp)
+
+| | |
+|---|---|
+| ![La brune : des rails descendent dans l'eau, les portes s'ouvrent sur le lac et son clocher noyé](docs/images/boathouse-dusk-4k.webp) | ![La nuit : la lune à travers les vitraux, une lanterne sur le quai, de petites lumières sur le lac](docs/images/boathouse-night-4k.webp) |
+| ![L'heure bleue sur le lac : une lanterne pend à son poteau, d'autres s'éloignent](docs/images/boathouse-blue-hour-4k.webp) | ![Une lanterne faite d'une partition flotte sur une eau noire où se reflètent les vitraux](docs/images/boathouse-paper-lantern-4k.webp) |
+
+**La piscine abandonnée.** [Entre dedans depuis ton navigateur](https://photorealengine.com) : allume les lanternes, déplace le soleil.
+
 | | |
 |---|---|
 | ![La même vue de nuit : la lune par les fenêtres, l'enseigne éclairée par une seule lampe](docs/images/pool-sign-night-4k.webp) | ![Une lanterne tempête sur le carrelage cassé du grand bain](docs/images/pool-lantern-4k.webp) |
 | ![La lumière qui bouge sous l'eau verte](docs/images/pool-green-water-4k.webp) | ![Le bord du bassin à la lueur d'une lanterne](docs/images/pool-edge-night-4k.webp) |
-
-*La piscine abandonnée, un lieu du jeu AfterDusk, capturé dans le navigateur. La lumière est calculée en direct. **[Entre dedans depuis ton navigateur](https://photorealengine.com)** : allume les lanternes, déplace le soleil.*
 
 ## Ce qu'il fait
 
@@ -38,7 +49,7 @@ npm run dev
 
 **Room** est le plus petit lieu complet. **Storeroom** y ajoute des objets scannés. **Sundial** est un petit jeu où l'on déplace le soleil. **Embed** montre une scène dans une page web ordinaire, chargée au clic : [explications](docs/web-page.md), en anglais.
 
-## Limites de la version 0.1
+## Limites de la version 0.2
 
 Un seul lieu à la fois, 8 lumières ponctuelles au plus, pas de physique au-delà des collisions du joueur, pas de personnages animés autres que le joueur, pas d'éditeur. Vérifié dans Chrome sur ordinateur, pas sur téléphone.
 

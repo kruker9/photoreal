@@ -6,12 +6,23 @@ A photorealistic first-person rendering engine for the browser, on top of [three
 
 ![An abandoned swimming pool at sunset: the sun comes through tall arched windows, crosses the dust and lights a painted sign that reads PhotoReal Engine](docs/images/pool-sign-sunset-4k.webp)
 
+From noon to midnight, in two places of the game AfterDusk, both built with the engine. Everything is captured in the browser, and the light is computed live.
+
+**The boathouse.** The sun crosses a wall of stained glass, then paper lanterns drift out onto the lake.
+
+![A boathouse in the evening: the sun through tall stained-glass windows lays rainbow patches across the dusty floor, a blue boat waits at the back](docs/images/boathouse-stained-glass-4k.webp)
+
+| | |
+|---|---|
+| ![Dusk: rails go down into the water, the doors open onto the lake and its drowned steeple](docs/images/boathouse-dusk-4k.webp) | ![Night: moonlight through the stained glass, a lantern on the quay, small lights on the lake](docs/images/boathouse-night-4k.webp) |
+| ![Blue hour on the lake: a lantern hangs from its post, others drift away](docs/images/boathouse-blue-hour-4k.webp) | ![A paper lantern made of sheet music floats on black water that mirrors the windows](docs/images/boathouse-paper-lantern-4k.webp) |
+
+**The abandoned pool.** [Walk through it in your browser](https://photorealengine.com), light the lanterns and move the sun.
+
 | | |
 |---|---|
 | ![The same view at night: moonlight from the windows, the sign lit by a single lamp](docs/images/pool-sign-night-4k.webp) | ![A storm lantern on the broken tiles of the deep end](docs/images/pool-lantern-4k.webp) |
 | ![Moving light under the green water](docs/images/pool-green-water-4k.webp) | ![The edge of the pool by lantern light](docs/images/pool-edge-night-4k.webp) |
-
-*The abandoned pool, a level of the game AfterDusk, captured in the browser. The light is computed live. **[Walk through it in your browser](https://photorealengine.com)**, light the lanterns and move the sun.*
 
 ## What it does
 
@@ -71,7 +82,7 @@ The engine is written to be used by people and by coding assistants alike. [AGEN
 
 ## Current limits
 
-This is version 0.1: the API can still change between minor versions, and the changelog says how.
+This is version 0.2: the API can still change between minor versions, and the changelog says how.
 
 - One level at a time, with no streaming of large maps yet.
 - Up to 8 point lights. They cast soft shadows and take part in the indirect light.
