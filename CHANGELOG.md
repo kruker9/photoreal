@@ -47,6 +47,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Far less work for the processor at each image: everything that shares a material leaves in one draw call. A pool of 1,400 calls goes down to 260. A level describes its world as before.
 - `water.absorption` is now `water.pool.sunlight`, `water.pool` is `water.pool.colour`, and `water.uncapped` is `water.open.colour`.
 - Sound is louder, footsteps most of all: they were lost behind the wind.
+- Stone under water, silt and mossy cobbles have calmer, more neutral colours.
 
 ### Fixed
 

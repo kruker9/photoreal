@@ -349,7 +349,7 @@ export const RECIPES: Record<string, Recipe> = {
   setVar(S_cut_stone, uv * .5, a, b);
   gMic = micro(S_cut_stone, uv * .5 + gOf, .5, a.a, .008);
   float g = nz(uv * .31).g, g2 = nz(uv * 1.7).a, h = vW.y - uWaterY;
-  s.alb = a.rgb * vec3(1.55, 1.42, 1.26) * (.75 + .5 * g);
+  s.alb = des(a.rgb, .35) * vec3(1.44, 1.42, 1.36) * (.75 + .5 * g);
   float al = smoothstep(.34, .0, h + .22 * (g - .5) + .1 * (g2 - .5)), no = smoothstep(.5, .12, h + .16 * (g2 - .5))
     * smoothstep(-.12, .06, h);
   s.alb = mix(s.alb, mix(vec3(.058, .050, .032), vec3(.046, .056, .026), smoothstep(-.25, .15, h)) * (.5 + 1.2 * a.a),
@@ -400,7 +400,7 @@ export const RECIPES: Record<string, Recipe> = {
   float g = nz(uv * .21).g;
   float k = net(smoothstep(.40, .62, g * .7 + .3 * nz(uv * .9).g), a.a, a2.a);
   s.alb = mix(a.rgb * vec3(.62, .62, .52), des(a2.rgb, .3) * vec3(.55, .52, .40), k);
-  s.alb = mix(s.alb, vec3(.040, .052, .022), .35);
+  s.alb = mix(s.alb, vec3(.047, .050, .028), .35);
   s.ro = .8;
   s.n = tn(mix(b.xy * 1.2, b2.xy, k));
   s.ao = mix(b.w, 1., k);
@@ -427,7 +427,7 @@ export const RECIPES: Record<string, Recipe> = {
   s.ao = mix(b.w, 1., va);
   float mo = smoothstep(.22, -.06, h + .16 * (g - .5) + .12 * (1. - a.a)),
     us = wear(vW);
-  c = mix(c, vec3(.036, .052, .018) * (.5 + a.a), smoothstep(.0, -.35, h) * .7);
+  c = mix(c, vec3(.042, .049, .024) * (.5 + a.a), smoothstep(.0, -.35, h) * .7);
   s.alb = c * (1. - .5 * mo) * (1. - .35 * us);
   s.ro = mix(s.ro, .16, mo * .8);
   s.wet = 0.;
