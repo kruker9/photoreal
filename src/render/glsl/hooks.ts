@@ -100,6 +100,9 @@ void box(int z, out vec3 a, out vec3 b) {
 int water(vec3 p) {
   ${c.water ?? 'return 1;'}
 }
+float threshold(vec3 p) {
+  ${c.threshold ?? 'return water(p) == 2 ? -1e3 : 1e3;'}
+}
 vec3 sunFilter(vec3 p, float blur) {
   ${c.sunFilter ?? 'return vec3(1.);'}
 }

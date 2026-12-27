@@ -9,7 +9,7 @@ A `Level` holds everything a game tells the engine. The full type, with a commen
 `world.geos` maps a material name to one `BufferGeometry` with `position`, `normal`, `uv` (in metres) and `color`. `Builder` makes it for you: `box`, `beam`, `wood`, `lath`, `rope`, `tube`, `lathe`, and `add` for any three.js geometry. Give edges a small `bevel` (6 to 12 mm): edges that catch the light do a lot for realism.
 
 - `world.instances`: repeated objects, with lighter versions for the distance (`lod`). `near` and `from` hand over from one object to another by distance; `active(eye)` leaves out what cannot be seen from here, and its shadow stays.
-- `world.movers`: doors, lifts. Give a mover a `box` so that it stops light and the player. `lighter` holds its versions for the distance; `light: false` keeps small things that never rest out of the indirect light.
+- `world.movers`: doors, lifts. Give a mover a `box` so that it stops light and the player. `lighter` holds its versions for the distance; `light: false` keeps small things that never rest out of the indirect light. `copies` draws many of them at once, such as the lanterns set afloat on a lake: one tint each, then `place(matrix, copy)`.
 - `world.panes`: dirty window glass.
 - `world.far`: distant scenery, with no sun shadow.
 - `world.decals`: posters, murals and signs. They share one `texture`; each item gives its centre, size, rotation, the `rect` it uses in the texture, and what it is laid `on`: `plaster` (it flakes with the wall), `tiles` or its own `panel`.
@@ -35,7 +35,7 @@ A closed room without windows can be declared with `dark(eye)`: the eye opens th
 
 ## Lamps
 
-`lamps` lists up to eight candles, lanterns, stoves and bulbs. The engine lights each one at its hour (`lit`), makes it flicker and casts its shadows. `body` describes the lamp itself: `clearance` from the flame to the glass, the `posts` of a storm lantern, the barred `window` of a stove. Write `power` to put a lamp out during play. A `flame` material tinted with the number of the lamp goes with it.
+`lamps` lists up to eight candles, lanterns, stoves and bulbs. The engine lights each one at its hour (`lit`), makes it flicker and casts its shadows. `body` describes the lamp itself: `clearance` from the flame to the glass, the `posts` of a storm lantern, the barred `window` of a stove. `veiled` puts paper or frosted glass around the flame. Write `power` to put a lamp out during play. A lamp that `follows` a moving part goes where it goes: a lantern on a boat. A `flame` material tinted with the number of the lamp goes with it.
 
 ## Sun, sky and shadows
 
@@ -51,11 +51,11 @@ A closed room without windows can be declared with `dark(eye)`: the eye opens th
 
 `water` gives the level and the rectangles of the sheets. `wadeDepth` tells how deep the player stands. `mirrors` limits where reflections are rendered, and tells when they are not worth it.
 
-A level can hold two waters: `water.pool` (the `water` hook returns 1) and `water.open` (it returns 2), each with its colour, the light it loses per metre, its caustics and its silt. For a lake, `depth(x, z)` fades the bottom where it is deep, and `skyline` tells what hides the low sun on the far bank.
+A level can hold two waters: `water.pool` (the `water` hook returns 1) and `water.open` (it returns 2), each with its colour, the light it loses per metre, its caustics and its silt. For a lake, `depth(x, z)` fades the bottom where it is deep, and `skyline` tells what hides the low sun on the far bank. Where the two meet, the `threshold` hook blends one into the other.
 
 The sun, the moon and the flashlight bounce off the water and dance on the walls: `shimmer` sets the slope of the waves, 0 turns it off.
 
-`floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through. `banks` keeps them in the water.
+`floats` makes moving parts drift, turn, bump into each other and move aside when the player wades through. `banks` keeps them in the water. `mooring` holds one of them near a point.
 
 ## Sound
 

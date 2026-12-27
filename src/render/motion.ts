@@ -15,22 +15,24 @@ export class Motion {
   private parts: { mover: Mover; before: T.Matrix4; meshes: T.Mesh[] }[];
   constructor(movers: Iterable<Mover>) {
     this.scene.matrixWorldAutoUpdate = false;
-    this.parts = [...movers].map((mover) => {
-      const before = mover.matrix.clone(),
-        material = new T.ShaderMaterial({
-          name: 'part velocity',
-          vertexShader: SOLID_VELOCITY_VERT,
-          fragmentShader: VELOCITY,
-          uniforms: { ...this.shared, uNow: { value: mover.matrix }, uBefore: { value: before } },
-          side: T.DoubleSide,
-        }),
-        meshes = mover.meshes.map(({ o }) => new T.Mesh(o.geometry, material));
-      for (const o of meshes) {
-        o.frustumCulled = false;
-        this.scene.add(o);
-      }
-      return { mover, before, meshes };
-    });
+    this.parts = [...movers]
+      .filter((m) => !m.piece.copies)
+      .map((mover) => {
+        const before = mover.matrix.clone(),
+          material = new T.ShaderMaterial({
+            name: 'part velocity',
+            vertexShader: SOLID_VELOCITY_VERT,
+            fragmentShader: VELOCITY,
+            uniforms: { ...this.shared, uNow: { value: mover.matrix }, uBefore: { value: before } },
+            side: T.DoubleSide,
+          }),
+          meshes = mover.meshes.map(({ o }) => new T.Mesh(o.geometry, material));
+        for (const o of meshes) {
+          o.frustumCulled = false;
+          this.scene.add(o);
+        }
+        return { mover, before, meshes };
+      });
   }
   /** before, after: projections without jitter. cut: the camera has jumped, nothing is compared. */
   render(r: T.WebGLRenderer, cam: T.Camera, depth: T.Texture, before: T.Matrix4, after: T.Matrix4, cut: boolean) {

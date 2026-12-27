@@ -102,6 +102,18 @@ export class Buoyancy {
       }
     }
   }
+  /** At the end of its line, the mooring calls it back like a spring. */
+  private hold(b: Body, h: number) {
+    if (!b.mooring) return;
+    const [x, z, length] = b.mooring,
+      dx = b.x - x,
+      dz = b.z - z,
+      d = Math.hypot(dx, dz),
+      over = d - length;
+    if (over <= 0) return;
+    b.vx -= (dx / d) * over * 2.2 * h;
+    b.vz -= (dz / d) * over * 2.2 * h;
+  }
   private move(b: Body, h: number) {
     const friction = Math.exp(-h * (0.42 + Math.hypot(b.vx, b.vz) * 1.6));
     b.vx *= friction;
@@ -182,6 +194,7 @@ export class Buoyancy {
       for (const b of bodies) {
         this.drift(b, t, h);
         if (wader.inWater) this.flee(b, wader, h);
+        this.hold(b, h);
         this.move(b, h);
       }
       bodies.forEach((a, i) => {

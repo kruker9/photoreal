@@ -37,8 +37,11 @@ export interface Draw {
 const LIGHTER = [7, 24];
 /** Moving part placed in the world. */
 export class Mover {
-  /** Current placement. */
+  /** Current placement: of the part, or of its first copy. */
   readonly matrix = new T.Matrix4();
+  /** Placement of every copy. */
+  private places: T.Matrix4[];
+  private spread = new T.Box3();
   private version = 0;
   constructor(
     readonly piece: MovingPart,
@@ -47,30 +50,52 @@ export class Mover {
     private sphere: T.Sphere,
     private notify: (m: Mover) => void,
   ) {
-    this.follow();
+    this.places = (piece.copies ?? [0]).map((_, i) => (i ? new T.Matrix4() : this.matrix));
+    this.places.forEach((_, i) => this.follow(i));
   }
-  /** Middle of the part at its current placement. */
+  /** Middle of the part, or of one copy, at its current placement. */
+  private middle(copy: number, v = new T.Vector3()) {
+    return v.copy(this.sphere.center).applyMatrix4(this.places[copy]);
+  }
   get center() {
-    return this.sphere.center.clone().applyMatrix4(this.matrix);
+    return this.middle(0);
   }
-  private follow() {
+  private follow(copy: number) {
     for (const { o, e } of this.meshes) {
-      o.setMatrixAt(0, this.matrix);
+      o.setMatrixAt(copy, this.places[copy]);
       o.instanceMatrix.needsUpdate = true;
+      if (this.places.length > 1) continue;
       o.boundingSphere!.copy(this.sphere).applyMatrix4(this.matrix);
       e.center.copy(o.boundingSphere!.center);
     }
   }
-  /** Moves the part; shadows, light and reflections follow. */
-  place(m: T.Matrix4) {
-    this.matrix.copy(m);
-    this.follow();
+  /** Moves the part, or one of its copies; shadows, light and reflections follow. */
+  place(m: T.Matrix4, copy = 0) {
+    this.places[copy].copy(m);
+    this.follow(copy);
     this.notify(this);
+  }
+  /** Nearest copy; the sphere that holds them all is redone on the way. */
+  private nearest(eye: T.Vector3) {
+    if (this.places.length < 2) return this.center.distanceTo(eye);
+    const v = new T.Vector3();
+    let d = 1e9;
+    this.spread.makeEmpty();
+    for (let i = 0; i < this.places.length; i++) {
+      this.spread.expandByPoint(this.middle(i, v));
+      d = Math.min(d, v.distanceTo(eye));
+    }
+    for (const { o, e } of this.meshes) {
+      const s = this.spread.getBoundingSphere(o.boundingSphere!);
+      s.radius += this.sphere.radius * 1.2;
+      e.center.copy(s.center);
+    }
+    return d;
   }
   /** Shows the version that suits the distance, or the given one. */
   adapt(eye: T.Vector3, version?: number) {
-    if (!this.piece.lighter?.length) return;
-    const d = this.center.distanceTo(eye) / Math.max(0.1, this.sphere.radius),
+    if (!this.piece.lighter?.length && this.places.length < 2) return;
+    const d = this.nearest(eye) / Math.max(0.1, this.sphere.radius),
       k = version ?? LIGHTER.filter((x) => d > x).length;
     if (k === this.version) return;
     this.version = k;
@@ -149,8 +174,10 @@ export class Stage {
       const c = new T.Box3(),
         meshes = [...p.geos].map(([k, g]) => {
           const { m, d } = compiler.get(k, { mover: true }),
-            o = new T.InstancedMesh(g, m, 1),
+            tints = p.copies ?? [[1, 1, 1]],
+            o = new T.InstancedMesh(g, m, tints.length),
             versions = [g, ...(p.lighter ?? []).map((l) => l.get(k)!)];
+          o.instanceColor = new T.InstancedBufferAttribute(new Float32Array(tints.flat()), 3);
           o.boundingSphere = new T.Sphere();
           if (!g.boundingBox) g.computeBoundingBox();
           c.union(g.boundingBox!);

@@ -1,6 +1,8 @@
+import * as T from 'three';
 import type { Lamp, TimeOfDay, Uniforms, V3 } from '../level';
 import { smoothstep } from './hour';
 
+const place = new T.Vector3();
 /** Share of a lamp that burns at this hour. */
 const burning = ({ lit = 'always', power = 1 }: Lamp, { elevation, night }: TimeOfDay) =>
   power *
@@ -11,9 +13,18 @@ const burning = ({ lit = 'always', power = 1 }: Lamp, { elevation, night }: Time
  * shadows included. At night the eye opens: a flame then counts half as much and pulls less towards orange, or it
  * would tint the whole room.
  */
-export function burn(lamps: readonly Lamp[], { uPtP, uPtC }: Uniforms, time: number, now: TimeOfDay) {
+export function burn(
+  lamps: readonly Lamp[],
+  { uPtP, uPtC }: Uniforms,
+  time: number,
+  now: TimeOfDay,
+  /** Where the moving parts are. */
+  parts: ReadonlyMap<string, { matrix: T.Matrix4 }>,
+) {
   lamps.forEach((l, i) => {
-    const { position: p, color: c, range, flicker = 0.5 } = l,
+    const { color: c, range, flicker = 0.5 } = l,
+      carrier = l.follows && parts.get(l.follows),
+      p = carrier ? place.fromArray(l.position).applyMatrix4(carrier.matrix).toArray() : l.position,
       t = time + i * 17.3,
       slow = Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1),
       fast = Math.sin(t * 23.3) * 0.5 + Math.sin(t * 41.7) * 0.35,

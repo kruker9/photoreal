@@ -64,6 +64,11 @@ export interface Hooks {
   box?: string;
   /** int water(vec3 p): 0 no water here, 1 calm pool, 2 open water. Inside the sheet itself, WATER_SHEET is defined. */
   water?: string;
+  /**
+   * float threshold(vec3 p): metres from p to the opening where the pool meets the open water, negative on the side of
+   * the open water. The colour of one passes into the other there, instead of changing along a line.
+   */
+  threshold?: string;
   /** float air(vec3 p): density of the dust indoors, 1 by default. */
   air?: string;
   /** float wind(vec3 p): strength of the wind on plants, 1 when sheltered. */
@@ -191,11 +196,19 @@ export interface MovingPart {
   light?: boolean;
   /** Two lighter versions, with the same materials: for the part seen beyond 7, then 24 times its radius. */
   lighter?: Map<string, T.BufferGeometry>[];
+  /**
+   * Many copies in a single draw call, such as lanterns set afloat on a lake: the tint of each. They are moved one by
+   * one with place(matrix, copy). For small, slow things: the velocity of each copy is not drawn.
+   */
+  copies?: readonly V3[];
 }
 
 /** A candle, a lantern, a stove: the engine lights it at its hour, makes it flicker and casts its shadows. */
 export interface Lamp {
+  /** In the level, or from the origin of the moving part it `follows`. */
   position: V3;
+  /** Moving part that carries it: a lantern on a boat, the bulb of a lift. */
+  follows?: string;
   /** Strength included: [2.4, 1.1, 0.4] for a storm lantern. */
   color: V3;
   /** Metres; negative: a fill light, with no halo, no shadow and no glint on the water. */
@@ -229,6 +242,8 @@ export interface Floating {
   sway: readonly [number, number];
   /** Radius of a ball, which rolls as it goes. */
   ball?: number;
+  /** Moored at [x, z] by a line of that length, in metres: free within it, called back beyond. */
+  mooring?: readonly [number, number, number];
 }
 export interface Floats {
   parts: Floating[];
@@ -311,6 +326,12 @@ export interface Grading {
   ceiling?: number;
   /** Outdoors, a photographer sets the exposure on the sun: share of that fixed exposure, and its value in stops. */
   fixed?: readonly [number, number];
+  /**
+   * With a fixed exposure, a wall in the shade that fills the view would look photographed at night: the exposure gives
+   * in, and the white balance follows the shade instead of the sun. Gain of red, green and blue there, [1.1, 0.97, 0.93]
+   * by default, and share applied, 0 to 1.
+   */
+  shade?: { balance?: V3; amount?: number };
   /** Local blending of the exposures (see `look.fusion`). */
   fusion?: V4;
   /** White balance: gain of red, green and blue. */
@@ -326,12 +347,6 @@ export interface Grading {
   tones?: {
     /** How much the browns are calmed, then the shadows. */
     browns: number;
-  /**
-   * With a fixed exposure, a wall in the shade that fills the view would look photographed at night: the exposure gives
-   * in, and the white balance follows the shade instead of the sun. Gain of red, green and blue there, [1.1, 0.97, 0.93]
-   * by default, and share applied, 0 to 1.
-   */
-  shade?: { balance?: V3; amount?: number };
     shadows: number;
     /** Share applied, 1 by default. */
     amount?: number;
@@ -348,6 +363,11 @@ export interface NightGrading {
   adaptation?: readonly [number, number];
   adaptationLit?: readonly [number, number];
   ceiling?: number;
+  /**
+   * A truly black room, without the flashlight: how many stops it asks for beyond the ceiling before the ceiling gives
+   * in, then how far it does. [1.4, 1.2] by default: its walls can still be guessed.
+   */
+  givesIn?: readonly [number, number];
   /** Exposure added, in stops. */
   bias?: number;
   /** Colour of what is too dark for the cones, and how far it goes there. */
@@ -363,11 +383,6 @@ export interface NightGrading {
   lift?: V3;
   lights?: V3;
   /** Brightness where the lights begin. */
-  /**
-   * A truly black room, without the flashlight: how many stops it asks for beyond the ceiling before the ceiling gives
-   * in, then how far it does. [1.4, 1.2] by default: its walls can still be guessed.
-   */
-  givesIn?: readonly [number, number];
   knee?: number;
   saturation?: number;
   contrast?: number;

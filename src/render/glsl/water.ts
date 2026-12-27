@@ -114,7 +114,7 @@ void main() {
   }
   for (int i = 0; i < 8; i++) {
     vec3 pc = uPtC[i];
-    if (pc.r <= 0. || uPtP[i].w < 0. || uPtP[i].y < uWaterY) continue;
+    if (pc.r <= 0. || uPtP[i].w < 0. || uPtP[i].y < uWaterY || (uVeiled >> i & 1) == 1) continue;
     float k = ball(R, uPtP[i].xyz - vW, .05, wR);
     if (k > 0.) {
       vec3 l = uPtP[i].xyz - vW;
@@ -133,7 +133,7 @@ void main() {
   vec3 E = giE(vW, vec3(0., 1., 0.), vec3(0., 1., 0.)) + uSunCol * sh * max(uSunDir.y, 0.) / PI;
   vec3 fc = vec3(.13, .115, .07) * E;
   float a = mix(F, 1., film);
-  vec3 c = r * F * (1. - film) + (fc * film + sp * (1. - film)) * (lake ? uOutdoorExposure : uIndoorExposure);
+  vec3 c = r * F * (1. - film) + (fc * film + sp * (1. - film)) * (lake ? uOutdoorExposure : drownedExposure(vW));
   // the deep lake: offshore, the bottom is no longer visible, only the colour of the water lit by the sky
   if (lake) {
     // offshore or at a grazing angle. vC.x: depth

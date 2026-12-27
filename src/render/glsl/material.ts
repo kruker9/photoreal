@@ -29,6 +29,7 @@ struct S {
   float film; // damp floor: how much of the windows it mirrors
   vec3 tr;
   float spec;
+  vec3 glow; // light given off by the material itself, whatever the exposure of its room
 };
 float gAl = 1.; // cover of a paint layer over its support
 float gMic = 1.; // share of the sun that passes between reliefs finer than the shadow map
@@ -65,6 +66,7 @@ S surface() {
   s.film = 0.;
   s.tr = vec3(0.);
   s.spec = 1.;
+  s.glow = vec3(0.);
   s.alb = vC;
   vec4 a, b;
 ${surface}
@@ -248,9 +250,10 @@ void main() {
     ind += dif * uBounceCol * sat(dot(N, b) * .8 + .2) * sat(dot(uBounceN, -b) + .04) / (bd + .35);
   }
   // fires and lanterns
+  bool glows = s.glow.r > 0.;
   for (int i = 0; i < 8; i++) {
     vec3 pc = uPtC[i];
-    if (pc.r <= 0.) continue;
+    if (pc.r <= 0. || glows && (uVeiled >> i & 1) == 1) continue;
     vec3 l = uPtP[i].xyz - vW;
     float d2 = dot(l, l);
     if (d2 > uPtP[i].w * uPtP[i].w) continue;
@@ -322,10 +325,11 @@ void main() {
     col += vC * uBulb * (.3 + .7 * f * f);
   }
   if (under && uRefl < .5) {
-    float path = dep / max(V.y, .12);
-    vec3 T = exp(-WATER_VIEW[body] * min(path, WATER_LOOK[body].x));
-    vec3 scat = WATER_COLOUR[body] * giRaw(vec3(vW.x, uWaterY + .4, vW.z),
-      vec3(0., 1., 0.), 1.);
+    float path = dep / max(V.y, .12), open_ = smoothstep(2.9, -2.1, threshold(vW));
+    vec3 T = exp(-mix(WATER_VIEW[0], WATER_VIEW[1], open_)
+      * min(path, mix(WATER_LOOK[0].x, WATER_LOOK[1].x, open_ * open_)));
+    vec3 scat = mix(WATER_COLOUR[0], WATER_COLOUR[1], open_)
+      * giRaw(vec3(vW.x, uWaterY + .4, vW.z), vec3(0., 1., 0.), 1.);
     col = col * T + scat * (1. - T) * 1.4;
   }
   float il = lum(ind) + lum(is) * (1. - s.wet) * .6;
@@ -335,7 +339,8 @@ void main() {
   if (zv == 0) {
     col = mist(col, vW);
     col *= uOutdoorExposure;
-  } else col *= pane ? uOutdoorExposure : uIndoorExposure;
+  } else col *= pane ? uOutdoorExposure : under ? drownedExposure(vW) : uIndoorExposure;
+  col += s.glow;
   oCol = vec4(max(col, 0.), sat(il / (lum(col) + 1e-5)));
 #ifdef DECAL
   oCol.a = gAl;

@@ -59,16 +59,17 @@ const terracotta: Recipe = {
 };
 ```
 
-| Field of `s` | Meaning                                   |
-| ------------ | ----------------------------------------- |
-| `alb`        | colour, linear                            |
-| `n`          | normal; build it with `tn(xy)`            |
-| `ro`, `me`   | roughness, metal, 0 to 1                  |
-| `ao`         | cavities, 1 open                          |
-| `wet`        | film of water, 0 to 1: becomes a mirror   |
-| `film`       | dampness that mirrors the windows, 0 to 1 |
-| `tr`         | light passing through (leaves)            |
-| `spec`       | strength of the highlight                 |
+| Field of `s` | Meaning                                               |
+| ------------ | ----------------------------------------------------- |
+| `alb`        | colour, linear                                        |
+| `n`          | normal; build it with `tn(xy)`                        |
+| `ro`, `me`   | roughness, metal, 0 to 1                              |
+| `ao`         | cavities, 1 open                                      |
+| `wet`        | film of water, 0 to 1: becomes a mirror               |
+| `film`       | dampness that mirrors the windows, 0 to 1             |
+| `tr`         | light passing through (leaves)                        |
+| `spec`       | strength of the highlight                             |
+| `glow`       | light it gives off, whatever the exposure of its room |
 
 | Available                    | What it gives                                                       |
 | ---------------------------- | ------------------------------------------------------------------- |

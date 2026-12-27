@@ -37,6 +37,7 @@ uniform float uCapN;
 uniform vec4 uRip[8];
 uniform sampler2D uNoise;
 uniform vec4 uPtP[8];
+uniform int uVeiled; // one bit per point light: behind paper or frosted glass
 uniform vec3 uPtC[8];
 uniform float uBulb;
 // fires and lanterns: position + range (negative: no halo in the air and no body shadow), colour; glare of the bulbs
@@ -412,6 +413,11 @@ float bodySun(vec3 p, vec3 n, vec2 px) {
     s += step(z, textureLod(uBodySh, q.xy + vec2(cos(t), sin(t)) * sqrt(f) * pen, 0.).r);
   }
   return s / 12.;
+}
+// The rooms seen from outside are exposed on their own: under water that correction fades out over the thirteen metres
+// before the opening, otherwise the bottom of the pool ends there on a bright edge
+float drownedExposure(vec3 p) {
+  return mix(1., uIndoorExposure, smoothstep(0., 13.4, threshold(p)));
 }
 // Reads a mirror at u, moved by d by the relief of the surface. The move shrinks near the edges: beyond them, the last
 // pixel would stretch into a stripe.

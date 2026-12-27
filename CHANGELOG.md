@@ -44,6 +44,9 @@ What changes for someone making a game with the engine. The format follows [Keep
 - `engine.guide(steps)`: a guided tour. The player walks from step to step as in play, footsteps and water included; each step can turn the head, wait, bring an hour, light the flashlight or call your code.
 - What the hand can reach: `engine.player.within(points, reach)` finds the lantern to light or the drawer to open.
 - Thin roofs and floors: the hooks `probeZone`, `inward`, `underFloor` and `covered` keep the light from leaking through boards and slates thinner than the grid of the indirect light or than the shadow map.
+- Lanterns afloat: a lamp that `follows` a moving part, `mooring` for what floats, `copies` of a moving part in a single draw call, `veiled` for a flame behind paper.
+- Recipes: `s.glow`, the light a surface gives off, seen the same from a dark room and from outdoors.
+- Water: the `threshold` hook blends the pool into the open water where they meet, and the bottom no longer ends on a bright edge when a room is seen from outside.
 
 ### Changed
 

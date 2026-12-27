@@ -125,6 +125,13 @@ export interface LampBody {
   clearance?: number;
   /** Storm lantern: direction of its two posts, in radians. Its hat and its base cast their shadow too. */
   posts?: number;
+  /**
+   * Paper or frosted glass around the flame: no sharp glint on the water, and what gives off its own light (`s.glow` in
+   * a recipe) is not lit by it a second time.
+   */
+  veiled?: boolean;
+  /** How far the light may move before its shadows are drawn again, 0.02 m by default. More for a lantern adrift. */
+  slack?: number;
   /** Closed stove: its light only leaves through a window with glazing bars. */
   window?: {
     /** Horizontal unit vector. */
@@ -188,6 +195,8 @@ export class Lamps {
   }
   shape(i: number, body: LampBody) {
     if (this.bodies[i] === body) return;
+    const { uVeiled } = this.G;
+    uVeiled.value = body.veiled ? uVeiled.value | (1 << i) : uVeiled.value & ~(1 << i);
     this.bodies[i] = body;
     this.keys[i] = JSON.stringify(body);
   }
@@ -206,7 +215,7 @@ export class Lamps {
       if (C[i].x <= 0 || range <= 0) continue;
       const at = new T.Vector3(x, y, z);
       // a flame flickers by a few millimetres: its shadows follow without being redone
-      if (l && l.range === range && l.body === body && l.at.distanceTo(at) < 0.02) continue;
+      if (l && l.range === range && l.body === body && l.at.distanceTo(at) < (this.bodies[i].slack ?? 0.02)) continue;
       this.render(stage, i, (this.done[i] = { at, range, body }));
       if (!all) return;
     }

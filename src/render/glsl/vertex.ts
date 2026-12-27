@@ -21,6 +21,7 @@ attribute vec3 position, normal;
 attribute vec2 uv;
 #ifdef USE_INSTANCING
 attribute mat4 instanceMatrix;
+attribute vec3 instanceColor;
 #endif
 `;
 export const FRAGMENT_HEAD = /* glsl */ `
@@ -100,6 +101,7 @@ void main() {
 #endif
 #ifdef USE_INSTANCING
   mat4 place = instanceMatrix;
+  vC *= instanceColor;
 #endif
 #if defined(COPIES) || defined(USE_INSTANCING)
   p = place * p;

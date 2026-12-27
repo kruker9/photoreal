@@ -250,9 +250,10 @@ export class Engine<L extends Level = Level> {
       if (isModest(this.gpuName)) this.quality.step = 3;
     }
     this.updateSky();
+    this.float(0);
     if (level.lamps) {
       level.lamps.forEach(({ body }, i) => body && shadows.lamps.shape(i, body));
-      burn(level.lamps, uniforms, 0, this.clock);
+      burn(level.lamps, uniforms, 0, this.clock, stage.movers);
     }
   }
 
@@ -317,7 +318,7 @@ export class Engine<L extends Level = Level> {
   private act(dt: number) {
     if (this.acting) return;
     this.acting = true;
-    if (this.level.lamps) burn(this.level.lamps, this.uniforms, this.time, this.clock);
+    if (this.level.lamps) burn(this.level.lamps, this.uniforms, this.time, this.clock, this.movers);
     // after a cut, the level reads the exposure of this image, not of the last one
     if (this.image.reset) this.tone(dt);
     this.level.onFrame?.(dt, this);
@@ -498,8 +499,8 @@ export class Engine<L extends Level = Level> {
     cam.updateMatrixWorld(true);
     const jittered = jitter(cam.projectionMatrix.clone(), image.frame, image.w, image.h);
 
-    this.act(dt);
     this.float(dt);
+    this.act(dt);
     stage.eye.copy(cam.position);
     for (const m of this.movers.values()) m.adapt(cam.position, this.rehearsed);
     body?.update(dt, player, cam, flashlight.lit, image.reset > 0 || !!o.test);
@@ -956,6 +957,7 @@ export async function createEngine<L extends Level>(
     uNoise: { value: noise.texture },
     uPtP: list(8, () => new T.Vector4(0, -50, 0, 1)),
     uPtC: list(8, () => new T.Vector3()),
+    uVeiled: f(0),
     uBulb: f(0),
     uWaves: v4(1.6, 1, 0.6, 1),
     uFri: { value: new T.Vector2(1.5, 1) },
