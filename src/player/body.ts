@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { download } from '../files';
 import type { Player } from './player';
 
 type Head = {
@@ -63,7 +64,7 @@ export class Body {
   private lastPitch = 0;
   private air = 0;
   static async load(url: string) {
-    return new Body(await (await fetch(url)).arrayBuffer());
+    return new Body(await download(url));
   }
   constructor(d: ArrayBuffer) {
     const n = new DataView(d).getUint32(0, true),

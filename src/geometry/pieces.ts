@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { download } from '../files';
 import type { V3 } from '../level';
 import { mat4 } from './builder';
 
@@ -6,7 +7,7 @@ import { mat4 } from './builder';
 export type Piece = { n: string; mask: number; mean: V3; size: V3; geo: T.BufferGeometry };
 export type Pieces = Map<string, Piece>;
 export async function loadPieces(url: string, out: Pieces = new Map()): Promise<Pieces> {
-  const d = await (await fetch(url)).arrayBuffer(),
+  const d = await download(url),
     n = new DataView(d).getUint32(0, true),
     h = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, n))),
     o = 4 + n;

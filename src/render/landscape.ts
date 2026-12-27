@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { download } from '../files';
 import type { CustomMesh, Uniforms } from '../level';
 
 /**
@@ -23,7 +24,7 @@ const image = async (b: Blob, srgb: boolean, wrap: T.Wrapping, aniso = 8) => {
 /** Photographed sky (clouds) and tree atlas. */
 export type Landscape = { sky: T.Texture; treesC: T.Texture; treesN: T.Texture };
 export const loadLandscape = async (url: string): Promise<Landscape> => {
-  const d = await (await fetch(url)).arrayBuffer(),
+  const d = await download(url),
     h = new DataView(d).getUint32(0, true),
     t = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 4, h))) as Record<string, [number, number]>,
     b = (n: string) => new Blob([new Uint8Array(d, 4 + h + t[n][0], t[n][1])], { type: 'image/webp' });

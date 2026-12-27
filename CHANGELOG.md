@@ -13,6 +13,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Point lights cast shadows, soft with distance: `setLight` needs nothing more. `clearance` leaves out the body of the lantern itself.
 - `look.dampness`: wet floors, darker and glossier, with wider puddles.
 - Blue hour: after sunset the sky turns deep blue, fills the shadows, and the eye opens. `evening: 0` in the grading keeps the daytime response. `engine.celestial.elevation(hour)` gives the height of the sun.
+- Binary files of a level may be gzipped, whatever the web server: the engine recognises them. `download` does the same for your own files.
 
 ### Changed
 
