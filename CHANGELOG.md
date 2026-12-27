@@ -48,6 +48,7 @@ What changes for someone making a game with the engine. The format follows [Keep
 - Recipes: `s.glow`, the light a surface gives off, seen the same from a dark room and from outdoors.
 - Water: the `threshold` hook blends the pool into the open water where they meet, and the bottom no longer ends on a bright edge when a room is seen from outside.
 - `level.scenes`: the scenes a level renders itself, compiled with the rest during the loading.
+- Shorter first launch: `tools/programs.js` writes down the programs of a finished game, and `programs` gives that list to the engine, which compiles them from the first second, while the level is still being built.
 
 ### Changed
 

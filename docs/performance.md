@@ -25,4 +25,25 @@ At creation, `rays` sets the rays per probe (192) and `textures` the scans to lo
 - Triangles cost about 0.6 ms per million on a laptop RTX 5070. Provide lighter versions (`lod`) for repeated objects.
 - Planar mirrors draw the scene again. List only the cells that matter in `mirrors`, and say when they are out of sight.
 - Indirect light costs the same whatever the number of triangles on screen. It depends on the number of probes relit per frame.
-- Shaders compile on first launch, for several seconds. The browser then caches them.
+
+## The first launch
+
+Shaders compile on first launch, then the browser keeps them. On Windows this takes longer than all the rest: one or two seconds for each program that draws a scene, whatever the graphics card.
+
+The engine compiles in parallel, while the scene is built and the images arrive. It can start sooner, from the first second, if you give it the list of the programs of your game:
+
+```
+npm run build && npx vite preview &
+node node_modules/photoreal-engine/tools/programs.js http://localhost:4173/ dist/programs.bin
+```
+
+```ts
+createEngine(level, { canvas, programs: './programs.bin' });
+```
+
+- The tool opens the built game in Chrome, without a graphics card and without drawing anything, and writes the list next to it. It takes less than a minute.
+- Run it again after every build. A list that no longer matches is ignored, with a warning in the console: the game still starts, no faster than without it.
+- One list per level, if a page can open several. Record each one at its own address.
+- It serves browsers built on Chromium. The others ignore it.
+
+Fewer materials help just as much: up to six recipes share a program, so a level that uses 12 recipes on ordinary surfaces compiles far less than one with 30.

@@ -9,6 +9,7 @@ import { Player } from './player/player';
 import { Flashlight, type Carrier } from './player/flashlight';
 import type { Box, Level, Moment, TimeOfDay, Uniforms, V3 } from './level';
 import { MaterialCompiler, usedScans } from './materials/compiler';
+import { PreparedPrograms } from './materials/prepared';
 import { Benchmark } from './benchmark';
 import { cardName, isModest } from './device';
 import { Quality, type Smoothness } from './quality';
@@ -74,6 +75,11 @@ export interface Options {
   textures?: Detail;
   /** Side of the scans on the graphics card, in pixels. */
   scans?: number;
+  /**
+   * Address of the list written by tools/programs.js: the programs of this game, compiled while the level is still
+   * being built. The first launch is shorter, on Windows above all.
+   */
+  programs?: string;
   /** Reports shader errors (slower to load). */
   checkShaders?: boolean;
   /** Measuring flags added to every material: HOLE (carved wall), ALB (colours without light). */
@@ -904,6 +910,8 @@ export async function createEngine<L extends Level>(
   r.info.autoReset = false;
   r.debug.checkShaderErrors = test || !!o.checkShaders;
   for (const x of ['OES_texture_float_linear', 'EXT_color_buffer_float']) r.getContext().getExtension(x);
+  const prepared = o.programs && !test && PreparedPrograms.useful ? new PreparedPrograms(r) : null,
+    programs = prepared?.start(o.programs!).catch((e) => console.warn('programs:', e));
 
   await progress('building the level', 0.12);
   const noise = createNoise(r),
@@ -1012,7 +1020,8 @@ export async function createEngine<L extends Level>(
       props ?? null,
       names,
       o.flags,
-      r.capabilities.maxTextures,
+      // as many as every graphics card has: the programs are the same everywhere
+      Math.min(16, r.capabilities.maxTextures),
       r.extensions.has('WEBGL_multi_draw'),
     ),
     clouds = new T.Vector3(),
@@ -1032,6 +1041,7 @@ export async function createEngine<L extends Level>(
     );
     probes.rt3.textures.forEach((t, i) => (G[['uGI0', 'uGI1', 'uGI2', 'uGIP'][i]].value = t));
   }
+  await programs;
   // what the indirect light needs, first in the queue. A check compiles only what it draws
   const ahead: Promise<unknown>[] = [];
   if (!test) {
@@ -1097,6 +1107,8 @@ export async function createEngine<L extends Level>(
     Promise.all(ahead),
     Promise.all([images, warmer.done((k) => o.onProgress?.('compiling materials', 0.4 + k * 0.4))]),
   );
+  prepared?.stop();
   await progress('ready', 1);
+  performance.mark('photoreal:ready');
   return engine;
 }
