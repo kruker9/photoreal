@@ -85,7 +85,7 @@ vec3 stars(vec3 d) {
 }
 void main() {
   vec3 d = normalize(vW);
-  vec3 c = clearSky(d);
+  vec3 c = airSky(d);
   float el = asin(clamp(d.y, 0., 1.)) * 57.29578, day = (1. - uNight) * smoothstep(.02, .4, uSunDir.y), veil = 0.;
   c *= mix(vec3(1.), vec3(.66, .9, 1.16), uAir.z * day * smoothstep(-.02, .5, d.y));
   if (el > .8) {
@@ -93,14 +93,29 @@ void main() {
     vec2 gx = dFdx(u), gy = dFdy(u);
     gx.x -= round(gx.x);
     gy.x -= round(gy.x);
-    vec4 n = textureGrad(uClouds, u, gx, gy);
-    float a = n.r * smoothstep(1.2, 6., el) * uNu.z, k = clamp(n.g / max(1. - n.g, .12), 0., 3.) * .62,
+    // a photograph of the whole sky has ten pixels per degree, the screen thirty: small billows take over from there
+    vec2 q = d.xz / (d.y + .35) + uTime * uNu.y * 6.28;
+    vec4 b1 = texture(uNoise, q * .7), b2 = texture(uNoise, q * 2.1 + .37);
+    vec2 roll = (b1.rg - .5) * .6 + (b2.gb - .5) * .4;
+    vec4 n = textureGrad(uClouds, u + roll * vec2(.0022, .010), gx, gy);
+    float fray = dot(vec4(b1.b, b2.r, b2.g, texture(uNoise, q * 5.3 + .11).r), vec4(.3, .3, .2, .2)) - .5;
+    n.r = clamp(n.r + fray * 2.2 * n.r * (1. - n.r), 0., 1.);
+    n.g *= 1. + fray * .9 * (1. - .5 * n.r);
+    float a = n.r * smoothstep(1.2, 6., el) * uNu.z, k = pow(clamp(n.g / max(1. - n.g, .12), 0., 3.) * .62, mix(1., 1.35, day)),
       m = max(dot(d, uSunDir), 0.);
+    // the sun lights the level all day long: the clouds open around it, frayed, and never hide it
+    a *= mix(1., smoothstep(.6, 11., length(d - uSunDir) * 57.3 + 9. * (textureLod(uNoise, d.xz * 3.1, 1.).r - .5)),
+      .96 * day);
     // cloud: ambient sky below, sun above, thin edges that catch fire near the sun
     vec3 am = mix(uSkyHor, uSkyZen, .45) * (.42 + .36 * k) * mix(mix(1., uAir.y, day), .75, uNight),
       so = uNua * k * mix(1., uAir.x, day) * (.055 + .05 * pow(m, 3.) + .30 * pow(m, 18.) * (1. - .72 * a) + .9 * pow(m, 160.) * (1. - a));
     c = mix(c, am + so, a);
     veil = a;
+  }
+  if (uNight < .5) {
+    // true size of the sun, 0.53 degrees, darker towards its edge. Far too bright for any exposure
+    float x = length(d - uSunDir) / .00465, e = max(fwidth(x), 1e-3);
+    c += uSunCol * 150. * (.4 + .6 * sqrt(max(1. - x * x, 0.))) * smoothstep(1. + e, 1. - e, x) * pow(1. - veil, 3.);
   }
   if (uNight > .01) c += stars(d) * uNight * pow(1. - veil, 5.);
   // seen from a room, the sky escapes the warmth given to the indoors
@@ -155,10 +170,28 @@ void main() {
 `;
 const THRESHOLD = /* glsl */ `
 uniform sampler2D uTreeC;
-float al(vec2 u) {
+// Seen from close, a pixel of the picture covers several on the screen and the foliage would melt: leaves drawn at its
+// scale take over. x: height in the nearest leaf, y: its chance, z: how much they count
+vec3 leaf(vec2 u) {
+  vec2 s = vec2(textureSize(uTreeC, 0)), d = fwidth(u) * s, p = u * s * .55, i = floor(p);
+  float near = smoothstep(.75, .3, max(d.x, d.y));
+  vec3 best = vec3(0., .5, near);
+  if (near > 0.) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = i + vec2(x, y);
+    vec3 h = fract(sin(vec3(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)), dot(g, vec2(419.2, 371.9)))) * 43758.5453);
+    float a = h.z * 6.2831853, c = cos(a), n = sin(a);
+    vec2 q = p - g - .15 - .7 * h.xy;
+    q = vec2(c * q.x + n * q.y, c * q.y - n * q.x);
+    float k = 1. - length(vec2(q.x, q.y * (2.1 + 1.2 * abs(q.x)))) * 1.25;
+    if (k > best.x) best.xy = vec2(k, fract(h.z * 7.13 + h.x));
+  }
+  return best;
+}
+float al(vec2 u, vec3 f) {
   vec2 d = fwidth(u) * vec2(textureSize(uTreeC, 0));
   float l = max(0., log2(max(d.x, d.y)));
-  return texture(uTreeC, u, -.5).a - .44 / (1. + .30 * l);
+  float t = texture(uTreeC, u, -.5).a;
+  return t + (f.x - .3) * 1.1 * f.z * smoothstep(.04, .3, t) - .44 / (1. + .30 * l);
 }
 `;
 const TREE_DEPTH = /* glsl */ `
@@ -166,7 +199,7 @@ precision highp float;
 in vec2 vU;
 out highp vec4 o;
 ${THRESHOLD}void main() {
-  if (al(vU) < 0.) discard;
+  if (al(vU, leaf(vU)) < 0.) discard;
   o = vec4(1.);
 }
 `;
@@ -181,7 +214,8 @@ flat in vec3 vI, vX, vS; // vS: height of the sunlight above the middle of the t
 in vec2 vH; // height in the image, share of the sky left by the neighbours
 uniform sampler2D uTreeN, uTreeO;
 void main() {
-  if (al(vU) < 0.) discard;
+  vec3 near = leaf(vU);
+  if (al(vU, near) < 0.) discard;
   vec4 c = texture(uTreeC, vU, -.5), q = texture(uTreeN, vU, -.5), o = max(texture(uTreeO, vU, -.5), .004);
   vec2 xy = q.xy * 2. - 1.;
   vec3 T = vec3(vX.x, 0., vX.y), Rr = vec3(vX.y, 0., -vX.x) * vX.z;
@@ -189,6 +223,7 @@ void main() {
   float fe = q.w;
   vec3 a = c.rgb * .25 * mix(vec3(1.), mix(vec3(.94, .99, 1.02), vec3(1.14, 1.03, .78), vI.x), fe) * vI.y;
   a = mix(vec3(lum(a)), a, .95);
+  a *= mix(1., (.45 + 1.1 * near.x) * (.7 + .6 * near.y), near.z * fe);
   vec3 V = normalize(cameraPosition - vW);
   float nl = dot(n, uSunDir), ds = max(dot(-V, uSunDir), 0.);
   // the tree shades itself: share of the light that crosses its leaves to this point, measured once in five directions

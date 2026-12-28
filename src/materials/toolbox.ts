@@ -1,7 +1,9 @@
 /** Toolbox for recipes: reading scans, blends, relief, fine shadows, chips, puddles, dust. */
 export const TOOLBOX = /* glsl */ `
 // S_<name>: layer of the scan <name>, replaced with its number when the material is built
-const float LB = -.75;
+// finer than the size on screen asks for: the images that follow each other smooth it. More so when fewer pixels are drawn
+uniform float uFiner;
+#define LB uFiner
 void setTex0(float l, vec2 uv, out vec4 a, out vec4 b) {
   a = texture(uSetA, vec3(uv, l));
   b = texture(uSetB, vec3(uv, l));
