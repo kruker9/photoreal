@@ -11,6 +11,7 @@ export { type Quality, type Smoothness } from './quality';
 export { download } from './files';
 export type { Mover } from './render/stage';
 export type { Noise } from './render/textures';
+export { photographic, outdoorStops } from './render/photographic';
 export { Celestial, type SunPath } from './render/celestial';
 export { horizons, type HorizonOptions } from './geometry/forest';
 export {

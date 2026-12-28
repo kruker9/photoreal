@@ -4,6 +4,31 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+The light of a photograph, for every level: a preset holds what was tuned scene by scene, and the image costs fewer pixels.
+
+### Added
+
+- `photographic(moment, own)`: the look of a well-taken photograph from dawn to night, now the default of a level without `grading`. A level calls it from its own `grading` to change only what depends on it.
+- `held` in the grading: the outdoors keep one exposure wherever they are seen from, through a door or from the lawn, and a room finds its own without them. Neither the way to the door nor the flashlight changes the daylight any more.
+
+### Changed
+
+- With `settings.scale` below 1, the image is rebuilt at the size of the screen from the images before it, each shifted by a fraction of a pixel. At 0.67, less than half the pixels are drawn and the difference is hard to see. Automatic quality uses it too.
+- The sun has its true size, half a degree, with a halo and an irregular glare. The clouds open around it, and stay sharp at the size of the screen.
+- The flashlight lives with the player: it swings with each step, more when running, and follows the eyes a little late. Its beam fades towards its edge, and what it lights up close no longer burns. Running takes 180 steps per minute, no longer 229. On a moonlit night outdoors, it lights the way as well as in a room.
+- Outdoors by day, the exposure opens when shade fills the view.
+- Scanned props are dirtier: runs, stains, and dust on what faces up.
+- Trees and bushes of a forest keep leaves of the right size when seen from close, instead of melting.
+- Where a pool meets the open water, the exposure of the drowned bottom changes over ten metres, no longer along a line.
+- While `freeView` is set, the plants, the level of detail and the hooks of the level follow that camera, no longer the player.
+
+### Fixed
+
+- The whole image moved by up to half a pixel from one image to the next, which blurred it and made fine details crawl.
+- Details thinner than a pixel no longer turn into dark specks when nothing moves.
+- The beam of a flashlight just turned off stayed in the dark as a grey disc for half a second.
+- A view without anything lit up by the flashlight could leave the image black.
+
 ## [0.5.0] - 2026-12-27
 
 On an RTX card, the light, the reflections and the lamp shadows of every pixel are now found by rays.

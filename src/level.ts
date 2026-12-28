@@ -331,6 +331,12 @@ export interface Grading {
   outdoors?: number;
   indoors?: number;
   /**
+   * Exposure of the outdoors, in stops, wherever it is seen from: outside, or from a room through a door. A room then
+   * finds its own exposure without what shows through its openings, and neither the way to the door nor a flashlight
+   * changes the daylight. Replaces `outdoors` and `fixed`. About -2 for a sunny landscape, 2 under the moon.
+   */
+  held?: number;
+  /**
    * Exposure of the outdoors in the soft reflections of the rooms: 1 by default, as bright as it really is. When a wide
    * opening shows a sky far brighter than the room, leaves and damp stones sparkle with it: lower this value.
    */

@@ -14,7 +14,7 @@ tour: [{ name: 'Entrance', hour: 18, from: [0, 0, 3], to: [0, 0, -3], yaw: [0, 0
 
 ## Settings
 
-`engine.settings` can change at any time. `scale` has the most effect: 0.62 is fast, 1 is native. `reflections`, `air` and `occlusion` switch whole passes. `engine.resolution` sets the output width.
+`engine.settings` can change at any time. `scale` has the most effect: it is the share of the pixels drawn along each side. The image is then rebuilt at the size of the screen from the images before it, so 0.67 looks almost like 1 for less than half the pixels. `reflections`, `air` and `occlusion` switch whole passes. `engine.resolution` sets the output width.
 
 `quality: 'auto'` adjusts all this to the machine: see [In a web page](web-page.md).
 

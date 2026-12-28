@@ -166,9 +166,6 @@ void main() {
       if (i % 4 == 0) gi = giRaw(inward(p + D * dt * 1.5, .55), D, .3) * mix(uBg.x, uBg.y, uNight);
       li = (li + gi) * uIndoorExposure;
     } else li = (li + uSkyHor * mix(.05, .16 * mix(1., .3, uNight), uHaze)) * uOutdoorExposure;
-    // in front of the outdoors, the dust gets the same exposure as the outdoors
-    if (dh && !o) li *= mix(mix(.30, .52, uHaze), 1., uOutdoorExposure);
-
     if (uTorchCol.r > 0.) {
       vec3 l = uTorchPos - p;
       float d2 = dot(l, l);
@@ -178,6 +175,8 @@ void main() {
         li += uTorchCol * c * torchVis1(p) / (d2 + .6) * .055;
       }
     }
+    // in front of the outdoors, the dust gets the same exposure as the outdoors
+    if (dh && !o) li *= mix(mix(.18, .52, uHaze), 1., uOutdoorExposure);
     float a = den * dt;
     S += T * li * a;
     T *= exp(-a);
@@ -226,7 +225,8 @@ void main() {
 `;
 const TAA = /* glsl */ `
 uniform sampler2D tHist, tVel;
-uniform float uReset, uStill, uTravel; // uTravel: way of the camera since the previous image, in metres
+uniform vec2 uHp, uJit; // size of a pixel of the finished image; shift of this image, in pixels of the one drawn
+uniform float uReset, uStill, uBeam;
 vec3 yc(vec3 c) {
   return vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0., -.5)), dot(c, vec3(-.25, .5, -.25)));
 }
@@ -240,10 +240,10 @@ vec3 it(vec3 c) {
   return c / max(1. - max(c.r, max(c.g, c.b)), 1e-4);
 }
 vec3 hist(vec2 uv) {
-  vec2 s = uv / uPix, c = floor(s - .5) + .5, f = s - c, w0 = f * (-.5 + f * (1. - .5 * f)),
+  vec2 s = uv / uHp, c = floor(s - .5) + .5, f = s - c, w0 = f * (-.5 + f * (1. - .5 * f)),
     w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f),
     w12 = w1 + w2, o = w2 / w12;
-  vec2 a = (c - 1.) * uPix, b = (c + o) * uPix, e = (c + 2.) * uPix;
+  vec2 a = (c - 1.) * uHp, b = (c + o) * uHp, e = (c + 2.) * uHp;
   vec3 r = textureLod(tHist, vec2(b.x, a.y), 0.).rgb * w12.x * w0.y + textureLod(tHist, vec2(a.x, b.y), 0.).rgb * w0.x
     * w12.y + textureLod(tHist, b, 0.).rgb * w12.x * w12.y + textureLod(tHist, vec2(e.x, b.y), 0.).rgb * w3.x * w12.y
     +textureLod(tHist, vec2(b.x, e.y), 0.).rgb * w12.x * w3.y;
@@ -257,32 +257,40 @@ void main() {
     gl_FragColor = vec4(it(mix(tm(past.rgb), tm(textureLod(tCol, vUv, 0.).rgb), uStill)), past.a);
     return;
   }
+  // the finished image may have more pixels than the one drawn: each finds the nearest samples, wherever the shift of
+  // this image has put them
+  vec2 s = vUv / uPix - uJit, i0 = floor(s) + .5, at = i0 * uPix, off = i0 - s;
   vec3 m = vec3(0.), m2 = vec3(0.), c0 = vec3(0.);
+  float ws = 0.;
   float dm = 1.;
   vec2 dv = vec2(0.);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 o = vec2(x, y) * uPix;
-    vec3 c = yc(tm(textureLod(tCol, vUv + o, 0.).rgb));
-    if (x == 0 && y == 0) c0 = c;
+    vec3 c = yc(tm(textureLod(tCol, at + o, 0.).rgb));
+    vec2 l = off + vec2(x, y);
+    float w = exp(-2.3 * dot(l, l));
+    c0 += c * w;
+    ws += w;
     m += c;
     m2 += c * c;
-    float d = dep(vUv + o);
+    float d = dep(at + o);
     if (d < dm) {
       dm = d;
       dv = o;
     }
   }
+  c0 /= ws;
   m /= 9.;
   vec3 sd = sqrt(max(m2 / 9. - m * m, 0.));
-  vec4 q = uPVP * vec4(wpos(vUv + dv, dm), 1.);
-  vec2 pu = q.xy / q.w * .5 + .5 - dv;
-  vec4 bv = textureLod(tVel, vUv + dv, 0.);
+  vec4 q = uPVP * vec4(wpos(at + dv, dm), 1.);
+  vec2 pu = q.xy / q.w * .5 + .5 - (at + dv + uJit * uPix) + vUv;
+  vec4 bv = textureLod(tVel, at + dv, 0.);
   bool body = bv.b > .5;
   if (body) pu = vUv - bv.rg;
   vec2 vel = (vUv - pu) / uPix;
   float sp = length(vel);
   // kept in the opacity: the distance of the point, negative for something that moves
-  float z = -vpos(vUv + dv, dm).z, me = body ? -1e4 : z;
+  float z = -vpos(at + dv, dm).z, me = body ? -1e4 : z;
   if (uReset > .5 || q.w <= 0. || pu.x < 0. || pu.y < 0. || pu.x > 1. || pu.y > 1.) {
     gl_FragColor = vec4(it(cy(c0)), me);
     return;
@@ -291,24 +299,24 @@ void main() {
   // copies of it behind a buoy or a post one walks past, or a ghost outline behind the arms
   float bare = 0.;
   if (!body) {
-    float past = textureLod(tHist, pu, 0.).a, here = past / q.w, around = 0., k = q.w / max(z, 1e-3);
-    for (int i = 0; i < 4; i++) {
-      vec2 o = vec2(i < 2 ? -2. : 2., (i & 1) == 0 ? -2. : 2.) * uPix;
-      around = max(around, textureLod(tHist, pu + o, 0.).a / (-vpos(vUv + o, dep(vUv + o)).z * k));
-    }
-    // at rest, an edge that trembles by half a pixel uncovers nothing: the four neighbours must agree. On the move, the
-    // point alone is enough once both planes slide apart by more than a pixel
-    float r = mix(max(around, here), here,
-      smoothstep(.5, 1.5, uTravel * uP[0][0] * .5 / (uPix.x * max(past, .2))));
-    bare = max(smoothstep(.1, .8, -past * 1e-4), 1. - smoothstep(.75, .9, r));
+    float past = textureLod(tHist, pu, 0.).a, here = past / q.w;
+    // how far apart both planes slid since the previous image, in pixels. At rest nothing is uncovered: a reed or a mast
+    // finer than a pixel comes and goes with the shift of the image, and its past must stay
+    vec4 q1 = uPVP * vec4(mix(uCam, wpos(at + dv, dm), here), 1.);
+    float slid = length((q1.xy / max(q1.w, 1e-3) - q.xy / q.w) * .5 / uPix);
+    bare = max(smoothstep(.1, .8, -past * 1e-4), (1. - smoothstep(.75, .9, here)) * smoothstep(.5, 1.5, slid));
     c0 = mix(c0, m, .6 * bare);
   }
   vec3 h = yc(tm(hist(pu)));
   float g = mix(mix(1.6, 1.05, sat(sp * .15)), .6, bare);
-  vec3 e = sd * g + .0015 * (1. - bare), dl = h - m;
+  // how far an even surface may stray from its neighbours: with a flashlight, a share of its light only, or the beam that
+  // has left it would stay there as a grey disc
+  vec3 e = sd * g + min(.0015, uBeam > .5 ? .15 * m.x : 1.) * (1. - bare), dl = h - m;
   float t = max(max(abs(dl.x / e.x), abs(dl.y / e.y)), abs(dl.z / e.z));
   if (t > 1.) h = m + dl / t;
   float a = mix(mix(.055, body ? .2 : .13, sat(sp * .06)), .9, bare);
+  // a sample far from this pixel says little of it
+  a *= mix(1., clamp(1.35 * exp(-2.3 * dot(off, off)), .12, 1.), step(uHp.x * 1.02, uPix.x));
   gl_FragColor = vec4(it(cy(mix(h, c0, a))), me);
 }
 `;
@@ -348,14 +356,15 @@ void main() {
 }
 `;
 const EXPO = /* glsl */ `
-uniform sampler2D tLow, tPrev;
+uniform sampler2D tLow, tPrev, tFull;
 uniform vec2 uSunUv;
 uniform float uDt, uBias, uReset;
 uniform vec4 uEye;
 uniform vec3 uEyeB;
+uniform vec4 uHeld; // outdoors held at its own exposure: that exposure, how much the eye is outdoors, exposure in use, 0 or 1
 uniform vec2 uGive; // black room at night: stops beyond the ceiling before it gives in, and how far it does
 void main() {
-  float s = 0., w = 0., h1 = 0., h2 = 0.;
+  float s = 0., w = 0., h1 = 0., h2 = 0., so = 0., wo = 0., o1 = 0., o2 = 0.;
   vec2 rb = vec2(1e-4);
   for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) {
     vec2 u = (vec2(x, y) + .5) / vec2(16., 9.);
@@ -364,36 +373,72 @@ void main() {
     vec2 c = u - vec2(.5, .45);
     float k = exp(-dot(c, c) * 3.5);
     rb += o.rb * k / max(l, 1e-4);
+    if (uHeld.w > .5) {
+      // a room is exposed for itself: what shows through its openings does not count
+      float d = dep(u);
+      vec3 W = wpos(u, min(d, .99999));
+      if (d >= 1. || zone(W) == 0) {
+        l /= max(uOutdoorExposure, 1e-4);
+        so += log2(max(l, 1e-4)) * k;
+        wo += k;
+        if (d < 1.) {
+          o1 += min(l, 60.) * k;
+          o2 += min(l * l, 3600.) * k;
+        }
+        continue;
+      }
+      // still water mostly shows the outdoors too
+      if (W.y < uWaterY + .03 && water(W - vec3(0., .05, 0.)) > 0) k *= .1;
+    }
+    float b = min(l, 60.);
+    h1 += b * k;
+    h2 += b * b * k;
     l = min(l, 2.2);
-    h1 += l * k;
-    h2 += l * l * k;
     s += log2(max(l, 1e-4)) * k;
     w += k;
   }
+  w = max(w, 1e-4);
   float raw = -s / w * uEye.x - uEye.y,
     ev = clamp(raw, -3.2, uEye.z) + clamp(raw - uEye.z - uGive.x, 0., uGive.y);
   // a wall in the shade that fills the view: the fixed exposure gives in, and the white balance follows (blue channel)
   float shade = smoothstep(.4, 1.8, ev - uEyeB.y);
   ev = mix(ev, uEyeB.y, uEyeB.x * (1. - .55 * shade)) + uEye.w;
   // what the flashlight shows never burns
-  if (uEyeB.z >= 0.) ev = min(ev, mix(9., log2(.46 * h1 / max(h2, 1e-5)), uEyeB.z));
+  if (uEyeB.z >= 0.) ev = min(ev, mix(9., log2(.32 * max(h1, 1e-3) / max(h2, 1e-5)), uEyeB.z));
+  float room = ev, view = uHeld.x;
+  if (uHeld.w > .5) {
+    // outdoors, the eye barely gives in between a side in the sun and one in the shade, unless the shade fills the view
+    float open_ = -so / max(wo, 1e-4) * uEye.x - uEye.y;
+    if (wo > .5) view += (1. - uNight) * clamp((open_ - uHeld.x) * .72, -.3, 2.8);
+    // the flashlight only counts for what it shows out there
+    if (uEyeB.z >= 0.) view = min(view, mix(9., log2(.32 * max(o1, 1e-3) / max(o2, 1e-5)), uEyeB.z * uNight));
+    // a room, or from outside something of it that fills the view
+    float own = w / (w + wo);
+    room = mix(view, ev, smoothstep(0., .2, own) * (1. - uHeld.y * (1. - smoothstep(.5, .85, own))));
+    ev = uHeld.z;
+  }
+  if (gl_FragCoord.x > 1.) {
+    gl_FragColor = vec4(room, view, 0., 0.);
+    return;
+  }
   float f = 0.;
   if (uSunUv.x > -.1 && uSunUv.x < 1.1 && uSunUv.y > -.1 && uSunUv.y < 1.1) {
+    // share of the disc that shows, between the leaves and through the clouds
     for (int i = 0; i < 24; i++) {
-      float r = sqrt((float(i) + .5) / 24.) * .011, t = float(i) * 2.4;
+      float r = sqrt((float(i) + .5) / 24.) * .0022 * uP[1][1], t = float(i) * 2.4;
       vec2 u = uSunUv + vec2(cos(t) * uPix.x / uPix.y, sin(t)) * r;
-      f += (dep(u) >= 1. ? 1. : 0.) * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
+      f += sat(lum(textureLod(tFull, u, 0.).rgb) / max(lum(uSunCol) * uOutdoorExposure * 50., 1e-4))
+        * step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
     }
-    // behind a cloud, no star
-    f *= smoothstep(.8, 6., lum(textureLod(tLow, uSunUv, 0.).rgb) / max(lum(uSunCol) * uOutdoorExposure, 1e-4)) / 24.;
+    f /= 24.;
   }
-  vec4 p = textureLod(tPrev, vec2(.5), 0.);
+  vec4 p = textureLod(tPrev, vec2(.25, .5), 0.);
   float warmth = log2(rb.x / rb.y); // of the whole view, in stops of red over blue
   if (uReset > .5) {
     gl_FragColor = vec4(ev, f, shade, warmth);
     return;
   }
-  float k = 1. - exp(-uDt * (ev < p.r ? 2.6 : 1.1));
+  float k = uHeld.w > .5 ? 1. : 1. - exp(-uDt * (ev < p.r ? 2.6 : 1.1));
   gl_FragColor = vec4(mix(p.r, ev, k), mix(p.g, f, 1. - exp(-uDt * 14.)), mix(p.b, shade, 1. - exp(-uDt * 1.6)),
     mix(p.a, warmth, 1. - exp(-uDt * .9)));
 }
@@ -422,7 +467,7 @@ uniform vec4 uFu;
 uniform vec4 uEye;
 uniform float uBias, uExposure, uBlackRoom;
 void main() {
-  float ev = textureLod(tExpo, vec2(.5), 0.).r, l = lum(textureLod(tCol, vUv, 0.).rgb) * exp2(ev + uBias) * uExposure,
+  float ev = textureLod(tExpo, vec2(.25, .5), 0.).r, l = lum(textureLod(tCol, vUv, 0.).rgb) * exp2(ev + uBias) * uExposure,
     beyond = smoothstep(.07, .92, ev - uEye.z - uEye.w);
   gl_FragColor = vec4(dsp3(l * vec3(exp2(-uFu.x), 1., exp2(uFu.y + uBlackRoom * beyond))), 1.);
 }
@@ -488,7 +533,7 @@ float fus(vec2 uv, float l, float k_) {
   return inv(y) / max(l, 1e-5);
 }
 uniform sampler2D tBloom, tExpo, tLow, tVel;
-uniform vec2 uSunUv, uOut, uOs;
+uniform vec2 uSunUv, uOut, uOs, uHp;
 uniform float uBias, uLens, uBlur, uFade;
 // see tones.ts
 uniform vec4 uRods, uRodsB;
@@ -496,6 +541,7 @@ uniform vec4 uInShade; // white balance of a wall in the shade, share applied
 uniform vec3 uBalance, uShade, uLift, uLights, uGlare, uHigh, uSunlit, uBlack, uTones, uToneA, uToneB, uToneC;
 uniform vec2 uShoulder, uGamma, uSplit;
 uniform float uExposure, uFuse, uKnee, uSat, uCurve;
+uniform vec4 uHeld; // see EXPO
 uniform vec2 uAutoBalance;
 // last touch, on the displayed image: calmer browns, cool shadows, golden middle tones, lights almost white. A frank
 // colour, stained glass or paint, keeps its brilliance
@@ -531,10 +577,10 @@ vec3 sm(vec2 u) {
 }
 // bicubic resampling: the centre stays pixel for pixel, the edges keep their bite
 vec3 cub(vec2 uv) {
-  vec2 s = uv / uPix, c = floor(s - .5) + .5, f = s - c, w0 = f * (-.5 + f * (1. - .5 * f)),
+  vec2 s = uv / uHp, c = floor(s - .5) + .5, f = s - c, w0 = f * (-.5 + f * (1. - .5 * f)),
     w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f),
     w12 = w1 + w2, o = w2 / w12;
-  vec2 a = (c - 1.) * uPix, b = (c + o) * uPix, e = (c + 2.) * uPix;
+  vec2 a = (c - 1.) * uHp, b = (c + o) * uHp, e = (c + 2.) * uHp;
   vec3 m = sm(b), r = sm(vec2(b.x, a.y)) * w12.x * w0.y + sm(vec2(a.x, b.y)) * w0.x * w12.y + m * w12.x * w12.y
     +sm(vec2(e.x, b.y)) * w3.x * w12.y + sm(vec2(b.x, e.y)) * w12.x * w3.y;
   float w = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
@@ -567,24 +613,22 @@ void main() {
     c.b += sm(uv - ca).b - k.b;
     c = it(clamp(c, 0., .99995));
   }
-  vec4 ex = textureLod(tExpo, vec2(.5), 0.);
+  vec4 ex = textureLod(tExpo, vec2(.25, .5), 0.);
   float ev = exp2(ex.r + uBias);
   vec3 bl = textureLod(tBloom, uv, 0.).rgb;
   c = mix(c, bl, .045);
   // sun star and internal lens reflections
+  vec3 glare = vec3(0.);
   if (ex.g > .002) {
-    vec2 d = (uv - uSunUv) * uOs * vec2(asp, 1.);
-    float l = length(d), a = atan(d.y, d.x);
-    float st = 0.;
-    for (int i = 0; i < 7; i++) {
-      float b = a - .21 - float(i) * PI / 7.;
-      float w = abs(sin(b)) * l;
-      float len = .16 + .09 * fract(float(i) * .618 + .2);
-      st += exp(-w * w * 90000.) * exp(-l / len * 2.1) + .3 * exp(-w * w * 7200.) * exp(-l / len * 3.);
-    }
-    vec3 sc = uSunCol / max(lum(uSunCol), 1e-3);
-    vec3 fl = sc * (st * mix(1.4, .12, uNight) + .8 * exp(-l * l * mix(900., 2600., uNight)) + .09 * exp(-l * 8.));
-    c += fl * sqrt(ex.g) * mix(2.2, .55, uNight) / ev * .55;
+    // glare: light scattered inside the eye and the lens. It falls with the square of the angle, crossed by fine rays that
+    // no two directions share
+    vec2 d = (uv - uSunUv) * 114.6 / vec2(uP[0][0], uP[1][1]);
+    float t = length(d), a = atan(d.y, d.x) * .15915494,
+      rays = pow(textureLod(uNoise, vec2(a, .37), 0.).r, 3.) * 1.2
+        + pow(textureLod(uNoise, vec2(a * 4., .81), 0.).g, 5.) * 2.;
+    glare = uSunCol * uOutdoorExposure * ev * uExposure * ex.g * mix(1., .25, uNight)
+      * (.8 / (t * t + .5) * (1. + rays * 1.6 * smoothstep(.2, 1.2, t)) + .03 * exp(-t / 9.));
+    glare *= 1. + 6. * step(lum(uSunCol) * uOutdoorExposure * 40., lum(c));
   }
   // night vision: below the threshold of the cones, the eye loses colour and drifts towards blue
   if (uRods.w > .01) {
@@ -598,7 +642,16 @@ void main() {
   // under a light all of one colour, a camera catches up part of it: the blue comes back to the shadows
   float over = clamp(ex.a - uAutoBalance.x, 0., 2.) * uAutoBalance.y;
   c *= exp2(vec3(-.43, 0., .57) * over);
-  if (uFuse > 0.) c *= fus(uv, lum(c), uFuse);
+  float fuse = uFuse;
+  if (uHeld.w > .5 && uHeld.y < 1.) {
+    // the outdoors already has its own exposure: next to a dark room, it must not be lifted a second time
+    // What lies just behind a wall, slates seen through the gaps of a roof, still belongs to the room.
+    vec3 W = wpos(uv, min(dp, .99999));
+    float open_ = dp >= 1. || zone(W) == 0 && zone(W + normalize(uCam - W) * 1.5) == 0 ? 1.
+      : W.y < uWaterY + .1 ? 1. - smoothstep(0., 10., threshold(W)) : 0.;
+    fuse *= 1. - open_ * (1. - uHeld.y) * (1. - uNight);
+  }
+  if (fuse > 0.) c *= fus(uv, lum(c), fuse);
   // grading: cool shadows, warm lights
   c = mix(c * mix(uShade, vec3(1.), .9 * inShade) + uLift, c * uLights, smoothstep(.02, uKnee, lum(c)));
   c = mix(vec3(lum(c)), c, uSat);
@@ -615,6 +668,8 @@ void main() {
     c /= 1. + uHigh.z * max(0., l - .4);
     l = lum(c);
     c /= 1. + max(0., l - uShoulder.x) * uShoulder.y;
+    // the sun itself is never held back: it whitens whatever stands in front
+    c += glare;
   } // a sun patch seen from the shade keeps its texture and colour. Display curve: per colour (soft) mixed with the luminance curve, which keeps the golden tint of sun patches
   {
     float l = lum(c), f = film(vec3(l)).x;
@@ -733,12 +788,15 @@ export class Pipeline {
   fuE!: T.WebGLRenderTarget;
   fuW!: T.WebGLRenderTarget;
   fuA!: T.WebGLRenderTarget[];
+  /** A flashlight is lit, or was a moment ago: its beam must not linger. */
+  beam = false;
   /** How much a sun patch keeps its golden tint, 0 to 1. */
   hu = 0.8;
   readonly tones = toneUniforms();
   /** Local blending of the exposures. */
   fu = { value: new T.Vector4(5.2, 0.8, 0.6, 25) };
-  expo = [0, 1].map(() => rt(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.FloatType }));
+  /** The exposure in use, then the one the view asks for: see `meter`. */
+  expo = [0, 1].map(() => rt(2, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, type: T.FloatType }));
   /** Planar mirrors, one per layer. */
   refl!: T.WebGLArrayRenderTarget;
   w = 0;
@@ -747,13 +805,36 @@ export class Pipeline {
   reset = 2;
   /** Dust in the air at this hour, 1 by day. */
   dust = 1;
+  /** What the view asks for, in stops: the room, then the outdoors. Null until it has been measured. */
+  asked: [number, number] | null = null;
+  private measuring = false;
+  /** Exact, but the page waits for the graphics card: for photographs and checks. */
+  exact = false;
+  /** Reads what the exposure pass has measured, a few images later unless it is needed at once. */
+  private meter(from: T.WebGLRenderTarget) {
+    if (!this.tones.uHeld.value.w) return;
+    const out = new Float32Array(4),
+      stops = Math.log2(this.tones.uExposure.value),
+      done = () => {
+        // a measure that failed is left out: kept, it would leave the image black for good
+        if (Number.isFinite(out[0] + out[1] + stops)) this.asked = [out[0] + stops, out[1] + stops];
+      };
+    if (this.reset || this.exact) {
+      this.r.readRenderTargetPixels(from, 1, 0, 1, 1, out);
+      done();
+    } else if (!this.measuring) {
+      this.measuring = true;
+      this.r
+        .readRenderTargetPixelsAsync(from, 1, 0, 1, 1, out)
+        .then(done, () => {})
+        .finally(() => (this.measuring = false));
+    }
+  }
   /** Long exposure: 1 starts averaging the images, with time stopped; 0 goes back to moving images. */
   still = 0;
   m: Record<string, T.ShaderMaterial> = {};
   pvp = new T.Matrix4();
   private hi = 0;
-  /** Where the camera was in the previous image. */
-  private eye = new T.Vector3();
   constructor(
     public r: T.WebGLRenderer,
     public G: U,
@@ -785,10 +866,10 @@ export class Pipeline {
         uBg: { value: new T.Vector2(0.05, 0.18) },
       }),
       comp: mk(COMP, { tAO: n(), tVol: n(), uHalf: { value: new T.Vector2() }, uAO: { value: 1 }, uDbg: { value: 0 } }),
-      taa: mk(TAA, { tHist: n(), tVel: n(), uReset: { value: 1 }, uStill: { value: 0 }, uTravel: { value: 0 } }),
+      taa: mk(TAA, { tHist: n(), tVel: n(), uReset: { value: 1 }, uStill: { value: 0 }, uBeam: { value: 0 } }),
       down: mk(DOWN, { uK: { value: 0 } }),
       up: mk(UP, { tLow: n(), uMix: { value: 0.5 } }),
-      expo: mk(EXPO, { tLow: n(), tPrev: n(), uDt: { value: 0 }, uReset: { value: 1 }, ...this.tones }),
+      expo: mk(EXPO, { tLow: n(), tPrev: n(), tFull: n(), uDt: { value: 0 }, uReset: { value: 1 }, ...this.tones }),
       fu1: mk(FU1, { tExpo: n(), uFu: this.fu, ...this.tones }),
       fu2: mk(FU2, { uFu: this.fu }),
       fu3: mk(FU3, { tW: n(), tA: n(), uMip: { value: 0 }, uBase: { value: 0 } }),
@@ -839,10 +920,16 @@ export class Pipeline {
     uCam: { value: new T.Vector3() },
     uPix: { value: new T.Vector2() },
     uSunUv: { value: new T.Vector2() },
+    uHp: { value: new T.Vector2() },
+    uJit: { value: new T.Vector2() },
     uBias: { value: 0 },
   };
   get mats() {
     return this.m;
+  }
+  /** Share of the pixels of the finished image that are drawn, along one side. */
+  get scale() {
+    return this.w / this.hist[0].width;
   }
   resize(W: number, H: number) {
     const o = overscan(W / H, this.settings.lens),
@@ -891,7 +978,10 @@ export class Pipeline {
     this.z2 = rt(w >> 3, h >> 3, zf);
     this.vol = rt(a, b);
     this.comp = rt(w, h);
-    this.hist = [rt(w, h), rt(w, h)];
+    // the past is kept at the size of the screen: each image, shifted by a fraction of a pixel, fills it a little more
+    const hw = Math.max(w, Math.round(W * o[0])),
+      hh = Math.max(h, Math.round(H * o[1]));
+    this.hist = [rt(hw, hh), rt(hw, hh)];
     this.bloom = [];
     this.up = [];
     for (let i = 0, x = a, y = b; i < 7; i++, x >>= 1, y >>= 1) {
@@ -932,6 +1022,11 @@ export class Pipeline {
     u.uIP.value.copy(jit).invert();
     u.uCam.value.copy(cam.position);
     u.uPix.value.set(1 / this.w, 1 / this.h);
+    u.uHp.value.set(1 / this.hist[0].width, 1 / this.hist[0].height);
+    u.uJit.value.set(
+      ((jit.elements[8] - cam.projectionMatrix.elements[8]) * this.w) / 2,
+      ((jit.elements[9] - cam.projectionMatrix.elements[9]) * this.h) / 2,
+    );
     u.uBias.value = S.exposure;
     if (this.reset) this.pvp.copy(vp);
     u.uPVP.value.copy(this.pvp);
@@ -963,9 +1058,8 @@ export class Pipeline {
     m.taa.uniforms.tHist.value = src.texture;
     m.taa.uniforms.tVel.value = m.end.uniforms.tVel.value = this.vel.texture;
     m.taa.uniforms.uReset.value = this.reset ? 1 : 0;
+    m.taa.uniforms.uBeam.value = this.beam ? 1 : 0;
     m.taa.uniforms.uStill.value = this.still ? 1 / this.still++ : 0;
-    m.taa.uniforms.uTravel.value = this.eye.distanceTo(cam.position);
-    this.eye.copy(cam.position);
     this.pass('taa', dst);
     this.hi = 1 - this.hi;
     let p: T.WebGLRenderTarget = dst;
@@ -986,10 +1080,12 @@ export class Pipeline {
     }
     const e = this.frame % 2;
     m.expo.uniforms.tLow.value = this.bloom[4].texture;
+    m.expo.uniforms.tFull.value = dst.texture;
     m.expo.uniforms.tPrev.value = this.expo[1 - e].texture;
     m.expo.uniforms.uDt.value = dt;
     m.expo.uniforms.uReset.value = this.reset ? 1 : 0;
     this.pass('expo', this.expo[e]);
+    this.meter(this.expo[e]);
     if (this.fu.value.z > 0) {
       m.fu1.uniforms.tCol.value = this.bloom[1].texture;
       m.fu1.uniforms.tExpo.value = this.expo[e].texture;
