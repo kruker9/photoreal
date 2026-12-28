@@ -4,6 +4,8 @@ What changes for someone making a game with the engine. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 The light of a photograph, for every level: a preset holds what was tuned scene by scene, and the image costs fewer pixels.
 
 ### Added
