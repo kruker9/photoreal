@@ -104,3 +104,40 @@ test('the thing within reach is the closest one ahead', () => {
     ]),
   ).toBe(-1);
 });
+
+test('the hand follows the steps: a little while walking, more while running, and lags behind the head', () => {
+  const { player, steps, hold } = start(),
+    /** Extent of the movement of the hand, in degrees: yaw, then pitch. */
+    extent = (seconds: number, ...keys: string[]) => {
+      hold(1.5, ...keys);
+      const seen: [number, number][] = [];
+      for (let i = 0; i < seconds * 60; i++) {
+        hold(FRAME, ...keys);
+        seen.push([player.hand.x, player.hand.y]);
+      }
+      return [0, 1].map(
+        (k) => ((Math.max(...seen.map((s) => s[k])) - Math.min(...seen.map((s) => s[k]))) * 180) / Math.PI,
+      );
+    },
+    still = extent(4),
+    walk = extent(4, 'KeyW');
+  steps.length = 0;
+  const run = extent(4, 'KeyW', 'ShiftLeft');
+  for (const k of [0, 1]) {
+    expect(still[k]).toBeLessThan(0.35);
+    expect(walk[k]).toBeGreaterThan(0.6);
+    expect(walk[k]).toBeLessThan(1.6);
+    expect(run[k]).toBeGreaterThan(2);
+    expect(run[k]).toBeLessThan(4.5);
+  }
+  // about 180 steps a minute
+  expect(steps.length / 5.5).toBeGreaterThan(2.7);
+  expect(steps.length / 5.5).toBeLessThan(3.2);
+  // a turn to the left leaves the hand on the right
+  hold(1);
+  player.look(-400, 0);
+  hold(0.08);
+  expect(player.hand.x).toBeLessThan(-0.05);
+  hold(1);
+  expect(Math.abs(player.hand.x)).toBeLessThan(0.006);
+});

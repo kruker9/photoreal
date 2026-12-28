@@ -31,7 +31,7 @@ export class Flashlight {
     this.lit = b;
     this.k = b ? 1 : 0;
   }
-  image(dt: number, carrier: Carrier, shadows: Shadows, stage: Stage) {
+  image(dt: number, carrier: Carrier, shadows: Shadows, stage: Stage, outside = 0) {
     const { G } = this;
     this.k += ((this.lit && carrier.up ? 1 : 0) - this.k) * (1 - Math.exp(-dt * 38));
     const o = carrier.lampPos,
@@ -39,7 +39,10 @@ export class Flashlight {
       k = this.k < 0.01 ? 0 : this.k;
     G.uTorchPos.value.copy(o);
     G.uTorchDir.value.copy(d);
-    G.uTorchCol.value.set(25 * k, 24.6 * k, 23.4 * k);
+    // as strong as a good flashlight beside the sun; the moon of a game is far too bright, and the lamp follows it, more
+    // so under the open sky, where the eye settles on the moonlit landscape
+    const w = k * (6 + 19 * G.uNight.value * (1 + 2.4 * outside));
+    G.uTorchCol.value.set(w, 0.984 * w, 0.936 * w);
     if (!k) {
       G.uBounceCol.value.set(0, 0, 0);
       return;
@@ -48,7 +51,7 @@ export class Flashlight {
     if ((this.pending -= dt) < 0) {
       this.pending = 0.03;
       this.target.copy(o).addScaledVector(d, Math.max(0.25, this.hit(o, d) - 0.05));
-      const f = 0.75 * k;
+      const f = 0.03 * w;
       G.uBounceCol.value.set(f * 0.95, f * 0.88, f * 0.74);
       G.uBounceN.value.lerp(this.normal, 0.5).normalize();
     }

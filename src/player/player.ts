@@ -9,6 +9,9 @@ export type Terrain = {
   ladders?: Ladder[];
 };
 export type StepEvent = { x: number; y: number; z: number; run: boolean; land: number };
+/** Length of a step, in metres. */
+export const STEP = { walk: 0.78, run: 1.5 };
+
 /** First-person movement: collisions, stairs, ladders, body and living camera. */
 export class Player {
   pos = new T.Vector3();
@@ -23,6 +26,10 @@ export class Player {
   crouch = 0;
   grounded = true;
   phase = 0;
+  /** Yaw and pitch of the hand from the gaze, in radians: a flashlight never points exactly where one looks. */
+  hand = new T.Vector2();
+  private handV = new T.Vector2();
+  private lag = new T.Vector2();
   amp = 0;
   keys = new Set<string>();
   /** Walk asked by a finger or a gamepad: x to the right, y forward, length 1 at most. Pushed all the way: run. */
@@ -240,7 +247,8 @@ export class Player {
       mv = Math.min(1, sp / 2.15);
     this.amp += ((this.grounded ? mv * (run ? 1.45 : 1) : 0) - this.amp) * (1 - Math.exp(-dt * 7));
     const op_ = this.phase;
-    if (this.grounded || this.ladder) this.phase += (sp * dt) / (run ? 1.18 : 0.78) + (this.ladder ? dt * 1.8 : 0);
+    if (this.grounded || this.ladder)
+      this.phase += (sp * dt) / (run ? STEP.run : STEP.walk) + (this.ladder ? dt * 1.8 : 0);
     if (Math.floor(op_) !== Math.floor(this.phase) && (mv > 0.15 || this.ladder))
       this.onStep({
         x: this.pos.x + cy * 0.1 * (Math.floor(this.phase) % 2 ? 1 : -1),
@@ -249,6 +257,7 @@ export class Player {
         run,
         land: 0,
       });
+    this.carry(dt, wy, wp, Math.floor(op_) !== Math.floor(this.phase) && mv > 0.15);
     this.landV += (-this.land * 130 - this.landV * 15) * dt;
     this.land += this.landV * dt;
     // body: sways vertically twice per stride, sideways once, plus breathing
@@ -280,6 +289,37 @@ export class Player {
     cam.position.x += sy * back;
     cam.position.z += cy * back;
     cam.updateMatrixWorld(true);
+  }
+  /**
+   * Where the hand points, away from the gaze: it follows the head a moment later and a little too far, rises and falls
+   * with each step, swings from side to side every two, and takes the shock of the foot on the ground.
+   */
+  private carry(dt: number, wy: number, wp: number, step: boolean) {
+    const { hand, handV, lag, phase, t } = this,
+      ph = phase * Math.PI,
+      // no two steps are alike
+      uneven = (n: number) => {
+        const i = Math.floor(phase),
+          f = phase - i,
+          at = (j: number) => Math.abs((Math.sin(j * 12.9898 + n * 78.233) * 43758.5453) % 1);
+        return 0.72 + 0.56 * (at(i) + (at(i + 1) - at(i)) * f * f * (3 - 2 * f));
+      },
+      // walking moves the beam by about a degree, running by three
+      far = this.amp ** 3 * this.body,
+      clamp = (v: number) => Math.max(-3, Math.min(3, v));
+    if (step) handV.y -= 0.1 * far;
+    // springs: a turn of the head leaves the hand behind
+    handV.x += ((-clamp(wy) * 0.07 - lag.x) * 190 - handV.x * 15) * dt;
+    handV.y += ((-clamp(wp) * 0.055 - lag.y) * 190 - handV.y * 15) * dt;
+    lag.addScaledVector(handV, dt);
+    hand.set(
+      lag.x +
+        0.0088 * far * uneven(1) * (Math.cos(ph) + 0.16 * Math.cos(3 * ph + 0.7)) +
+        0.0011 * (Math.sin(t * 0.83) + 0.6 * Math.sin(t * 2.17 + 1)),
+      lag.y +
+        0.0125 * far * uneven(2) * (Math.abs(Math.sin(ph + 0.35)) ** 1.3 - 0.55) +
+        0.0009 * (Math.sin(t * 1.27 + 2) + 0.7 * Math.sin(t * 2.71)),
+    );
   }
   /** Capsules of the body (animated legs) for the cast shadow. */
   caps(out: T.Vector4[]) {

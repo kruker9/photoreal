@@ -424,17 +424,26 @@ vec3 glowWide(vec3 d) {
   float m = towardsGlow(d), y = max(d.y, 0.);
   return uGlow * (exp(-y * 6.5) * pow(m, 5.) + .45 * (1. - .6 * y) * pow(m, 1.5));
 }
-vec3 clearSky(vec3 d) {
+// light of the sun scattered by the haze around it, brighter without a step up to the edge of its disc
+float aureole(float s) {
+  float t = sqrt(max(2. - 2. * s, 0.)) * 57.29578;
+  return .9 / (1. + pow(t / 1.7, 1.7));
+}
+// the sky without the disc of the sun
+vec3 airSky(vec3 d) {
   float u = max(d.y, 0.);
   vec3 c = mix(uSkyZen, uSkyHor, pow(1. - u, 4.)) * mix(1., .2, uNight);
   float s = max(dot(d, uSunDir), 0.);
-  c += glow(d) + uSunCol * (pow(s, 6.) * .02 + pow(s, 48.) * .07) * (1. - uNight * .8);
-  if (uNight < .5) c += uSunCol * smoothstep(.99985, .99996, s) * 60.;
+  c += glow(d) + uSunCol * mix(aureole(s), pow(s, 6.) * .004 + pow(s, 48.) * .014, uNight);
   if (uNight > .01) {
     float m = max(dot(d, uMoonDir), 0.);
     c += uNight * vec3(.75, .85, 1.) * (smoothstep(.99988, .99992, m) * 5. + pow(m, 700.) * .16 + pow(m, 40.) * .012);
   }
   return c;
+}
+vec3 clearSky(vec3 d) {
+  // in a reflection, the disc is wider and softer: waves spread it
+  return airSky(d) + uSunCol * smoothstep(.99985, .99996, dot(d, uSunDir)) * 60. * step(uNight, .5);
 }
 // the same, with the treeline and the hills: for reflections, which do not see the valley
 vec3 sky(vec3 d) {
@@ -504,10 +513,10 @@ float bodyShadowT(vec3 p, vec3 l, float tm) {
   return s;
 }
 
-${traced ? '' : BODY_SHADOW}// The rooms seen from outside are exposed on their own: under water that correction fades out over the thirteen metres
-// before the opening, otherwise the bottom of the pool ends there on a bright edge
+${traced ? '' : BODY_SHADOW}// Rooms and outdoors are exposed on their own: under water one fades into the other over the ten metres before the
+// opening, otherwise the bottom of the pool ends there on a sharp edge
 float drownedExposure(vec3 p) {
-  return mix(1., uIndoorExposure, smoothstep(0., 13.4, threshold(p)));
+  return mix(uOutdoorExposure, uIndoorExposure, smoothstep(0., 10., threshold(p)));
 }
 // Reads a mirror at u, moved by d by the relief of the surface. The move shrinks near the edges: beyond them, the last
 // pixel would stretch into a stripe.
@@ -556,11 +565,11 @@ float torchCone(float c, vec3 l) {
   float x = length(p);
   if (x > 1.12) return 0.;
   vec2 h = mat2(.94, .34, -.34, .94) * (p - vec2(.06, -.08));
-  float hot = exp(-dot(h, h * vec2(22., 38.))), body = .8 * exp(-pow(x / .37, 2.6))
-    +.28 * (1. - .5 * smoothstep(.7, .88, x)), a = atan(p.y, p.x);
+  float hot = exp(-dot(h, h * vec2(22., 38.))), body = .8 * exp(-pow(x / .37, 2.1))
+    +.2 * (1. - .5 * smoothstep(.55, .88, x)), a = atan(p.y, p.x);
   float ring = 1. + .06 * sin(x * 34. + .8) * smoothstep(.12, .4, x) + .045 * sin(a * 3. + x * 7.) * smoothstep(.1,
     .5, x) + .03 * sin(a * 7. - x * 19.) * smoothstep(.3, .7, x);
-  return (body + hot * .12) * ring * smoothstep(1.03, .9, x);
+  return (body + hot * .12) * ring * smoothstep(1.07, .74, x);
 }
 
 // ---- water ---- water of an indoor pool: eleven smooth swells from 2.4 m to 30 cm (wave vector, pulsation, slope),
