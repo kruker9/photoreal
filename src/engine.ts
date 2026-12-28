@@ -19,7 +19,8 @@ import { Stage, type Mover } from './render/stage';
 import { common } from './render/glsl/library';
 import { rayHooks } from './render/glsl/hooks';
 import { smoothstep, applyHour } from './render/hour';
-import { develop, grading } from './render/tones';
+import { photographic } from './render/photographic';
+import { develop } from './render/tones';
 import { burn } from './render/flames';
 import { type LampBody, SOFTNESS } from './render/lamps';
 import { Shadows } from './render/shadows';
@@ -163,6 +164,12 @@ export class Engine<L extends Level = Level> {
   clock!: TimeOfDay;
   /** Is the eye in a closed room? Followed slowly, like a pupil. */
   private dark = 0;
+  /** Seconds left to forget the light of a flashlight: it counts as lit until then. */
+  private afterglow = 0;
+  /** Exposures in use, in stops, when the outdoors keeps its own: see `held` in Grading. */
+  private stops = { room: 0, view: 0, indoors: 0 };
+  /** Images left during which a new place imposes its exposure at once. */
+  private cut = 8;
   private live = 120;
   private fresh = 0;
   /** Face of the ambient reflection to refresh, and seconds since the last refresh. */
@@ -479,9 +486,12 @@ export class Engine<L extends Level = Level> {
     const { level } = this;
     if (level.outside) return level.outside(eye);
     let depth = 0;
-    for (const { min, max } of level.rooms ?? [])
-      depth = Math.max(depth, Math.min(eye.x - min[0], max[0] - eye.x, eye.z - min[2], max[2] - eye.z));
-    return 1 - smoothstep(0, 4, depth);
+    for (const { min, max } of level.rooms ?? []) {
+      // four metres past the threshold of a hall, a step into a small room
+      const reach = Math.min(4, 0.2 * Math.min(max[0] - min[0], max[2] - min[2]));
+      depth = Math.max(depth, Math.min(eye.x - min[0], max[0] - eye.x, eye.z - min[2], max[2] - eye.z) / reach);
+    }
+    return 1 - smoothstep(0, 1, depth);
   }
 
   /** Exposure and mood of the image, from the hour, the place and the flashlight. */
@@ -494,9 +504,30 @@ export class Engine<L extends Level = Level> {
       still = image.reset > 0 ? 1 : 1 - Math.exp(-dt * 3.5);
     this.dark += ((level.dark?.(eye) ?? 0) - this.dark) * still;
     const t: Moment = { ...clock, sun: G.uSunDir.value, eye, outside, flashlight: flashlight.k, dark: this.dark },
-      g = (level.grading ?? grading)(t);
-    G.uOutdoorExposure.value = g.outdoors ?? seen + (1 - seen) * Math.max(outside, clock.night);
-    G.uIndoorExposure.value = g.indoors ?? 1;
+      g = (level.grading ?? photographic)(t);
+    const { uHeld } = image.tones;
+    if (g.held !== undefined) {
+      // everything follows the same exposure, or the outdoors would flare up while the eye gets used to it
+      this.cut = image.reset > 0 ? 8 : this.cut - 1;
+      const { stops } = this,
+        own = Math.log2(g.exposure * (1 - clock.night) + clock.night),
+        [room, view] = image.asked ?? [g.held, g.held],
+        // the first images after a cut tell which exposure the place asks for: it is taken at once
+        k = (rate: number) => (this.cut > 0 ? 1 : 1 - Math.exp(-dt * rate)),
+        used = k(room < stops.room ? 2.6 : 1.1);
+      stops.room += (room - stops.room) * used;
+      stops.view += (view - stops.view) * k(1.6);
+      stops.indoors += (Math.log2(g.indoors ?? 1) - stops.indoors) * used;
+      // from a dark room, the day outside dazzles a little
+      const dazzle = Math.min(0.12, Math.max(0, stops.room - stops.view) * 0.08) * (1 - outside) * (1 - clock.night);
+      G.uOutdoorExposure.value = Math.min(4, 2 ** (stops.view + dazzle - stops.room));
+      G.uIndoorExposure.value = 2 ** stops.indoors;
+      uHeld.value.set(g.held - own, outside, stops.room - own, 1);
+    } else {
+      uHeld.value.w = 0;
+      G.uOutdoorExposure.value = g.outdoors ?? seen + (1 - seen) * Math.max(outside, clock.night);
+      G.uIndoorExposure.value = g.indoors ?? 1;
+    }
     this.reflections.outdoors = g.reflected ?? 1;
     develop(image, G, look, g, t);
   }
@@ -510,6 +541,7 @@ export class Engine<L extends Level = Level> {
     G.uFrame.value = image.frame % 1024;
     image.resize(w, h);
     G.uRes.value.set(image.w, image.h);
+    G.uFiner.value = -0.75 + Math.min(0, Math.log2(image.scale));
     if (this.timeScale) {
       this._hour = (this._hour + (dt * this.timeScale) / 3600 + 24) % 24;
       if (image.frame % 6 === 0) this.updateSky();
@@ -529,21 +561,25 @@ export class Engine<L extends Level = Level> {
 
     this.float(dt);
     this.act(dt);
-    stage.eye.copy(cam.position);
-    for (const m of this.movers.values()) m.adapt(cam.position, this.sharpness(h), this.rehearsed);
+    // what is drawn, and how finely, follows the eye that sees the image
+    if (this.freeView) stage.eye.set(...this.freeView.from);
+    else stage.eye.copy(cam.position);
+    for (const m of this.movers.values()) m.adapt(stage.eye, this.sharpness(h), this.rehearsed);
     body?.update(dt, player, cam, flashlight.lit, image.reset > 0 || !!o.test);
     if (this.freeView) {
       cam.position.set(...this.freeView.from);
       cam.lookAt(...this.freeView.to);
       cam.updateMatrixWorld(true);
     }
-    flashlight.image(dt, body ?? this.cameraCarrier(), this.shadows, stage);
+    flashlight.image(dt, body ?? this.cameraCarrier(), this.shadows, stage, this.outside(cam.position));
     this.tone(dt);
     this.shadows.lamps.update(stage, image.reset > 0);
     this.indirect();
     // the faster the light changes, the less the past is worth
     const fast = Math.abs(this.timeScale) > 240;
-    const keep = this.fresh ? 0.15 : flashlight.k > 0.01 ? 0.3 : fast ? 0.4 : 1;
+    this.afterglow = flashlight.k > 0.01 ? 0.4 : this.afterglow - dt;
+    image.beam = this.afterglow > 0;
+    const keep = this.fresh ? 0.15 : image.beam ? 0.3 : fast ? 0.4 : 1;
     if (this.busy) this.rtx?.update(cam, image.w, image.h, keep);
     else this.rtx?.ask(cam, image.w, image.h, keep);
     this.ambience(dt);
@@ -588,7 +624,7 @@ export class Engine<L extends Level = Level> {
     const { camera: c } = this;
     return {
       lampPos: new T.Vector3(0.18, -0.2, -0.1).applyMatrix4(c.matrixWorld),
-      lampDir: new T.Vector3(0, 0, -1).transformDirection(c.matrixWorld),
+      lampDir: new T.Vector3(-this.player.hand.x, this.player.hand.y, -1).normalize().transformDirection(c.matrixWorld),
       up: true,
     };
   }
@@ -1020,6 +1056,7 @@ export async function createEngine<L extends Level>(
     uWaterY: f(level.water?.y ?? -999),
     uWet: f(level.look?.dampness ?? 0),
     uRes: { value: new T.Vector2() },
+    uFiner: { value: -0.75 },
     uSunDir: v3(0, 1, 0),
     uSunCol: v3(),
     uSkyZen: v3(),
@@ -1189,6 +1226,7 @@ export async function createEngine<L extends Level>(
     new Flashlight(G, player, level.wall?.bind(level)),
     body && skin ? new Character(body, stage, compiler, skin) : null,
   );
+  image.exact = test;
   engine.rtx = await rtx;
   engine.refine = [layers.refine, props?.refine, skin?.refine];
   if (engine.character) {

@@ -33,7 +33,7 @@ De midi à minuit, dans deux lieux du jeu AfterDusk, tous deux construits avec l
 - **Matières scannées.** 31 surfaces photographiées et une bibliothèque de recettes, avec usure, humidité, poussière et flaques. Une nouvelle recette s'écrit en quelques lignes de GLSL.
 - **Objets scannés.** Une commande transforme des modèles `.glb` et `.gltf` en objets de votre lieu, avec des versions légères pour le lointain, jugées à l'image : aucune poignée ne disparaît. [Explications](docs/objects.md), en anglais.
 - **Eau et reflets.** Houle, éclats nets, miroirs pour l'eau et les sols mouillés, lumière qui danse sur les murs, objets qui flottent, dérivent et s'entrechoquent.
-- **Une image de photographe.** Exposition locale, balance des blancs automatique, rayons dans la poussière, étalonnage, grain. `engine.photograph()` prend une photo 4K sans bruit.
+- **Une image de photographe.** Un préréglage développe n'importe quel lieu comme une bonne photo, de l'aube à la nuit : une salle et ce que montre sa porte gardent chacune leur exposition, comme pour l'œil. Puis exposition locale, balance des blancs automatique, rayons dans la poussière, étalonnage, grain. `engine.photograph()` prend une photo 4K sans bruit.
 - **Un joueur avec un corps** et une lampe torche, et des **sons synthétisés**, sans aucun fichier audio.
 - **Sur ordinateur.** Une commande ouvre le jeu fini dans sa propre fenêtre, une autre fabrique l'application Windows, sans rien à installer pour le joueur. [Explications](docs/desktop.md), en anglais.
 - **Des attentes courtes.** Les programmes d'un jeu fini sont compilés d'avance, les textures légères arrivent d'abord, et la lumière se pose pendant que le reste charge.

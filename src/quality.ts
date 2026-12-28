@@ -16,10 +16,10 @@ export interface Smoothness {
 /** From the finest to the lightest: scale, share of the probes relit per image, reflections, air. */
 const STEPS: readonly (readonly [number, number, boolean, boolean])[] = [
   [1, 1, true, true],
-  [0.86, 1, true, true],
-  [0.75, 0.8, true, true],
-  [0.66, 0.7, true, true],
-  [0.58, 0.6, true, true],
+  [0.82, 1, true, true],
+  [0.67, 0.8, true, true],
+  [0.6, 0.7, true, true],
+  [0.55, 0.6, true, true],
   [0.5, 0.5, true, true],
   [0.5, 0.4, false, true],
   [0.42, 0.3, false, false],
@@ -77,7 +77,7 @@ export class Quality {
     this._step = Math.max(0, Math.min(STEPS.length - 1, k));
     const [scale, light, reflections, air] = STEPS[this._step],
       { settings: s, wanted: w } = this;
-    s.scale = w.scale * scale;
+    s.scale = Math.min(w.scale, scale);
     s.reflections = w.reflections && reflections;
     s.air = w.air && air;
     this.light = light;
@@ -136,7 +136,8 @@ export class Quality {
     // without a timer, nothing tells how much is left: the step is kept
     const again = this._step - 1 <= this.failed;
     if (gpu === null || this._step === 0 || (again && this.windows < this.retry)) return;
-    const gain = (STEPS[this._step - 1][0] / STEPS[this._step][0]) ** 2;
+    const at = (k: number) => Math.min(this.wanted.scale, STEPS[k][0]),
+      gain = (at(this._step - 1) / at(this._step)) ** 2;
     this.easy = gpu * gain < 13 ? this.easy + 1 : 0;
     if (this.easy <= (starting ? 0 : 5)) return;
     if (again) this.failed = this._step - 2;

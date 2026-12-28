@@ -51,7 +51,7 @@ test('without automatic quality, nothing changes', () => {
 test('a card too slow for its rays gives them up, and gets its resolution back', () => {
   let rays = true;
   const { settings, quality } = play(
-    (scale) => (rays ? 40 : 8) * scale * scale,
+    (scale) => (rays ? 60 : 8) * scale * scale,
     60,
     () => rays && !(rays = false),
   );

@@ -7,16 +7,6 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const mix3 = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
 const ONE: V3 = [1, 1, 1];
 
-/** Default grading: blue shadows and low light in the evening, more neutral during the day. */
-export const grading = ({ hour, elevation }: Moment): Grading => {
-  const evening = smoothstep(16.6, 18.6, hour);
-  return {
-    tint: 0.2 + 0.13 * evening,
-    exposure: 0.78 - 0.12 * evening,
-    highlights: (1 - 0.9 * evening) * smoothstep(-2, 6, elevation),
-  };
-};
-
 /** Night by default: navy shadows that stay readable, lamps that keep their colour. */
 export const NIGHT: Required<NightGrading> = {
   adaptation: [0.6, 0.3],
@@ -56,6 +46,8 @@ export const toneUniforms = () => {
     uEye: v4(),
     uEyeB: v3(),
     uGive: v2(),
+    /** The outdoors held at its own exposure: that exposure, share of the eye outdoors, exposure in use, 0 or 1. */
+    uHeld: v4(),
     uBlackRoom: f(),
     uExposure: f(),
     uBalance: v3(),
@@ -98,11 +90,14 @@ export function develop(image: Pipeline, G: Uniforms, look: Level['look'], g: Gr
     { night, elevation } = t,
     N = { ...NIGHT, ...g.night },
     lit = G.uTorchCol.value.x > 1,
+    // outdoors, the flashlight lights a few metres of a landscape: the eye does not get used to it
+    lamp = lit ? (g.held === undefined ? 1 : 1 - t.outside) : 0,
     closed = Math.max(night, t.dark),
     down = (1 - smoothstep(-2.5, 2, elevation)) * (g.evening ?? 1),
     [slope, offset] = g.adaptation ?? look?.eyeAdaptation ?? [0.9, 1],
     [dark, light, amount, spread] = g.fusion ?? look?.fusion ?? [5.2, 0.8, 0.6, 25],
-    [nightSlope, nightOffset] = lit ? N.adaptationLit : N.adaptation,
+    nightSlope = mix(N.adaptation[0], N.adaptationLit[0], lamp),
+    nightOffset = mix(N.adaptation[1], N.adaptationLit[1], lamp),
     [share, value] = g.fixed ?? [0, 0],
     set = (k: { value: T.Vector2 | T.Vector3 | T.Vector4 }, ...v: number[]) => void k.value.fromArray(v);
   // exposure
@@ -125,14 +120,14 @@ export function develop(image: Pipeline, G: Uniforms, look: Level['look'], g: Gr
   );
   set(u.uAutoBalance, ...(g.autoBalance ?? [1.25, 0.6]));
   image.fu.value.set(mix(dark, 3.2, down), light, amount && mix(amount, 0.66, down), spread);
-  u.uFuse.value = image.fu.value.z * (lit ? 1 - closed : mix(1, N.fusion, night));
+  u.uFuse.value = image.fu.value.z * mix(mix(1, N.fusion, night), 1 - closed, lamp);
   G.uGIK.value = AMBIENT * (1 + 1.1 * down * (1 - night));
   // colour of the shadows and of the lights
-  set(u.uRods, N.rods[0], N.rods[1], N.rods[2], G.uTorchCol.value.x < 1 ? Math.max(night * N.rods[3], 0.45 * down) : 0);
+  set(u.uRods, N.rods[0], N.rods[1], N.rods[2], Math.max(night * N.rods[3], 0.45 * down) * (1 - lamp));
   set(u.uRodsB, ...N.colour);
   const shade = mix3(mix3(ONE, [0.76, 0.97, 1.72], g.tint), [0.85, 1, 1.22], down);
-  set(u.uShade, ...mix3(shade, lit ? N.shadowsLit : N.shadows, night));
-  set(u.uLift, ...mix3([0, 0.00025, 0.0009], N.lift, lit ? night * 0.25 : night));
+  set(u.uShade, ...mix3(shade, mix3(N.shadows, N.shadowsLit, lamp), night));
+  set(u.uLift, ...mix3([0, 0.00025, 0.0009], N.lift, night * mix(1, 0.25, lamp)));
   set(u.uLights, ...mix3([1.08, 0.985, 0.92], N.lights, night));
   u.uKnee.value = mix(0.8, N.knee, night);
   u.uSat.value = mix(g.saturation ?? 0.995, N.saturation, night);

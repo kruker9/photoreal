@@ -59,7 +59,6 @@ const level: Level = {
   rooms: [{ min: [-2.5, 0, -3], max: [2.5, 2.9, 3] }],
   reflectionProbe: [0, 1.6, 0],
   floor: () => 0,
-  look: { outdoorExposure: 0.16 }, // the eye is indoors: the window would burn without it
 };
 
 const test = location.search === '?test';

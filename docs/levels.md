@@ -51,8 +51,17 @@ A closed room without windows can be declared with `dark(eye)`: the eye opens th
 - `sun`: `bearing` turns the level relative to the sun, `latitude` and `declination` set its path. `new Celestial(sun).sun(hour)` gives its direction, which is handy for design. `moon` chooses where the moon rises.
 - `shadow`: the volume covered by the sun shadow map. Keep it tight; `standoff` includes occluders further away.
 - `sky`: a photographed cloud layer, otherwise a clear computed sky.
-- `look`: exposure of the outdoors seen from inside, mist, treeline, view distance, `dampness` of the floors. `grading` changes the mood by hour. After sunset the engine opens the eye by itself: softer contrast, blue sky, sky-lit shadows. `evening: 0` in the grading turns that off.
-- `grading(moment)` is called at every image with the hour, the place of the eye, the flashlight and the dark rooms. Everything it returns is documented on the `Grading` type: exposure, `outdoors` seen from inside and `indoors` seen from outside, how much of a bright sky the leaves and damp stones of a room reflect (`reflected`), white balance, contrast, tones of the shadows and lights, `night`.
+- `look`: mist, treeline, view distance, `dampness` of the floors.
+- `grading(moment)` develops the image. It is called at every image with the hour, the place of the eye, the flashlight and the dark rooms. Without it, the level takes the photographic preset: rooms and outdoors each have their own exposure (`held`), the shadows are deep and cool, the lights warm, from dawn to night. Start from it, and change only what is yours:
+
+  ```ts
+  import { photographic } from 'photoreal-engine';
+
+  grading: (m) => photographic(m, { reflected: 0.15, night: { blackRoom: 1 } }),
+  ```
+
+  Everything it returns is documented on the `Grading` type: exposure of the rooms, `held` for the outdoors, `indoors` seen from outside, how much of a bright sky the leaves and damp stones of a room reflect (`reflected`), white balance, contrast, tones of the shadows and lights, `night`.
+
 - `daylight(time)` is called when the hour changes: strength of the `sun`, colour of the `moon`, `mist`, light `shafts`, `dust` in the air, and `glow`, the warm band that stays low in the sky after sunset and lights the walls that face it.
 - `glass` tints what is seen through the panes.
 
