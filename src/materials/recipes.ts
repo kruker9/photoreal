@@ -820,21 +820,25 @@ export const RECIPES: Record<string, Recipe> = {
   // a part that moves takes its grime along: in the frame of its scan
 #ifdef MOVER
   vec2 q = vUv * 1.7;
-  float g = nz(q * .9).g * .6 + nz(q * 5.).a * .4, dr = nz(vec2(q.x * 2.1, q.y * .25)).g;
+  float g = nz(q * .9).g * .6 + nz(q * 5.).a * .4, dr = nz(vec2(q.x * 2.1, q.y * .25)).g,
+    fine = nz(vec2(q.x * 9., q.y * .8)).a;
 #else
   vec2 q = abs(gN.y) > .6 ? vW.xz : abs(gN.x) > .6 ? vW.zy : vW.xy;
-  float g = nz(q * .9 + vH).g * .6 + nz(q * 5.).a * .4, dr = nz(vec2((vW.x + vW.z) * 2.1 + vH, vW.y * .25)).g;
+  float g = nz(q * .9 + vH).g * .6 + nz(q * 5.).a * .4, dr = nz(vec2((vW.x + vW.z) * 2.1 + vH, vW.y * .25)).g,
+    fine = nz(vec2((vW.x + vW.z) * 9. + vH, vW.y * .8)).a;
 #endif
   float dusty = vC.y;
   if (dusty > 1.) {
     dusty -= 1.; // thin cloth: light crosses it
     s.tr = s.alb * vec3(.6, .52, .4);
   }
-  float gr = sat(smoothstep(.46, .72, g) * .75 + smoothstep(.55, .75, dr) * .5 * sat(1. - abs(gN.y) * 1.5))
-    * (.35 + .6 * dusty);
+  // stains, runs down the sides, and the dust that settles on what faces up
+  float side = sat(1. - abs(gN.y) * 1.5), gr = sat(smoothstep(.44, .66, g) * .75 + (smoothstep(.5, .7, dr) * .7
+    + smoothstep(.46, .82, fine) * smoothstep(.34, .62, g) * .7) * side) * (.35 + .6 * dusty), lies = smoothstep(.55, .95, gN.y) * sat(.35 + g) * dusty;
   s.alb = mix(s.alb, s.alb * vec3(.42, .34, .25) + vec3(.012, .009, .006), gr);
-  s.ro = mix(s.ro, .85, gr * .7);
-  s.me *= 1. - gr * .6;
+  s.alb = mix(s.alb, vec3(.15, .135, .112), lies * .45);
+  s.ro = mix(s.ro, .88, max(gr * .7, lies * .7));
+  s.me *= 1. - max(gr, lies) * .6;
   if (CLOTH > 0. && vC.x > CLOTH - .5 && vC.x < CLOTH + .5) {
     vec2 m = vUv * (vUv.y < .25 ? vec2(2.93, 6.) : vec2(3.7)) * 3.7, dx = dFdx(m) * .25, dy = dFdy(m) * .25,
       t = clamp(fract(m), .004, .996) * .25;
