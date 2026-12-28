@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { download } from '../files';
-import type { Player } from './player';
+import { STEP, type Player } from './player';
 
 type Head = {
   bones: string[];
@@ -250,7 +250,7 @@ export class Body {
         ),
         u = (((pl.phase / 2 + (i ? 0.5 : 0)) % 1) + 1) % 1,
         D = 0.6 - 0.22 * this.runK,
-        step = (pl.phase - pl.phase + (this.runK * 1.18 + (1 - this.runK) * 0.78)) / K,
+        step = (pl.phase - pl.phase + (this.runK * STEP.run + (1 - this.runK) * STEP.walk)) / K,
         S = step * 2 * D * (1 - 0.25 * this.runK);
       let z: number,
         lift = 0,
@@ -408,7 +408,7 @@ export class Body {
         const h = b.applyQuaternion(cq).add(cam.position).sub(root).applyQuaternion(toM).divideScalar(K);
         if (this.torchK < 0.42) tgt.lerp(belt, smooth(0, 0.42, this.torchK));
         else tgt.copy(belt).lerp(h, smooth(0.42, 1, this.torchK));
-        const dir = V(aim.x / -aim.z - this.sway.x * 0.55, aim.y / -aim.z + this.sway.y * 0.55, -1)
+        const dir = V(aim.x / -aim.z - pl.hand.x, aim.y / -aim.z + pl.hand.y, -1)
             .normalize()
             .applyQuaternion(cam.quaternion)
             .applyQuaternion(toM),
